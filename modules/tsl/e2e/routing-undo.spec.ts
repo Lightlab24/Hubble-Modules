@@ -2,8 +2,8 @@ import { test, expect, type APIRequestContext, type FrameLocator, type Page } fr
 
 // Undo on the Routing tab, which Hubble keeps for the grid (module-spreadsheet-history-v1), with
 // real keys, clicks and the camera menu, against the real backend in tools/preview.ts. It needs
-// Hubble's shared controls with grid undo: point TSL_RENDERER_ASSETS at a Hubble that has it. On an
-// older Hubble the tab has no undo, as before, and these are skipped. Nothing reaches a real router.
+// Hubble's shared controls with grid undo, which the module requires: point TSL_RENDERER_ASSETS at
+// a Hubble that has it. Nothing reaches a real router.
 
 interface Copy {
   readonly page: Page;
@@ -30,9 +30,9 @@ async function open(page: Page, request: APIRequestContext): Promise<Copy> {
   await page.goto("/");
   const f = page.frameLocator("iframe");
   await expect(f.locator("#loading")).toBeHidden({ timeout: 15_000 });
-  const routing = f.locator("#tabs").getByRole("radio", { name: "Routing" });
+  const routing = f.locator("#tabs").getByRole("tab", { name: "Routing" });
   await routing.click();
-  await expect(routing).toHaveAttribute("aria-checked", "true");
+  await expect(routing).toHaveAttribute("aria-selected", "true");
   return { page, f };
 }
 const cell = (copy: Copy, row: string, column: string) =>
@@ -43,14 +43,10 @@ async function typeCell(copy: Copy, row: string, column: string, text: string) {
   await cell(copy, row, column).click();
   await copy.page.keyboard.type(text);
   await copy.page.keyboard.press("Enter");
-  await expect(cell(copy, row, column).locator("input.cell-input")).toHaveCount(0);
+  await expect(copy.f.locator("input.hubble-spreadsheet-cell-editor")).toBeHidden();
 }
-const failures = (copy: Copy) => copy.f.locator('.hubble-toast[data-kind="failure"]');
+const failures = (copy: Copy) => copy.f.locator('[data-hubble-toast="card"]');
 
-test.beforeEach(async ({ request }) => {
-  const runtime = await (await request.get("/api/module-controls/spreadsheet-v1.js")).text();
-  test.skip(!runtime.includes("historySupported"), "These shared controls have no grid undo");
-});
 
 test("typing, clearing and adding or deleting cameras undo and redo with Command+Z", async ({ page, request }) => {
   const copy = await open(page, request);
@@ -117,11 +113,84 @@ test("a refused save leaves nothing to undo, and an undo whose save is refused c
   await expect.poll(() => savedName(request, "camera-1")).toBe("Wide");
   await simulate(request, { failNextSave: true });
   await copy.page.keyboard.press(UNDO);
-  await expect(failures(copy)).toHaveCount(2);
+  // Two failures showing at once are one card with a count.
+  await expect(failures(copy)).toHaveCount(1);
+  await expect(failures(copy).locator("[data-hubble-toast-count]")).toHaveText("2");
   await expect(cell(copy, "camera-1", "name")).toHaveText("Wide");
   await expect.poll(() => savedName(request, "camera-1")).toBe("Wide");
   await copy.f.locator("#routing-grid").focus();
   await copy.page.keyboard.press(UNDO);
   await expect(cell(copy, "camera-1", "name")).toHaveText("Camera 1");
   await expect.poll(() => savedName(request, "camera-1")).toBe("Camera 1");
+});
+
+test("a value refused here is asked for again by Enter, Enter, and an unchanged valid one is not", async ({ page, request }) => {
+  const copy = await open(page, request);
+  const address = async (id: string) =>
+    ((await inspect(request)).routing.rows as { id: string; address: number }[]).find((row) => row.id === id)?.address;
+  const dismiss = () => failures(copy).getByRole("button", { name: /^Dismiss/ }).click();
+  // Refused: Hubble marks the cell, which keeps what was typed, and the card says why.
+  await typeCell(copy, "camera-1", "address", "abc");
+  await expect(cell(copy, "camera-1", "address")).toHaveAttribute("data-hubble-cell-invalid", "true");
+  await expect(cell(copy, "camera-1", "address")).toHaveText("abc");
+  await expect(failures(copy)).toHaveText(/Address is a whole number from 0 to 65534/);
+  await dismiss();
+  await expect(failures(copy)).toHaveCount(0);
+
+  // Enter opens Hubble's editor on what was refused, and Enter again, with nothing changed, asks
+  // for it again: this page refuses it once more and the card says so again.
+  await cell(copy, "camera-1", "address").click();
+  await page.keyboard.press("Enter");
+  await expect(copy.f.getByRole("textbox", { name: "Address", exact: true })).toHaveValue("abc");
+  await page.keyboard.press("Enter");
+  await expect(failures(copy)).toHaveText(/Address is a whole number from 0 to 65534/);
+  await expect(cell(copy, "camera-1", "address")).toHaveAttribute("data-hubble-cell-invalid", "true");
+  expect(await address("camera-1")).toBe(1);
+  await dismiss();
+  await expect(failures(copy)).toHaveCount(0);
+
+  // A valid value's unchanged Enter, Enter asks for nothing.
+  await cell(copy, "camera-2", "address").click();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(400);
+  await expect(failures(copy)).toHaveCount(0);
+  await expect(cell(copy, "camera-2", "address")).not.toHaveAttribute("data-hubble-cell-invalid");
+  expect(await address("camera-2")).toBe(2);
+});
+
+test("Tab into the sheet picks its first cell, and a deleted camera comes back from the toast's Undo", async ({ page, request }) => {
+  const copy = await open(page, request);
+  const active = copy.f.locator('#routing-grid [data-hubble-spreadsheet-active="true"]');
+  await expect(active).toHaveCount(0);
+  // Tab from Add camera lands on the sheet with its first cell picked, and the arrows work at once.
+  await copy.f.locator("#add-camera").focus();
+  await page.keyboard.press("Tab");
+  await expect(copy.f.locator("#routing-grid")).toBeFocused();
+  await expect(active).toHaveAttribute("data-hubble-row", "camera-1");
+  await expect(active).toHaveAttribute("data-hubble-column", "name");
+  await page.keyboard.press("ArrowDown");
+  await expect(active).toHaveAttribute("data-hubble-row", "camera-2");
+  // A click picks its own cell, not the first.
+  await cell(copy, "camera-3", "source").click();
+  await expect(active).toHaveAttribute("data-hubble-row", "camera-3");
+
+  // Delete asks nothing, so the toast names what went and its Undo puts it back where it was.
+  await cell(copy, "camera-2", "name").click({ button: "right" });
+  await copy.f.getByRole("menuitem", { name: "Delete Camera 2" }).click();
+  const toast = copy.f.locator("[data-hubble-toast]").filter({ hasText: "Deleted Camera 2" });
+  await expect(toast).toBeVisible();
+  await expect.poll(() => savedIds(request)).toEqual(["camera-1", "camera-3", "camera-4"]);
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => shownIds(copy)).toEqual(["camera-1", "camera-2", "camera-3", "camera-4"]);
+  await expect.poll(() => savedIds(request)).toEqual(["camera-1", "camera-2", "camera-3", "camera-4"]);
+
+  // An edit after a delete is the newest step, so the toast and its Undo go rather than undo the edit.
+  await cell(copy, "camera-4", "name").click({ button: "right" });
+  await copy.f.getByRole("menuitem", { name: "Delete Camera 4" }).click();
+  const later = copy.f.locator("[data-hubble-toast]").filter({ hasText: "Deleted Camera 4" });
+  await expect(later).toBeVisible();
+  await typeCell(copy, "camera-1", "name", "Jib");
+  await expect(later).toHaveCount(0);
+  await expect(failures(copy)).toHaveCount(0);
 });

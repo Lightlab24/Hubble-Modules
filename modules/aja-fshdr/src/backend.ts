@@ -5,7 +5,8 @@ import { ACTION, MATCHES, PROCESSOR, TARGET_CHOICES, TARGETS, TRANSFORM, createA
 import { catalog, plannedReading } from './catalog.js';
 import { simulatedTransport } from './simulated.js';
 import { packNumbers } from './wire.js';
-import { applyMutation, channelRowId, clone, defaultDocument, fieldById, fields, isSimulated, maxUnits, modeLabel, newUnit, parseRowId, plannedChannels, plannedMode, same, unitName, validHost, validateDocument, valueOf, watchedFieldIds, windowParts, type FsDocument, type Mutation, type Unit } from './model.js';
+import { clearedName, restoredName } from './rows.js';
+import { applyMutation, blankName, channelRowId, clearedField, clone, defaultDocument, fieldById, fields, isSimulated, maxUnits, modeLabel, newUnit, parseRowId, plannedChannels, plannedMode, readdressedUnits, same, unitAddress, unitName, validHost, validateDocument, valueOf, watchedFieldIds, windowParts, type FsDocument, type Mutation, type Unit } from './model.js';
 
 export const PLAN = 'fshdr-plan', LEGACY_SETUP = 'setup', SIMULATED = 'fshdr-sim';
 /**
@@ -82,13 +83,23 @@ export function withinLimit(observed: Observed, extra: Record<string, unknown>, 
 interface Running { device: Device; address: string; controller: AbortController; task?: Promise<void> }
 interface Transient { errors: Record<string, string>; sending: string[]; queued: string[] }
 
-export const unitAddress = (host: string): string | null => { try { return host && validHost(host) ? new URL('http://' + host).origin : null; } catch { return null; } };
+export { unitAddress };
 
 export function createBackend(context: ModuleContext): ModuleInstance {
   if (!context.services) throw Error('FS-HDR requires Hubble portable documents.');
   const documents = createModuleDocumentClient(context.services), lifetime = new AbortController();
   const canConnect = context.connectionEnabled !== false;
   const devices = new Map<string, Running>(), transient = new Map<string, Transient>();
+  /**
+   * Per row, the settings a send command has taken and not finished with, counted per send (two windows can each send one):
+   * from the moment the command arrives, before the worker has read the plan or published that it is queued (decision 39).
+   */
+  const taken = new Map<string, Map<string, number>>();
+  const take = (rowId: string, fieldIds: readonly string[], by: 1 | -1) => {
+    const row = taken.get(rowId) ?? new Map<string, number>();
+    for (const fieldId of fieldIds) { const count = (row.get(fieldId) ?? 0) + by; if (count > 0) row.set(fieldId, count); else row.delete(fieldId); }
+    if (row.size) taken.set(rowId, row); else taken.delete(rowId);
+  };
   let plan: FsDocument = defaultDocument(), latestRevision: string | null = null, sequence = 0, started = false;
   let observed: Observed = { units: {}, rows: {}, choiceSets: [] };
   let subscriptions: readonly ModuleFeedbackSubscription[] = [], subscriptionSignal: AbortSignal | undefined, lastOnline: boolean | undefined;
@@ -195,7 +206,7 @@ export function createBackend(context: ModuleContext): ModuleInstance {
   }
   /** One or two units by name, more by count, short enough for a lane's header and footer. */
   const named = (units: Unit[]): string => {
-    const short = (unit: Unit) => { const name = unitName(unit); return name.length > 28 ? name.slice(0, 27) + '…' : name; };
+    const short = (unit: Unit) => { const name = unitName(unit, plan.units); return name.length > 28 ? name.slice(0, 27) + '…' : name; };
     return units.length === 1 ? short(units[0]!) : units.length === 2 ? short(units[0]!) + ' and ' + short(units[1]!) : units.length + ' FS-HDRs';
   };
   const laneState = hostSupports(context, 'module-matrix-summary-v1'), cellStates = hostSupports(context, 'module-matrix-cell-states-v1');
@@ -277,7 +288,10 @@ export function createBackend(context: ModuleContext): ModuleInstance {
     for (const [unitId, address] of wanted) {
       if (devices.has(unitId)) continue;
       const unit = plan.units.find(item => item.id === unitId)!;
-      const transport = isSimulated(unit) ? simulatedTransport({ name: unit.values['unit-name'] ?? '', mode: plannedMode(unit), changes: simulated.units[unitId] ??= {}, onWrite: () => { simulatedDirty = true; } }) : undefined;
+      // A simulated unit whose name was cleared starts with the name kept beside the blank (decision 39), the one it had, so a
+      // restart or a new mode is not taken for a rename.
+      const name = blankName(unit) ? unit.cleared?.['unit-name'] ?? '' : unit.values['unit-name'] ?? '';
+      const transport = isSimulated(unit) ? simulatedTransport({ name, mode: plannedMode(unit), changes: simulated.units[unitId] ??= {}, onWrite: () => { simulatedDirty = true; } }) : undefined;
       const running: Running = { device: new Device(address, publishSoon, transport), address, controller: new AbortController() };
       devices.set(unitId, running);
       if (canConnect && started) running.task = running.device.run(AbortSignal.any([lifetime.signal, running.controller.signal]));
@@ -310,9 +324,32 @@ export function createBackend(context: ModuleContext): ModuleInstance {
     planChanged(withCarried(validateDocument(saved.value)));
     return plan;
   }
+  /**
+   * Decision 39: the name kept beside a blank is the unit's own when the blank is made, and the worker, which serves every
+   * window, has the last word on it. A window asks to keep the unit's name as it last heard it, which can be older than what
+   * the worker knows: it may not have heard yet that a name it or another window sent is on its way, or has landed. So the
+   * worker puts in the name the unit reports now, or nothing while a send it has taken holds that name, and the name the send
+   * lands with is kept once it has (reportedEdits). Kept like that, a name Hubble sent is never taken for a rename, and a
+   * name cleared now, by Delete on a name typed and unsent too, keeps the unit's name as the worker knows it, or nothing while
+   * the unit is not live (decision 43), whatever the window has heard. Decision 44: only a blank that Undo or Redo puts back
+   * over a name typed here and still unsent (`restore`, draft-store.ts rekept) keeps the name the window asks for, the one
+   * its step kept, unless the unit reports the typed name (rows.ts, restoredName). Decisions 43 and 45: a save that changes
+   * a row's address or Simulated tick keeps what the window asks for there, since what the worker knows is of the address
+   * the save takes away.
+   */
+  function keptByWorker(doc: FsDocument, operation: Mutation): Mutation {
+    if (operation.kind !== 'edit' || !operation.edits.some(edit => edit.value && clearedField(edit.columnId) !== undefined)) return operation;
+    observeNow();
+    const sending = (unitId: string, fieldId: string) => !!taken.get(unitId)?.has(fieldId), readdressed = new Set(readdressedUnits(doc, operation.edits).map(unit => unit.id));
+    return { ...operation, edits: operation.edits.map(({ restore, ...edit }) => {
+      const fieldId = clearedField(edit.columnId), unit = doc.units.find(item => item.id === edit.rowId);
+      if (!edit.value || fieldId === undefined || !unit || readdressed.has(unit.id)) return edit;
+      return { ...edit, value: restore ? restoredName(observed, unit, fieldId, edit.value, sending) : clearedName(observed, unit, fieldId, sending) };
+    }) };
+  }
   async function savePlan(operation: Mutation, signal: AbortSignal): Promise<FsDocument> {
     for (let attempt = 0; attempt < 3; attempt++) {
-      const saved = await documents.read(PLAN, signal), next = applyMutation(withCarried(validateDocument(saved.value)), operation);
+      const saved = await documents.read(PLAN, signal), base = withCarried(validateDocument(saved.value)), next = applyMutation(base, keptByWorker(base, operation));
       // A change to what is saved already, such as a name two windows both took from a unit, has nothing to save.
       if (same(next, saved.value)) { if (latestRevision !== saved.revision) { latestRevision = saved.revision; planChanged(next); publishSoon(); } return next; }
       try { const result = await documents.write(saved, ModuleDocumentValueSchema.parse(next), signal); latestRevision = result.revision; planChanged(next); observeNow(); publishSoon(); return next; }
@@ -345,7 +382,7 @@ export function createBackend(context: ModuleContext): ModuleInstance {
   const targets = (list: string[]): (Unit | undefined)[] => list.length === 1 && list[0] === 'all' ? plan.units.filter(unit => !isSimulated(unit) && devices.has(unit.id))
     : [...new Set(list.map(entry => unitAddress(entry.replace(/^https?:\/\//, '').replace(/\/$/, '')) ?? entry))].map(address => plan.units.find(unit => !isSimulated(unit) && devices.get(unit.id)?.address === address));
   const simulatedAt = (target: string): Unit | undefined => { const address = unitAddress(target.replace(/^https?:\/\//, '').replace(/\/$/, '')); return address ? plan.units.find(unit => isSimulated(unit) && unitAddress(hostOf(unit)) === address) : undefined; };
-  const sendRefusal = (unit: Unit): string | null => !canConnect || !started ? 'Device connections are switched off in Hubble.' : unit.values['unit-allow'] !== 'TRUE' ? 'Allow sends is off for ' + unitName(unit) + ' in Setup.' : null;
+  const sendRefusal = (unit: Unit): string | null => !canConnect || !started ? 'Device connections are switched off in Hubble.' : unit.values['unit-allow'] !== 'TRUE' ? 'Allow sends is off for ' + unitName(unit, plan.units) + ' in Setup.' : null;
   /** A button press: one transform on one channel of each chosen unit, each confirmed by readback. */
   async function apply(command: Command, signal: AbortSignal): Promise<(WriteResult & { address: string })[]> {
     const requested = targets(command.targets), limit = AbortSignal.any([lifetime.signal, signal, AbortSignal.timeout(23_000)]);
@@ -353,13 +390,13 @@ export function createBackend(context: ModuleContext): ModuleInstance {
     return await Promise.all(requested.map(async (unit, index) => {
       const running = unit && devices.get(unit.id), address = running?.address ?? command.targets[index] ?? 'FS-HDR';
       const standIn = unit ? undefined : simulatedAt(command.targets[index] ?? '');
-      if (standIn) return { address, ok: false, message: unitName(standIn) + ' is simulated in Setup, and buttons don’t control simulated units' };
+      if (standIn) return { address, ok: false, message: unitName(standIn, plan.units) + ' is simulated in Setup, and buttons don’t control simulated units' };
       if (!unit || !running) return { address, ok: false, message: 'Unit is not configured' };
       const refusal = sendRefusal(unit);
       if (refusal) return { address, ok: false, message: refusal };
       if (!running.device.channels.includes(command.processor)) return { address, ok: false, message: 'Processor is unavailable in this mode' };
       const result = await running.device.write('eParamID_Vid' + command.processor + 'ColorHDRTransform', command.transform, AbortSignal.any([limit, running.controller.signal]));
-      context.log({ level: result.ok ? 'info' : 'error', stage: 'fshdr-send', message: unitName(unit) + ' Video ' + command.processor + ' transform ' + command.transform + ': ' + result.message });
+      context.log({ level: result.ok ? 'info' : 'error', stage: 'fshdr-send', message: unitName(unit, plan.units) + ' Video ' + command.processor + ' transform ' + command.transform + ': ' + result.message });
       return { address, ...result };
     }));
   }
@@ -418,16 +455,16 @@ export function createBackend(context: ModuleContext): ModuleInstance {
         const outcomes = await Promise.all((writes as { rowId: string; fieldId: string; value: string }[]).map(async ({ rowId, fieldId, value }) => {
           const { unitId, channel } = parseRowId(rowId), unit = plan.units.find(item => item.id === unitId), running = devices.get(unitId);
           if (!unit || !running || channel === null) return { rowId, fieldId, status: 'failed', message: 'Choose an FS-HDR in this workspace.' };
-          const refusal = sendRefusal(unit) ?? (running.device.connection !== 'live' ? unitName(unit) + ' is offline.' : null), id = parameterId(fieldId, channel, running.device.mode);
+          const refusal = sendRefusal(unit) ?? (running.device.connection !== 'live' ? unitName(unit, plan.units) + ' is offline.' : null), id = parameterId(fieldId, channel, running.device.mode);
           if (refusal || !id) return { rowId, fieldId, status: 'failed', message: refusal ?? 'Not available in this operating mode.' };
           if (running.device.read(id).value === value) return { rowId, fieldId, status: 'verified' };
           const result = await running.device.write(id, value, AbortSignal.any([signal, lifetime.signal, running.controller.signal]));
-          return result.ok ? { rowId, fieldId, status: 'verified' } : { rowId, fieldId, status: 'failed', message: unitName(unit) + ' channel ' + channel + ': ' + result.message };
+          return result.ok ? { rowId, fieldId, status: 'verified' } : { rowId, fieldId, status: 'failed', message: unitName(unit, plan.units) + ' channel ' + channel + ': ' + result.message };
         }));
         // The release is logged, so the log says where a drag ended even when the unit already had it and nothing more is sent.
         if (input.final === true) for (const [index, outcome] of outcomes.entries()) {
           const write = writes[index] as { rowId: string; fieldId: string; value: string }, unit = plan.units.find(item => item.id === parseRowId(write.rowId).unitId);
-          context.log({ level: outcome.status === 'verified' ? 'info' : 'error', stage: 'fshdr-send', message: ((unit ? unitName(unit) : 'FS-HDR') + ' channel ' + parseRowId(write.rowId).channel + ' ' + write.fieldId + ' = ' + write.value + ' (slider): ' + (outcome.status === 'verified' ? 'Confirmed' : outcome.message)).slice(0, 600) });
+          context.log({ level: outcome.status === 'verified' ? 'info' : 'error', stage: 'fshdr-send', message: ((unit ? unitName(unit, plan.units) : 'FS-HDR') + ' channel ' + parseRowId(write.rowId).channel + ' ' + write.fieldId + ' = ' + write.value + ' (slider): ' + (outcome.status === 'verified' ? 'Confirmed' : outcome.message)).slice(0, 600) });
         }
         // A simulated unit's settings are saved at the release, and at most every two seconds while dragging.
         if (simulatedDirty && (input.final === true || Date.now() - liveSaved > 2000)) { liveSaved = Date.now(); await saveSimulatedQuietly(signal); }
@@ -441,48 +478,54 @@ export function createBackend(context: ModuleContext): ModuleInstance {
         return { status: 'cancelled' };
       }
       if (raw.commandId !== 'send') throw Error('Unknown FS-HDR operation.');
-      const unit = (await readPlan(signal)).units.find(item => item.id === unitId), running = devices.get(unitId);
-      if (!unit || !running) throw Error('Choose an FS-HDR in this workspace.');
-      if (!Array.isArray(input.fieldIds) || input.fieldIds.length > 64 || input.fieldIds.some(id => typeof id !== 'string' || !fieldById.has(id))) throw Error('Invalid setting selection.');
-      const refusal = sendRefusal(unit) ?? (running.device.connection !== 'live' ? unitName(unit) + ' is offline.' : !running.device.remoteAllowed ? 'Remote control is switched off on ' + unitName(unit) + '.' : null);
-      if (refusal) throw Error(refusal);
-      const outcomes: { fieldId: string; status: string; message?: string }[] = [];
-      // The value each confirmed setting has on the unit now. It comes from the saved plan at the moment of writing, which can be
-      // older than what the page has if its latest edit hadn't saved yet, so the page only clears an edit whose value matches.
-      const confirmed: Record<string, string> = {};
-      // Queued first, so a cancel while an earlier setting is being written still counts. A setting another one in the batch
-      // depends on goes first, so Custom Size/Pos is on before Custom Size arrives.
-      const asked = [...new Set(input.fieldIds as string[])], backing = (fieldId: string) => { const id = parameterId(fieldId, channel, running.device.mode); return id ? running.device.lookupId(id) : null; };
-      const needed = new Set(asked.flatMap(fieldId => { const id = parameterId(fieldId, channel, running.device.mode); return id ? running.device.prerequisites(id) : []; }));
-      held.queued = [...asked.filter(fieldId => needed.has(backing(fieldId) ?? '')), ...asked.filter(fieldId => !needed.has(backing(fieldId) ?? ''))]; publishSoon();
-      // A setting whose prerequisite is off waits for the rest of the batch, which may switch it on, and is tried once more.
-      const later: string[] = [], retried = new Set<string>();
-      try {
-        for (;;) {
-          while (held.queued.length) {
-            signal.throwIfAborted();
-            const fieldId = held.queued.shift()!;
-            // The saved plan decides at the moment of writing, so a change cancelled since Send never goes out.
-            const latest = await readPlan(signal), value = valueOf(latest, rowId, fieldId), id = parameterId(fieldId, channel, running.device.mode);
-            delete held.errors[fieldId];
-            if (!value || hostOf(latest.units.find(item => item.id === unitId) ?? unit) !== hostOf(unit)) continue;
-            if (!id) { held.errors[fieldId] = 'Not available in this operating mode.'; outcomes.push({ fieldId, status: 'failed', message: held.errors[fieldId] }); continue; }
-            if (running.device.read(id).value === value) { confirmed[fieldId] = value; outcomes.push({ fieldId, status: 'verified' }); continue; }
-            held.sending = [fieldId]; publishSoon();
-            const result = await running.device.write(id, value, AbortSignal.any([signal, lifetime.signal, running.controller.signal]));
-            held.sending = [];
-            if (!result.ok && result.message === PREREQUISITE && !retried.has(fieldId)) { retried.add(fieldId); later.push(fieldId); continue; }
-            context.log({ level: result.ok ? 'info' : 'error', stage: 'fshdr-send', message: (unitName(unit) + (channel === null ? '' : ' channel ' + channel) + ' ' + fieldId + ' = ' + value + ': ' + result.message).slice(0, 600) });
-            if (result.ok) { confirmed[fieldId] = value; outcomes.push({ fieldId, status: 'verified' }); } else { held.errors[fieldId] = result.message; outcomes.push({ fieldId, status: 'failed', message: result.message }); }
-            publishSoon();
+      const send = async (): Promise<ModuleJsonValue> => {
+        const unit = (await readPlan(signal)).units.find(item => item.id === unitId), running = devices.get(unitId);
+        if (!unit || !running) throw Error('Choose an FS-HDR in this workspace.');
+        if (!Array.isArray(input.fieldIds) || input.fieldIds.length > 64 || input.fieldIds.some(id => typeof id !== 'string' || !fieldById.has(id))) throw Error('Invalid setting selection.');
+        const refusal = sendRefusal(unit) ?? (running.device.connection !== 'live' ? unitName(unit, plan.units) + ' is offline.' : !running.device.remoteAllowed ? 'Remote control is switched off on ' + unitName(unit, plan.units) + '.' : null);
+        if (refusal) throw Error(refusal);
+        const outcomes: { fieldId: string; status: string; message?: string }[] = [];
+        // The value each confirmed setting has on the unit now. It comes from the saved plan at the moment of writing, which can be
+        // older than what the page has if its latest edit hadn't saved yet, so the page only clears an edit whose value matches.
+        const confirmed: Record<string, string> = {};
+        // Queued first, so a cancel while an earlier setting is being written still counts. A setting another one in the batch
+        // depends on goes first, so Custom Size/Pos is on before Custom Size arrives.
+        const asked = [...new Set(input.fieldIds as string[])], backing = (fieldId: string) => { const id = parameterId(fieldId, channel, running.device.mode); return id ? running.device.lookupId(id) : null; };
+        const needed = new Set(asked.flatMap(fieldId => { const id = parameterId(fieldId, channel, running.device.mode); return id ? running.device.prerequisites(id) : []; }));
+        held.queued = [...asked.filter(fieldId => needed.has(backing(fieldId) ?? '')), ...asked.filter(fieldId => !needed.has(backing(fieldId) ?? ''))]; publishSoon();
+        // A setting whose prerequisite is off waits for the rest of the batch, which may switch it on, and is tried once more.
+        const later: string[] = [], retried = new Set<string>();
+        try {
+          for (;;) {
+            while (held.queued.length) {
+              signal.throwIfAborted();
+              const fieldId = held.queued.shift()!;
+              // The saved plan decides at the moment of writing, so a change cancelled since Send never goes out.
+              const latest = await readPlan(signal), value = valueOf(latest, rowId, fieldId), id = parameterId(fieldId, channel, running.device.mode);
+              delete held.errors[fieldId];
+              if (!value || hostOf(latest.units.find(item => item.id === unitId) ?? unit) !== hostOf(unit)) continue;
+              if (!id) { held.errors[fieldId] = 'Not available in this operating mode.'; outcomes.push({ fieldId, status: 'failed', message: held.errors[fieldId] }); continue; }
+              if (running.device.read(id).value === value) { confirmed[fieldId] = value; outcomes.push({ fieldId, status: 'verified' }); continue; }
+              held.sending = [fieldId]; publishSoon();
+              const result = await running.device.write(id, value, AbortSignal.any([signal, lifetime.signal, running.controller.signal]));
+              held.sending = [];
+              if (!result.ok && result.message === PREREQUISITE && !retried.has(fieldId)) { retried.add(fieldId); later.push(fieldId); continue; }
+              context.log({ level: result.ok ? 'info' : 'error', stage: 'fshdr-send', message: (unitName(unit, plan.units) + (channel === null ? '' : ' channel ' + channel) + ' ' + fieldId + ' = ' + value + ': ' + result.message).slice(0, 600) });
+              if (result.ok) { confirmed[fieldId] = value; outcomes.push({ fieldId, status: 'verified' }); } else { held.errors[fieldId] = result.message; outcomes.push({ fieldId, status: 'failed', message: result.message }); }
+              publishSoon();
+            }
+            if (!later.length) break;
+            held.queued = later.splice(0);
           }
-          if (!later.length) break;
-          held.queued = later.splice(0);
-        }
-        // Published at most ten times a second while a send goes on. The reply itself carries the rows as they are now.
-        held.sending = []; held.queued = []; observeNow();
-        return reply({ status: 'sent', outcomes, confirmed });
-      } finally { held.sending = []; held.queued = []; if (isSimulated(unit)) await saveSimulatedQuietly(signal); publishSoon(); }
+          // Published at most ten times a second while a send goes on. The reply itself carries the rows as they are now.
+          held.sending = []; held.queued = []; observeNow();
+          return reply({ status: 'sent', outcomes, confirmed });
+        } finally { held.sending = []; held.queued = []; if (isSimulated(unit)) await saveSimulatedQuietly(signal); publishSoon(); }
+      };
+      // From the moment the command arrives until it is done, a name in this send is on its way to the unit (keptByWorker).
+      const asking = Array.isArray(input.fieldIds) ? (input.fieldIds as unknown[]).filter((id): id is string => typeof id === 'string').slice(0, 64) : [];
+      take(rowId, asking, 1);
+      try { return await send(); } finally { take(rowId, asking, -1); }
     },
     async execute(id, fields, execution) {
       await saveCarried(execution.signal);
@@ -492,7 +535,7 @@ export function createBackend(context: ModuleContext): ModuleInstance {
     discoverChoices(query, { signal }) {
       signal.throwIfAborted();
       const search = query.search.trim().toLowerCase();
-      const choices = query.provider === TARGET_CHOICES ? [{ id: 'all', label: 'All configured units' }, ...plan.units.flatMap(unit => { const address = isSimulated(unit) ? undefined : devices.get(unit.id)?.address; return address ? [{ id: address, label: (unitName(unit) + ' · ' + hostOf(unit)).slice(0, 160) }] : []; })].filter(choice => (choice.label + ' ' + choice.id).toLowerCase().includes(search)) : [];
+      const choices = query.provider === TARGET_CHOICES ? [{ id: 'all', label: 'All configured units' }, ...plan.units.flatMap(unit => { const address = isSimulated(unit) ? undefined : devices.get(unit.id)?.address; return address ? [{ id: address, label: (unitName(unit, plan.units) + ' · ' + hostOf(unit)).slice(0, 160) }] : []; })].filter(choice => (choice.label + ' ' + choice.id).toLowerCase().includes(search)) : [];
       const offset = query.cursor && /^\d+$/.test(query.cursor) ? Number(query.cursor) : 0, next = offset + query.limit;
       return { revision: 'fshdr-targets', choices: choices.slice(offset, next), nextCursor: next < choices.length ? String(next) : null };
     },

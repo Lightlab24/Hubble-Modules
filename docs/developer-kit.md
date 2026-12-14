@@ -82,6 +82,7 @@ A module needs no page at all. Add only what the operator needs, in this order:
 | A settings form, table, status or command page   | `declared-pages.md`                                    | `sidebar-page`                         |
 | A full spreadsheet Hubble draws                  | `native-workbooks.md`                                  | `native-workbook`                      |
 | A page of your own in Hubble's layout            | `page-layout.md`, `custom-pages.md`, `theme.md`        | `module-page`, `full-page`             |
+| The pieces of a page Hubble draws: the page kit  | `page-kit.md` and the `page-kit-*.md` beside it        |                                        |
 | Switches, steppers, pickers, toasts and confirms | `controls.md`, `sliders.md`                            | `custom-controls`, `custom-slider`     |
 | The Button Matrix's grid controls in your page   | `spreadsheet-controls.md`                              | `custom-spreadsheet`                   |
 | A dialog that asks for a number, or an alert     | `prompts-and-alerts.md`                                |                                        |

@@ -11,17 +11,18 @@ import { windowParts, windowPartOfTab } from '../src/window-parts.js';
 import { fixture } from './helpers.js';
 
 test('full-page contract preserves the studio frontend identity and bridge commands',()=>{
-  assert.equal(manifest.host.minimumVersion,'2.0.18');
-  for(const feature of ['module-pages-v1','module-custom-pages-v1','module-custom-pages-full-page-v1','module-workspace-instances-v1','module-documents-v1','host-service-registry-v1'])assert.ok(manifest.host.requiredFeatures.includes(feature));
+  // The page requires Hubble's page kit, which came in 2.4.0-beta.14.
+  assert.equal(manifest.host.minimumVersion,'2.4.0-beta.14');
+  for(const feature of ['module-page-kit-v1','module-pages-v1','module-custom-pages-v1','module-custom-pages-full-page-v1','module-workspace-instances-v1','module-documents-v1','host-service-registry-v1'])assert.ok(manifest.host.requiredFeatures.includes(feature));
   assert.ok(manifest.capabilities.includes('service.page.studio'));
   assert.equal(manifest.pages.length,1);const page=manifest.pages[0]!;assert.equal(page.id,'studio');assert.equal(page.layout,'full-page');assert.equal(page.sections.length,1);
   const section=page.sections[0]!;assert.equal(section.id,'frontend');assert.equal(section.entry,'ui/index.html');
   // Live in several HubDash windows at once (0.1.112), which needs a Hubble with module windows.
   assert.equal((section as {windows?:boolean}).windows,true);assert.ok(manifest.host.requiredFeatures.includes('module-page-windows-v1'));
   // Each tab can be opened from the sidebar in a window of its own (0.1.112), and the view is the tab's own id.
-  assert.deepEqual((section as {parts?:unknown}).parts,[{view:'devices',title:'Devices'},{view:'setup',title:'Camera Configuration'},{view:'assignment',title:'REMI Matrix'},{view:'panel',title:'Panel settings'},{view:'firmware',title:'Firmware'},{view:'capture',title:'Support capture'},{view:'defaults',title:'Defaults'},{view:'projects',title:'Projects'}]);
+  assert.deepEqual((section as {parts?:unknown}).parts,[{view:'setup',title:'Configuration'},{view:'panel',title:'Panel settings'},{view:'firmware',title:'Firmware'},{view:'capture',title:'Support capture'},{view:'defaults',title:'Defaults'},{view:'projects',title:'Projects'}]);
   for(const part of windowParts)assert.equal(windowPartOfTab(part.view),part.view);
-  assert.equal(windowPartOfTab('cameras'),'assignment');assert.equal(windowPartOfTab('discovery'),'devices');assert.equal(windowPartOfTab('elsewhere'),null);
+  assert.equal(windowPartOfTab('cameras'),'setup');assert.equal(windowPartOfTab('discovery'),'setup');assert.equal(windowPartOfTab('devices'),'setup');assert.equal(windowPartOfTab('assignment'),'setup');assert.equal(windowPartOfTab('elsewhere'),null);
   assert.deepEqual(section.commands.map(command=>command.id),['read-plan','read-part','save-plan','save-begin','save-part','save-commit','send','clear-network','send-begin','send-part','send-commit','scan','stop-scan','probe','find-rig','import-device','import-part','refresh','choice-catalogs','options','firmware-begin','firmware-part','firmware-commit','firmware-targets','firmware-install','firmware-status','remi-state','remi-send','remi-route','camera-control-state','camera-control-mutate','camera-enabled','camera-refresh','open-device-page','setup-guide','page-view','projects','panel-settings-send','camera-priority-send','capture-probe','capture-status','capture-start','capture-stop','capture-discard','capture-download','capture-reveal']);
 });
 

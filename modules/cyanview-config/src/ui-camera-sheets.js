@@ -59,16 +59,15 @@
     const flipped = cameraSheetView(deviceId) === 'columns';
     return ' data-camera="' + esc(cameraId) + '" data-hubble-column="' + esc(flipped ? cameraId : field) + '" data-hubble-row="' + esc(flipped ? field : cameraId) + '"';
   }
-  function cameraViewControl(id) {
-    const button = (view, label) => '<button type="button" data-action="camera-view" data-id="' + esc(id) + '" data-view="' + view + '" aria-pressed="' + (cameraSheetView(id) === view) + '">' + label + '</button>';
-    return '<div class="hc-segment hc-camera-view" role="group" aria-label="Sheet layout for this tab">' + button('rows', 'Cameras in rows') + button('columns', 'Cameras in columns') + '</div>';
-  }
-  function paintCameraView(strip, id) {
-    const view = cameraSheetView(id);
-    strip.querySelectorAll('[data-action="camera-view"]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.view === view)));
-  }
+  // Rows or columns is Hubble's segmented choice, in a place the sheet's strip keeps for it.
+  function cameraViewControl(id) { return controlSlot('camera-view', id, 'hc-camera-view'); }
+  controlMounts['camera-view'] = (root, id) => hubbleSegmented({ root, label: 'Layout', layout: 'inline',
+    getState: () => ({ value: cameraSheetView(id), options: [{ value: 'rows', label: 'Cameras in rows' }, { value: 'columns', label: 'Cameras in columns' }] }),
+    onValueChange: view => setCameraSheetView(id, view) });
+  function paintCameraView() { placeControls(); }
   const cameraHeading = camera => '<strong>' + esc(camera.number) + '</strong><span>' + esc(camera.name) + '</span>';
   function cameraColumnSection(field) {
+    if (field.lane && !field.group) return { id: field.lane, label: setupLaneLabels[field.lane] ?? '' };
     if (field.group) return { id: field.group, label: axisName(field.group), axis: field.group };
     if (isAssignmentField(field.id)) return { id: 'route', label: 'REMI' };
     if (field.id === 'sync') return { id: 'sync', label: 'Sync' };
@@ -78,18 +77,19 @@
   function flippedCameraGrid(rows, columns, deviceId, cell) {
     const layout = cameraLayout(deviceId), width = camera => layout.cameraWidths?.[camera.id] ?? 168;
     const fields = columns.filter(column => column.id !== 'row' && !column.tool).map(({ frozen, ...field }) => ({ ...field, label: cameraSortLabels[field.id] ?? field.label }));
-    const frozen = ' class="hc-camera-frozen" style="left:0"';
+    // The settings' names stay at the left (frozen, casting the shadow) and the cameras' headings at the top (pinned).
+    const frozen = ' class="hc-camera-frozen" data-hubble-frozen="edge" style="left:0;--hubble-frozen-left:0px"';
     const head = '<colgroup><col style="width:' + (layout.settingWidth ?? 190) + 'px">' + rows.map(camera => '<col data-hubble-column="' + esc(camera.id) + '" data-label="Camera ' + esc(camera.number) + '" style="width:' + width(camera) + 'px">').join('') + '</colgroup>' +
-      '<thead><tr><th scope="col"' + frozen + ' data-setting-header>Setting</th>' + rows.map(camera => '<th scope="col" data-camera-header="' + esc(camera.id) + '" title="' + esc(camera.name) + '"><div class="hc-camera-heading" data-camera-heading="' + esc(camera.id) + '">' + cameraHeading(camera) + '</div></th>').join('') + '</tr></thead>';
+      '<thead><tr><th scope="col"' + frozen + ' data-hubble-corner data-hubble-pinned data-setting-header>Setting</th>' + rows.map(camera => '<th scope="col" data-camera-header="' + esc(camera.id) + '" data-hubble-column-heading data-hubble-column="' + esc(camera.id) + '" data-hubble-pinned data-hubble-tip="' + esc(camera.name) + '"><div class="hc-camera-heading" data-camera-heading="' + esc(camera.id) + '">' + cameraHeading(camera) + '</div></th>').join('') + '</tr></thead>';
     let section = null, body = '';
     for (const field of fields) {
       const band = cameraColumnSection(field);
       if (band.id !== section) {
         section = band.id;
-        body += '<tr class="hc-camera-section-row"><td class="hc-camera-frozen hc-camera-section-label" style="left:0" role="rowheader">' + (band.axis ? '<div data-axis-header="' + band.axis + '"></div>' : esc(band.label)) + '</td>' + (rows.length ? '<td class="hc-camera-section-rest" colspan="' + rows.length + '"></td>' : '') + '</tr>';
+        body += '<tr class="hc-camera-section-row"><td class="hc-camera-frozen hc-camera-section-label" data-hubble-lane-header data-hubble-frozen="edge" style="left:0;--hubble-frozen-left:0px" role="rowheader">' + (band.axis ? '<div data-axis-header="' + band.axis + '"></div>' : esc(band.label)) + '</td>' + (rows.length ? '<td class="hc-camera-section-rest" data-hubble-lane-header colspan="' + rows.length + '"></td>' : '') + '</tr>';
       }
       if (field.placeholder) continue;
-      body += '<tr data-setting="' + field.id + '"><td class="hc-camera-frozen hc-camera-setting-label" style="left:0" role="rowheader"' + cameraSortAria(field, deviceId) + '>' + cameraSortHeading(field, deviceId) + '</td>' + rows.map(camera => { initializeLensFields(camera); return cell(camera, field); }).join('') + '</tr>';
+      body += '<tr data-setting="' + field.id + '"><td class="hc-camera-frozen hc-camera-setting-label" data-hubble-column-heading data-hubble-frozen="edge" style="left:0;--hubble-frozen-left:0px" role="rowheader"' + cameraSortAria(field, deviceId) + '>' + cameraSortHeading(field, deviceId) + '</td>' + rows.map(camera => { initializeLensFields(camera); return cell(camera, field); }).join('') + '</tr>';
     }
     return head + '<tbody>' + body + '</tbody>';
   }
@@ -99,12 +99,12 @@
     root.querySelectorAll('tr[data-setting] td[data-camera="' + id + '"]').forEach(cell => {
       const control = cell.querySelector('[data-field]');
       if (control) cell.classList.toggle('hc-changed', item.dirty.has(control.dataset.field) || routeChanged(item, control.dataset.field));
-      if (item.deleting) cell.querySelectorAll('[data-field],input[data-lens-axis]').forEach(element => { element.disabled = true; });
+      if (item.deleting) cell.querySelectorAll('[data-field]').forEach(element => { element.toggleAttribute('data-cv-off', true); });
     });
     root.querySelectorAll('[data-camera-heading="' + id + '"]').forEach(heading => {
       const markup = cameraHeading(item);
       if (heading.innerHTML !== markup) heading.innerHTML = markup;
-      heading.closest('th').title = item.name;
+      setTip(heading.closest('th'), item.name);
     });
   }
   function flippedResizeItems(table) {
@@ -122,8 +122,3 @@
     else if (item === settingHeaderId) layout.settingWidth = size;
     else (layout.cameraWidths ??= {})[item] = size;
   }
-  root.querySelector('#hc-cameras .hc-panel-foot .hc-caption').textContent = 'Each tab keeps its own settings and layout';
-  root.addEventListener('click', event => {
-    const button = event.target.closest('[data-action="camera-view"]');
-    if (button) setCameraSheetView(button.dataset.id, button.dataset.view);
-  });

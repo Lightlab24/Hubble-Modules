@@ -1,0 +1,129 @@
+  // ── One Configuration page (asked Dec 11 and 12, 2026) ──────────────────────────────────────────
+  // Devices, Camera Configuration and the REMI Matrix were three tabs. They are one, Configuration: the cameras on top,
+  // with REMI as a lane of their sheet; the cameras Hubble did not set up under them; and the devices below. "So we
+  // can discover everything together, cameras on top, devices separated out on the bottom."
+  // Its tab is the one Camera Configuration had (data-tab="setup"), so a place saved on any of the three opens it, and a
+  // link that asks for Devices or the REMI Matrix lands on it. The two other tabs' buttons stay in the page, hidden:
+  // the parts that count on them, or put their own tab after them, find them as before.
+  // The sheets of each controller, which were the REMI Matrix tab's By controller view, are a view of Configuration's
+  // cameras (View in its toolbar): they show what one controller carries, REMI copies and the REMI panel among it,
+  // which the one list of cameras does not. Whether that view stays is the owner's to say.
+  const retiredTabs = new Set(['devices', 'discovery', 'assignment']);
+  const partNames = { cameras: 'Cameras', devices: 'Devices' };
+  // A part's own line, made of the kit's pieces so it has Hubble's look and can become a kit mark with little change:
+  // the fold as a real button that says what it folds (aria-expanded, aria-controls), the name as a heading with how
+  // many it holds as Hubble's count (data-hubble-count), what needs attention as the strip's text, and the tools that
+  // act on that part alone in the same actions strip.
+  const partBodyId = { cameras: 'hc-part-cameras', devices: 'hc-part-devices' };
+  const partHead = part => '<div class="cv-part-head" data-hubble-strip="actions" data-part-head="' + part + '">' +
+    '<button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="toggle-part:' + part + '" data-action="toggle-part" data-part="' + part + '" aria-expanded="true" aria-controls="' + partBodyId[part] + '" aria-label="Fold ' + partNames[part] + '">' + icon('chevron-down') + '</button>' +
+    '<h2 class="cv-part-name" data-hubble-strip-title data-hubble-count="0" data-role="' + part + '-part-name">' + partNames[part] + '</h2><span data-hubble-strip-text data-role="' + part + '-part-summary"></span><span data-hubble-spacer></span></div>';
+  const partGroup = part => $(part === 'cameras' ? 'setup-group' : 'device-sheet-group');
+  function paintConfigurationParts() {
+    for (const part of Object.keys(partNames)) {
+      const group = partGroup(part), open = configurationParts[part] !== false, button = group?.querySelector('[data-action="toggle-part"]');
+      if (!group || !button) continue;
+      if (group.hasAttribute('data-part-folded') === open) group.toggleAttribute('data-part-folded', !open);
+      setAttr(button, 'aria-expanded', String(open));
+      setAttr(button, 'aria-label', (open ? 'Fold ' : 'Show ') + partNames[part]);
+      const glyph = open ? 'chevron-down' : 'chevron-right';
+      if (button.dataset.glyph !== glyph) { button.dataset.glyph = glyph; button.innerHTML = icon(glyph); icons(); }
+    }
+  }
+  function buildConfigurationPage() {
+    const tabButton = root.querySelector('#hc-tab-cameras'), panel = root.querySelector('#hc-setup'), strip = panel.querySelector('.cv-strip'), list = panel.querySelector('.hc-controller-list');
+    tabButton.dataset.label = 'Configuration';
+    tabButton.textContent = 'Configuration';
+    tabButton.setAttribute('data-hubble-key', 'tab-configuration');
+    for (const old of root.querySelectorAll('#hc-tab-devices, #hc-tab-assignment')) { old.hidden = true; old.tabIndex = -1; }
+    root.querySelector('.hc-tabs').prepend(tabButton);
+    strip.setAttribute('aria-label', 'Configuration tools');
+    // One toolbar: the camera count, then finding devices on the network, then what reaches the devices.
+    const found = $('found-summary')?.closest('[data-hubble-group]');
+    strip.querySelector('[data-strip="start"]').after(...[$('scan-bar'), found].filter(Boolean));
+    // What deletes (Delete camera, Clear workspace) is a group of its own at the toolbar's end, so a narrow toolbar wraps
+    // it whole: inside the view tools the two ran over Columns and past the edge from 640px down.
+    const destructive = strip.querySelector('[data-strip="view"] > .cv-destructive-end');
+    if (destructive) strip.append(destructive);
+    // The parts, each under its own line. The devices' own tools go on the Devices line.
+    const camerasGroup = partGroup('cameras'), devicesGroup = partGroup('devices');
+    camerasGroup.insertAdjacentHTML('afterbegin', partHead('cameras'));
+    devicesGroup.insertAdjacentHTML('afterbegin', partHead('devices'));
+    // What each fold button folds.
+    $('setup-sheet').id = partBodyId.cameras;
+    $('device-sheet').id = partBodyId.devices;
+    list.classList.add('cv-config-parts');
+    list.append(devicesGroup);
+    const devicesHead = devicesGroup.querySelector('.cv-part-head'), undoRemoval = $('devices-strip').querySelector('[data-action="undo-remove-device"]');
+    if (undoRemoval) { const group = document.createElement('div'); group.setAttribute('data-hubble-group', ''); group.append(undoRemoval); devicesHead.append(group); }
+    // The page has one text size, and its control is on the toolbar with the cameras' zoom (ui-text-size.js). The
+    // Devices sheet zooms on its own, so its zoom comes to its line, without a second text-size control.
+    const devicesSize = $('devices-strip').querySelector('[data-strip="size"]');
+    devicesSize?.querySelector('[data-text-size]')?.remove();
+    for (const tools of [$('devices-view-tools'), devicesSize, action('review-setup-clear')?.closest('[data-hubble-group]')]) if (tools) devicesHead.append(tools);
+    icons();
+    paintConfigurationParts();
+  }
+  // ── A workspace saved before Configuration ──
+  // It kept a layout for the REMI Matrix's own sheet: the widths of Master RCP and of each RCP's column, and which
+  // of them were hidden. Those columns are Configuration's REMI lane now, so what was set for them there comes with
+  // them, where Configuration has nothing of its own for that column. It is told by Configuration's layout having no
+  // lane order: this version always saves one. The old sheet's layout is left in the saved file as it was.
+  const remiLaneColumn = field => field === 'remiMaster' || String(field).startsWith('remi:');
+  const restoreLayoutsBeforeConfiguration = restoreCameraLayouts;
+  restoreCameraLayouts = function(data) {
+    restoreLayoutsBeforeConfiguration(data);
+    if (Array.isArray(data.cameraLayouts?.[cameraSetupSheet]?.laneOrder)) return;
+    const layout = cameraLayout(cameraSetupSheet), matrix = cameraLayouts.get(allCamerasSheet);
+    for (const [field, size] of Object.entries(matrix?.columns ?? {})) if (remiLaneColumn(field) && layout.columns[field] === undefined) layout.columns[field] = size;
+    for (const field of hiddenCameraColumnsByDevice[allCamerasSheet] ?? []) if (remiLaneColumn(field)) hiddenCameraColumns(cameraSetupSheet).add(field);
+  };
+  const initializeBeforeConfiguration = initializeDeviceWorkflow;
+  initializeDeviceWorkflow = function() { initializeBeforeConfiguration(); buildConfigurationPage(); };
+  const setTabBeforeConfiguration = setTab;
+  setTab = function(next, save = true) {
+    // What asks for Devices or the matrix wants the cameras over the devices, not the sheets of each controller.
+    if (retiredTabs.has(next)) { remiByController = false; next = 'setup'; }
+    return setTabBeforeConfiguration(next, save);
+  };
+  // What each part holds, on its line: the cameras and what stops any of them, and the devices.
+  const cameraNeedsController = camera => unassigned(camera) && !cameraWaits(camera);
+  function paintPartSummaries() {
+    const rows = assignmentRows(), none = rows.filter(cameraNeedsController).length, waiting = rows.filter(camera => unassigned(camera) && cameraWaits(camera)).length;
+    // Every kind of thing that stops a camera is counted, since its Sync cell can only say the first.
+    const incomplete = rows.filter(camera => !camera.removeStaged && camera.model === 'Choose model…').length, taken = rows.filter(camera => numberTakenOn(camera)).length;
+    // How many there are is the count on the part's name. The line beside it says only what needs something.
+    const count = (part, total, word) => { const name = $(part + '-part-name'); setAttr(name, 'data-hubble-count', total); setAttr(name, 'aria-label', partNames[part] + ', ' + total + ' ' + word); };
+    count('cameras', rows.length, rows.length === 1 ? 'camera' : 'cameras');
+    setText($('cameras-part-summary'), [none ? none + (none === 1 ? ' needs a controller' : ' need a controller') : '', waiting ? waiting + ' waiting for a device' : '',
+      incomplete ? incomplete + (incomplete === 1 ? ' needs a model' : ' need a model') : '', taken ? taken + (taken === 1 ? ' has a number its device already uses' : ' have a number their device already uses') : ''].filter(Boolean).join(' · '));
+    // A camera whose Type is Master with no Master RCP chosen: the Master RCP box at the top is what is missing, so it
+    // is marked.
+    const masterBox = root.querySelector('[data-role="master-rcp"]'), needsMaster = rows.some(camera => camera.followMaster === true && unassigned(camera) && !cameraWaits(camera));
+    if (masterBox && (masterBox.getAttribute('aria-invalid') === 'true') !== needsMaster) { if (needsMaster) masterBox.setAttribute('aria-invalid', 'true'); else masterBox.removeAttribute('aria-invalid'); }
+    const planned = blankDeviceList().length, offline = devices.filter(d => d.online === false).length;
+    count('devices', devices.length, devices.length === 1 ? 'device' : 'devices');
+    setText($('devices-part-summary'), [planned ? planned + ' planned' : '', offline ? offline + ' offline' : '', cameraDeviceShown].filter(Boolean).join(' · '));
+  }
+  // Choosing a camera marks its device's row in Devices, and the Devices line names it: on a long show that row is
+  // out of sight (Dec 12, 2026).
+  let cameraDeviceShown = '';
+  function markCameraDevice(cameraId) {
+    const camera = cameraId ? cameras.find(row => row.id === cameraId) : null, own = camera ? cameraOwnDevice(camera) : null;
+    cameraDeviceShown = camera && own ? 'Camera ' + camera.number + ' is on ' + own.name : '';
+    const id = own && device(own.id) ? own.id : '';
+    if (id && id !== selectedDeviceId) { selectedDeviceId = id; paintDeviceSheet(); }
+    paintPartSummaries();
+  }
+  const syncBeforeConfiguration = syncSummary;
+  syncSummary = function() { syncBeforeConfiguration(); paintConfigurationParts(); paintPartSummaries(); };
+  root.addEventListener('click', event => {
+    const button = event.target.closest?.('button[data-action="toggle-part"]');
+    if (!button) return;
+    const part = button.dataset.part;
+    configurationParts[part] = configurationParts[part] === false;
+    paintConfigurationParts();
+    // A sheet shown again is measured again: its pinned headings and frozen columns are laid out for its box.
+    if (configurationParts[part]) { if (part === 'cameras') renderCameras(); else renderDeviceSheet(); }
+    remember();
+  });

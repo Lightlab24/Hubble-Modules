@@ -41,7 +41,10 @@ cannot run.
 
 Use `html, body, #root { height: 100%; margin: 0; }` and a bounded flex or grid
 layout with `min-height: 0` and `overflow: auto` on the intended internal scroll
-area. A height based on `100vh` inside the iframe also refers to that iframe's
+area. With the page kit, Hubble holds every pan at a full-page page's root, so a pan
+past the end of a scroll area never moves anything round the frame, and on a page of
+sections it hands a pan the page cannot take on to the HubDash page round it; write
+no `overscroll-behavior` for the root ([where a pan stops](page-kit.md#attachpage)). A height based on `100vh` inside the iframe also refers to that iframe's
 viewport, not the complete Hubble window. See `examples/full-page` for a working
 header/tabs/long-content/footer layout and scoped backend calls.
 
@@ -126,6 +129,47 @@ Use this only for settings that already belong to the module. A value an operato
 while a device runs belongs in a page command or a module document, which do not restart
 the module.
 
+### A second way in: read the settings, and keep them in Module Connections
+
+By default Module Connections leaves the settings a page saves to that page and names the
+page instead. A page that is a second way to set them, such as a device page with a
+settings tab, keeps them in Module Connections with `settingsInConnections: true`, reads
+their saved values with `readSettings`, and requires `module-frontend-connection-settings-v1`
+(Hubble 2.4.0-beta.14):
+
+```ts
+{
+  type: 'custom', id: 'app', label: 'Router', entry: 'ui/index.html', commands: [],
+  settings: ['host', 'port'],
+  settingsInConnections: true,
+}
+```
+
+```ts
+const saved = await page.readSettings(); // { host: "10.0.40.22", port: 5254 }
+await page.saveSettings({ host: "10.0.40.23" });
+```
+
+- `readSettings` gives the settings the section lists, as Module Connections shows them:
+  what was last saved there or by the page, defaults filled in, even while the module is
+  still restarting to take a save. Read again after `onRestart` or a reload, since Module
+  Connections may have saved meanwhile.
+- `readSettings` fails for one of three reasons, each with its own message:
+  - `MODULE_SETTINGS_NOT_READ_MESSAGE`: Hubble has not read the connection's saved settings
+    yet, for example just after HubDash opens or reconnects. It passes. Show the boxes as
+    loading, keep anything the operator typed, offer no save yet, and read again after a
+    moment or after `onRestart`. It does not mean the page is in a window of its own: a page
+    reads its settings in any window.
+  - "Module settings cannot be read here": the screen the page is on offers no settings at
+    all. Show what the backend runs with, read-only, and say where they are set.
+  - "This page did not declare settings": the section lists none; a mistake in the manifest.
+- A secret never reaches a page, so a page cannot list it. Where the page names a setting
+  it cannot set, such as a password, offer `openConnections()` from a click or key press;
+  Hubble shows Module Connections, and refuses the call by itself or where Module
+  Connections cannot be shown, such as a window of its own.
+- Check each value as the setting's declaration says before saving, and say beside the
+  field what is wrong: Hubble refuses an invalid save as a whole, with one message.
+
 ## Stay open while the module restarts
 
 Hubble ties an open page to one run of its module. When the module restarts, Hubble closes
@@ -176,6 +220,23 @@ page.onRestart(() => void readEverythingAgain());
   whichever run is up, so leaving it and coming straight back after a save works. A page
   that reloads is refused until the window has caught up, as before.
 - A page without `restart: 'keep-open'` is reloaded for every restart, as before.
+
+## While Hubble is not taking changes
+
+Hubble sometimes stops taking changes for a moment or longer: a confirmation is open, a file is
+being imported, the connection to Hubble is lost. A page that is open stays open, with its
+scroll, selection and focus, and Hubble writes "Read only: Hubble is not taking changes right
+now" over its lower edge once that has lasted long enough to read.
+
+- Every `call`, `saveSettings` and feedback-defaults change is refused with the error
+  `Hubble is not taking changes right now. Try again in a moment.` Reading state, the feedback
+  defaults and the window's own title and windows still work.
+- Show that error as it is. It is not a device failure, and a change the page drew before it
+  was sent has to be drawn back.
+- With `module-frontend-locked-v1` the page is told: `page.onLock((locked) => …)` is called
+  with `true` when the lock starts, at once if it is already there, and with `false` when it
+  ends. Draw the page read-only meanwhile, so nothing is pressed that will be refused. An
+  older Hubble never calls it, and the refusals above are then all a page hears.
 
 ## Open in several windows
 

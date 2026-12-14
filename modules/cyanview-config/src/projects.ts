@@ -66,7 +66,7 @@ function freshUiState(uiState: RecordValue | null): RecordValue | null {
   if (!uiState) return null;
   const copy = json(uiState) as RecordValue, data = object(copy.privateContent);
   delete data.remiDrafts; delete data.deviceOrder; delete data.openControllers;
-  if (data.remiView && typeof data.remiView === 'object') for (const key of ['unassigned', 'cleared', 'ignored']) delete data.remiView[key];
+  if (data.remiView && typeof data.remiView === 'object') for (const key of ['unassigned', 'cleared', 'ignored', 'notOurs']) delete data.remiView[key];
   return copy;
 }
 /** A plan with every controller marked to be compared with the project the first time it is read. */

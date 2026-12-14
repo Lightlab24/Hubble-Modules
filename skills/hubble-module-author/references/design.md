@@ -6,10 +6,10 @@ module page follows so it reads as the same app. [The module page layout](page-l
 where the strips go. [Hubble's look](theme.md) lists the names. This guide says what to do with
 them.
 
-Everything here is drawn with names from Hubble's stylesheet, each with a fallback, so a page
-keeps working on an older Hubble and follows Hubble when its look changes. The names in this
-guide arrive with `module-theme-design-v1`. A page that cannot work without them lists that in
-`requires`.
+Everything here is drawn by Hubble's page kit, with names from Hubble's stylesheet. A page
+lists `module-page-kit-v1` in `host.requiredFeatures`, marks its markup and writes no CSS for
+look and no fallback for an older Hubble. [The page kit](page-kit.md) has the rules: what is
+yours to place, what is Hubble's to draw, and how to declare an exception.
 
 ## The rules
 
@@ -85,49 +85,70 @@ must still show lanes) is drawn by the page from the names:
 - **Header, left to right:** the collapse control, a 6 px status dot, the name at weight 600, a
   quiet sub-label, the state in words when it is not healthy, then space, then an on/off switch
   alone at the far right if the lane has one. The collapse control and the switch are never
-  neighbours.
-- **A collapsed lane** says what it hides: `+4 columns`.
+  neighbours. The state words are also the header's tooltip, so they are still read
+  when a narrow lane cuts them short.
+- **A collapsed lane** says what it hides: `+4 columns`. Hubble slides the lanes to its right
+  as it opens or closes; the page hides and shows the columns in one step.
 - **Footer:** what the page counts in the lane (`4 cameras`, `2 not sent`), with anything that
   needs attention in `--hubble-warning`.
 - **The lane that says which row this is** (Device, Camera, Setting) is frozen, so it stays put
   when the sheet scrolls sideways.
-- **Rows:** the row under the pointer is `--hubble-lane-hover`, the selected row
-  `--hubble-lane-selected-row`, and the other cells of a selected range `--hubble-lane-range`.
-  A range's tint runs across the gaps it spans.
+- **Rows:** under the pointer a row lifts (`--hubble-lane-hover`) only the cells that can be
+  changed, as the Button Matrix's does: read-only, status, disabled and unavailable cells stay on
+  the lane, and so do headings, row headers and empty placeholders of your own. A crosspoint,
+  `readOnly` only to keep the editor off it, lifts unless it is disabled, since a press changes
+  it. The selected row is `--hubble-lane-selected-row`, and the other cells of a selected range
+  `--hubble-lane-range`, read-only cells too. A range's tint runs across the gaps it spans. A
+  range of crosspoints also gets one `--hubble-selection` outline round it, as on the Button
+  Matrix; Hubble draws it.
 
 ## Buttons
 
 Buttons are pills in four kinds. Use one kind per job.
 
-With `module-buttons-v1` Hubble's stylesheet draws them. Name the kind on the element and
-write no button CSS:
+Hubble's stylesheet draws them (`module-buttons-v1`, and in the page kit). Name the kind on the
+element and write no button CSS:
 
 ```html
-<button data-hubble-button="main">
-  Send all <span data-hubble-count>2</span>
+<button
+  data-hubble-button="main"
+  data-hubble-key="send"
+  data-hubble-count="2"
+  data-busy-verb="Sending"
+>
+  Send all
 </button>
-<button data-hubble-button="other">Refresh all</button>
-<button data-hubble-button="quiet">Columns</button>
-<button data-hubble-button="danger">Delete device</button>
-<button data-hubble-button="other" aria-busy="true" disabled>Sending</button>
+<button data-hubble-button="other" data-hubble-key="refresh">
+  Refresh all
+</button>
+<button data-hubble-button="quiet" data-hubble-key="columns">Columns</button>
+<button data-hubble-button="danger" data-hubble-key="delete">
+  Delete device
+</button>
+<button
+  data-hubble-button="other"
+  data-hubble-key="send-one"
+  data-busy-verb="Sending"
+  aria-busy="true"
+>
+  Send
+</button>
 ```
 
-- Hover, pressed, keyboard focus, disabled and busy come with it. `aria-busy="true"` keeps
-  the button's look and runs a line along its bottom edge; say the verb in the label.
-- A count is a `span` marked `data-hubble-count` after the label. Hubble draws it quieter.
-  Any other `span` in the button (a label, a plus sign, a chevron) is left as it is.
-- The element can be a `button` or a link. An icon alone takes `data-icon-only="true"`.
-- Hubble's rules carry no weight, so any rule of yours for the same button wins. That is
-  how you place or size one, and it is why a page's older button CSS has to step aside:
-  `hubbleDrawsButtons()` (from `@hubble/module-sdk/controls`) says whether this Hubble draws
-  them, after the page has linked Hubble's stylesheet. Where it answers no, keep the rules
-  below; where it answers yes, do not apply them.
-
-```ts
-document.documentElement.classList.toggle("own-buttons", !hubbleDrawsButtons());
-```
-
-The rules below are for `.own-buttons`: an older Hubble, with the same look from the names.
+- Hover, pressed, keyboard focus, disabled and busy come with it. Set `aria-busy="true"` while
+  your command is in flight: Hubble keeps the button's look at full strength and draws a
+  spinner and the verb you gave in `data-busy-verb`. Do not change the label yourself and put
+  no spinner in the button.
+- A count is `data-hubble-count="2"` on the button. Hubble draws it quieter after the words.
+  A `span` marked `data-hubble-count` inside the button is still drawn, but only the attribute
+  is said with the verb while the button is busy.
+- Held on, open, a picker, a badge and the rest are in
+  [fields and button states](page-kit-controls.md).
+- The element can be a `button` or a link. An icon alone takes `data-icon-only="true"` and an
+  `aria-label`.
+- Hubble's look wins over any rule of yours for the same button, so write none. Your
+  stylesheet places a button (a margin, a width); it does not draw one.
+  [The page kit](page-kit.md) says which properties are yours.
 
 | Kind         | Use it for                                            | At most             |
 | ------------ | ----------------------------------------------------- | ------------------- |
@@ -136,58 +157,14 @@ The rules below are for `.own-buttons`: an older Hubble, with the same look from
 | Quiet        | Everything else: **Columns**, **Expand all**          | As many as needed   |
 | Destructive  | **Delete device**, **Clear history**                  | Alone, at the right |
 
-```css
-button {
-  height: var(--hubble-control-height, 26px);
-  padding: 0 11px;
-  border: 0;
-  border-radius: var(--hubble-radius-button, 13px);
-  font-size: var(--hubble-button-text-size, 11.5px);
-  font-weight: var(--hubble-button-text-weight, 500);
-  color: var(--hubble-button-quiet-ink, #dedede);
-  background: transparent;
-}
-button:hover {
-  background: var(--hubble-button-quiet-hover, #191a1b);
-}
-button:active {
-  background: var(--hubble-button-quiet-pressed, #232425);
-}
-button.main {
-  color: var(--hubble-button-main-ink, #0b0d10);
-  background: var(--hubble-button-main, #ecedef);
-  font-weight: 600;
-}
-button.main:hover {
-  background: var(--hubble-button-main-hover, #fff);
-}
-button.other {
-  color: var(--hubble-button-other-ink, #ececec);
-  background: var(--hubble-button-other, rgb(14 15 16 / 80%));
-  box-shadow: inset 0 0 0 1px
-    var(--hubble-button-other-line, rgb(85 199 170 / 60%));
-}
-button.other:hover {
-  background: var(--hubble-button-other-hover, #12201c);
-  box-shadow: inset 0 0 0 1px var(--hubble-button-other-line-strong, #55c7aa);
-}
-button.danger {
-  color: var(--hubble-button-danger-ink, #e88c86);
-}
-button.danger:hover {
-  color: var(--hubble-button-danger-ink-hover, #f3b0ab);
-  background: var(--hubble-button-danger-hover, #2a1a19);
-}
-```
-
 - **The main action** is a light fill. A page that sends settings to a device may make **Send
   all** its main action. A button that fires a show action, such as a test press, is never the
   main action.
 - **A destructive button** is quiet and red on the page. It is solid
   (`--hubble-button-danger-solid` with `--hubble-button-danger-solid-ink`) only inside the
   question that confirms it, which is Hubble's `confirm`.
-- **Busy** keeps the button's look and adds a spinner and a verb (`Sending`). Do not grey a busy
-  button out.
+- **Busy** keeps the button's look and adds a spinner and a verb (`Sending`). Hubble draws both
+  from `aria-busy="true"` and `data-busy-verb`. Do not grey a busy button out.
 - **Disabled** steps back to 45% and says why in its `title`.
 - **Focus** comes from Hubble's stylesheet. Never remove an outline without a visible
   replacement.
@@ -222,17 +199,24 @@ fields. On an older Hubble the page draws them itself, as below.
   corner of 8 px.
 - **A status in a cell** is a 6 px dot and a word. The word is the status; the dot's colour only
   repeats it.
+- **A cell's words and a note under them** (where a copy comes from, say) are two lines to 13px
+  text. From 14px the cell shows its words only and the note is in the cell's hint under the
+  resting pointer, after the cell's reason and your own hint, in one hint
+  ([two lines](page-kit-sheet.md#words-in-a-cell-besides-its-value)). Put what an operator must
+  see without pointing in the words, not the note.
 
 ## Status and wording
 
-- **The header dot** is `--hubble-status-dot-healthy`, `--hubble-status-dot-attention` or
-  `--hubble-status-dot-off`, with words beside it: `3 of 4 online · 2 alerts`.
+- **A status** is a dot with words beside it: `3 of 4 online · 2 alerts`. Mark the words
+  `data-hubble-status` with a tone and Hubble draws the dot; write no dot of your own. A tag is
+  `data-hubble-tag`. Both are in [page strips](page-kit-strips.md).
 - **Meaning** is `--hubble-healthy`, `--hubble-warning`, `--hubble-failure` and
   `--hubble-simulated`. Use them the same way everywhere on the page. Colours a device owns, such
   as a tally lamp or a key's colour, are the device's and stay as they are.
-- **A change that has not reached its device is "Not sent"**, and "Waiting for" plus the device's
-  name when the device is the reason. Not Pending, Queued, Changed or Waits. The button that
-  lists them is **Not sent**, and the footer says `2 changes not sent`.
+- **A change that has not reached its device is "Not sent"**; its tag says "Pending" when the
+  device is the reason, and what is said of it names the device: "Waiting for" plus its name. Not
+  Queued, Changed or Waits. The button that lists them is **Not sent**, and the footer says
+  `2 changes not sent`.
 - [Names and wording](naming.md) has the rest.
 
 ## Undo and asking first
@@ -241,6 +225,24 @@ fields. On an older Hubble the page draws them itself, as below.
   Hubble offers it (`module-page-toast-undo-v1`, checked with `toastUndoSupported()`).
 - A device removed, a capture deleted, anything that cannot be put back: `confirm` first. Its
   title says what will happen and its button repeats the verb.
+
+## Motion
+
+- Everything Hubble draws moves by the motion names ([the page kit](page-kit.md#motion-names)).
+  Do not pick a duration of your own.
+- A busy button keeps its look and says a verb. A busy region that is not a button shows a
+  moving line along its bottom edge. The controls Hubble mounts and the buttons it draws
+  (`aria-busy="true"`) do this themselves.
+- Nothing animates between a key press and the changed cell, and nothing moves under the
+  pointer between a press and its result: a status that comes and goes takes no room. A
+  pressed, held, chosen or lit fill is whole in the frame of the press; only the change under
+  the pointer, and letting go, take the 120 ms.
+- A healthy status is still: all is well, so nothing moves. A lane's header dot is still in
+  every tone, and on a module's lane amber says a unit needs attention, not that Hubble is still
+  trying. A status breathes at 1.8 s only while the page says it is still trying (`data-busy`),
+  in any tone. Hubble draws all of these; do not animate a dot of your own, and do not make a
+  healthy or good state (open, installed, following, online) breathe or pulse.
+- Everything stops under `prefers-reduced-motion`. Hubble stops what it draws; stop your own.
 
 ## Spacing
 

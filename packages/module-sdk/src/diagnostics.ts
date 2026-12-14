@@ -90,6 +90,36 @@ export function redactDiagnostic(
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu, "");
 }
 
+/** Redact structured fields before JSON escaping can conceal nested credentials. */
+export function diagnosticJson(
+  value: unknown,
+  secrets: readonly string[] = [],
+): string {
+  const sensitive = (key: string) =>
+    /password|passwd|secret|token|apikey|authorization|cookie|privatekey|credential/iu.test(
+      key.replace(/[^a-z]/giu, ""),
+    );
+  // Unsupported root values serialize to undefined despite the library type.
+  const text = JSON.stringify(value, function (key, item: unknown) {
+    if (sensitive(key)) return "[redacted]";
+    if (
+      ["value", "source", "cachedValue", "expression", "default"].includes(
+        key,
+      ) &&
+      this &&
+      typeof this === "object"
+    ) {
+      const name: unknown =
+        Reflect.get(this, "name") ??
+        Reflect.get(this, "key") ??
+        Reflect.get(this, "header");
+      if (typeof name === "string" && sensitive(name)) return "[redacted]";
+    }
+    return typeof item === "string" ? redactDiagnostic(item, secrets) : item;
+  }) as string | undefined;
+  return redactDiagnostic(text ?? "null", secrets);
+}
+
 export interface ModuleProcessFailure {
   readonly kind:
     | "process-exit"

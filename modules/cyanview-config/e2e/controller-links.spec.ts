@@ -1,13 +1,14 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator, type Locator } from '@playwright/test';
-import { press } from './guide-controls.js';
+import { pickChoice } from './guide-controls.js';
+import { cameraRow } from './sheet-cells.js';
 
 // Wherever a camera names a RIO or RCP, on Camera Configuration and the REMI Matrix, a small link beside the name
 // opens that controller's own web page, as its Base IP does on Devices. These click the real links; the preview
 // records the address it was asked to open and opens nothing.
 const ui = (page: Page) => page.frameLocator('iframe');
-const matrix = (f: FrameLocator) => f.locator('[data-controller="__all-cameras__"]');
+const matrix = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
 const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
-const named = (scope: Locator, name: string) => scope.locator('tbody tr[data-id]:has(input[data-field="name"][value="' + name + '"])');
+const named = (scope: Locator, name: string) => cameraRow(scope, name);
 const cell = (r: Locator, column: string) => r.locator('[data-column="' + column + '"]');
 const link = (scope: Locator) => scope.locator('button.hc-controller-open');
 const RIO = '10.192.1.10', MASTER = 'CY-RCP-1-20', MASTER_IP = '10.192.1.20';
@@ -21,12 +22,12 @@ async function open(page: Page, request: APIRequestContext) {
   return f;
 }
 async function showMatrix(f: FrameLocator) {
-  await f.locator('[data-tab="assignment"]').click();
-  await press(f.locator('.hc-panel:not([hidden]) [data-remi-view="matrix"]'));
+  await f.locator('[data-tab="setup"]').click();
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'All cameras');
   await expect(matrix(f).locator('[role="checkbox"]').first()).toBeVisible();
 }
 
-test('on the REMI Matrix a camera’s Source, its Master RCP and every controller heading open that controller’s page', async ({ page, request }) => {
+test('in the REMI lane a camera’s Device, its Master RCP and every controller heading open that controller’s page', async ({ page, request }) => {
   const f = await open(page, request);
   await showMatrix(f);
   const wide = named(matrix(f), 'Wide');
@@ -37,7 +38,7 @@ test('on the REMI Matrix a camera’s Source, its Master RCP and every controlle
   await expect.poll(() => openedPages(request)).toEqual([RIO]);
   // Clicking it leaves the sheet as it was: no list opens and nothing is staged.
   await expect(f.getByRole('dialog')).toHaveCount(0);
-  await expect(f.locator('.hc-panel:not([hidden]) [data-pending-sends-count]')).toHaveText('0');
+  await expect(f.locator('.hc-panel:not([hidden]) [data-action="toggle-pending-sends"]')).toHaveAttribute('data-hubble-count', '0');
 
   // Each column under REMI to is a controller, and its heading carries the same link.
   const heading = matrix(f).locator('th[data-field-header="remi:' + MASTER + '"]');
@@ -60,7 +61,7 @@ test('on the REMI Matrix a camera’s Source, its Master RCP and every controlle
   await expect.poll(() => openedPages(request)).toEqual([RIO, MASTER_IP, MASTER_IP]);
 });
 
-test('on Camera Configuration a camera’s Source opens its controller’s page, and the cell still takes a new Source', async ({ page, request }) => {
+test('on Configuration a camera’s Device opens its controller’s page, and the cell still takes a new Device', async ({ page, request }) => {
   const f = await open(page, request);
   await f.locator('[data-tab="setup"]').click();
   await expect(setup(f).locator('table[role="grid"]')).toBeVisible();
@@ -82,6 +83,6 @@ test('a link that can’t open says why and the page stays as it was', async ({ 
   await request.post('/__simulate', { data: { openPageError: 'Safari could not be started' } });
   await showMatrix(f);
   await link(cell(named(matrix(f), 'Wide'), 'source')).click();
-  await expect(f.locator('[data-role="toast"]')).toHaveText('Safari could not be started');
+  await expect(f.locator('[data-hubble-toast-title]').filter({ hasText: 'Safari could not be started' }).last()).toHaveText('Safari could not be started');
   expect(await openedPages(request)).toEqual([]);
 });

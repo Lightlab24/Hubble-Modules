@@ -1,110 +1,86 @@
-  // ── Zooming a sheet out and in (asked Dec 4, 2026) ──────────────────────────────────────────────────────────────────
-  // Each sheet zooms on its own from − and + at the end of its toolbar, and the percentage between them puts it back to
-  // 100%. Zoomed out, a sheet's text, columns and rows all shrink together, so more of it fits. Camera Configuration's
-  // sheets could already be zoomed by pinching or ⌘-scrolling over them (Hubble's spreadsheet viewport), but nothing
-  // said so, and ⌘+ and ⌘− in HubDash zoom the whole window, toolbars and all, before the page sees the keys. The
-  // buttons step the same zoom the pinch drives, and the Devices sheet zooms too. Where each sheet is zoomed belongs to
-  // this window, like its tab and sort (`remiView.devices`), so zooming never writes the project.
-  const sheetZoomSteps = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 2];
-  const sheetZoomLeast = 0.25, sheetZoomMost = 3;
-  const zoomPercent = ratio => Math.round(ratio * 100) + '%';
-  const cleanZoom = value => typeof value === 'number' && Number.isFinite(value) && value >= sheetZoomLeast && value <= sheetZoomMost ? Math.round(value * 100) / 100 : 1;
-  function nextSheetZoom(current, direction) {
-    if (!direction) return 1;
-    const steps = direction > 0 ? sheetZoomSteps.filter(step => step > current + 0.005) : sheetZoomSteps.filter(step => step < current - 0.005).reverse();
-    return steps[0] ?? current;
-  }
-  // The control: − 100% +. `owner` is a camera sheet's id, or 'devices'.
-  function sheetZoomControl(owner, ratio = 1) {
-    return '<span class="hc-sheet-zoom" role="group" aria-label="Zoom this sheet" data-sheet-zoom="' + esc(owner) + '">' +
-      '<button type="button" data-zoom-step="-1" aria-label="Zoom out" data-tip="Zoom out. Pinching or ⌘-scrolling over the sheet zooms too."' + (ratio <= sheetZoomSteps[0] + 0.005 ? ' disabled' : '') + '>' + icon('minus') + '</button>' +
-      '<button type="button" class="hc-sheet-zoom-value" data-zoom-step="0" data-camera-zoom aria-label="Zoom ' + zoomPercent(ratio) + '. Back to 100%" data-tip="Back to 100%">' + zoomPercent(ratio) + '</button>' +
-      '<button type="button" data-zoom-step="1" aria-label="Zoom in"' + (ratio >= sheetZoomSteps.at(-1) - 0.005 ? ' disabled' : '') + '>' + icon('plus') + '</button></span>';
-  }
-  function paintSheetZoom(control, ratio) {
-    if (!control) return;
-    const value = control.querySelector('[data-zoom-step="0"]');
-    value.textContent = zoomPercent(ratio);
-    value.setAttribute('aria-label', 'Zoom ' + zoomPercent(ratio) + '. Back to 100%');
-    control.querySelector('[data-zoom-step="-1"]').disabled = ratio <= sheetZoomSteps[0] + 0.005;
-    control.querySelector('[data-zoom-step="1"]').disabled = ratio >= sheetZoomSteps.at(-1) - 0.005;
-  }
-  // Saved after the zoom settles, since a pinch reports every frame.
-  let zoomSaveTimer = null;
-  function rememberZoomSoon() { clearTimeout(zoomSaveTimer); zoomSaveTimer = setTimeout(() => { zoomSaveTimer = null; remember(); }, 400); }
+  // ── A sheet's zoom is Hubble's (owner decision 17, Dec 11, 2026) ────────────────────────────────────────────────────
+  // Every sheet on the page zooms on its own: Devices, Camera Configuration, the REMI Matrix, each controller's sheet,
+  // Defaults' two tables and Panel settings. Hubble draws its zoom control (−, the percentage, which puts the sheet back
+  // to 100%, and +) in the empty place the sheet's toolbar keeps for it, and a pinch or Control-scroll over the sheet
+  // zooms it about the fingers. All of it is the sheet's viewport (mountSpreadsheetViewport). Hubble keeps each sheet's
+  // zoom on this Mac under the name given here, as it keeps the Button Matrix's, and opens the sheet at it again; none
+  // of it is in the project or in this window's saved place. ⌘+, ⌘− and ⌘0 are HubDash's window zoom and never reach
+  // the page.
+  // Until 0.9.0 the page drew a − 100% + of its own, drove the viewport with made-up pinches, and kept each sheet's
+  // zoom in its saved place (remiView.devices.zoom for Devices and .cameraZoom by sheet, on the computer Hubble runs
+  // on). Those zooms are handed to Hubble once, which keeps them from then on, and are then taken out of the
+  // saved place (owner decision 35, Dec 13, 2026; seedSheetZooms below).
 
-  // ----- Camera Configuration, the REMI Matrix and each controller's sheet -----
-  const cameraZoomFor = id => cleanZoom(deviceSheet.cameraZoom?.[id]);
-  // Hubble's viewport keeps the zoom itself; the page tells it what to be as a pinch would, so a pinch after a press goes
-  // on from where the press left it.
-  function driveCameraZoom(sheet, ratio) {
-    if (!sheet?.viewport) return;
-    const from = sheet.scale || 1, fire = (type, scale) => { const event = new Event(type, { cancelable: true }); Object.defineProperty(event, 'scale', { value: scale }); sheet.viewport.dispatchEvent(event); };
-    if (Math.abs(from - ratio) < 0.005) return;
-    fire('gesturestart', 1);
-    fire('gestureend', ratio / from);
+  /** The empty place in a sheet's toolbar where Hubble draws the zoom control. `owner` names the sheet on the page. */
+  function sheetZoomSlot(owner) { return '<span class="cv-sheet-zoom" data-sheet-zoom="' + esc(owner) + '"></span>'; }
+  /** The name Hubble keeps a sheet's zoom under: one a sheet, the same in every window. */
+  function sheetZoomName(owner) {
+    if (owner === cameraSetupSheet) return 'camera-configuration';
+    if (owner === allCamerasSheet) return 'remi-matrix';
+    if (['devices', 'panel-settings', 'defaults-devices', 'defaults-camera-models'].includes(owner)) return owner;
+    // A controller's own sheet, under REMI's By controller. Its ID is made from its serial, with no spaces.
+    return ('controller:' + owner).slice(0, 120);
   }
-  function cameraZoomChanged(id, ratio) {
-    const was = cameraZoomFor(id), now = cleanZoom(ratio);
-    for (const [table, sheet] of cameraSheets) if (table.dataset.cameraDevice === id) paintSheetZoom(sheet.strip?.querySelector('[data-sheet-zoom]'), now);
-    if (Math.abs(was - now) < 0.005) return;
-    deviceSheet.cameraZoom = { ...(deviceSheet.cameraZoom ?? {}), [id]: now };
-    if (now === 1) delete deviceSheet.cameraZoom[id];
-    rememberZoomSoon();
+  /** The frozen cells of a sheet, as its viewport holds them while it zooms: each with the left it is frozen at. */
+  function frozenCellsOf(table) {
+    return [...table.querySelectorAll('[data-hubble-frozen]')].map(element => ({ element, left: Number.parseFloat(element.style.getPropertyValue('--hubble-frozen-left')) || 0, edge: element.getAttribute('data-hubble-frozen') === 'edge' }));
   }
-  // A sheet drawn again, or opened in another window, starts at its zoom.
-  function restoreCameraZoom(sheet, id) {
-    const ratio = cameraZoomFor(id);
-    paintSheetZoom(sheet.strip?.querySelector('[data-sheet-zoom]'), sheet.scale || 1);
-    if (Math.abs((sheet.scale || 1) - ratio) >= 0.005) driveCameraZoom(sheet, ratio);
+
+  // ----- The zoom an earlier version kept is given to Hubble once -----
+  // The saved place arrives after the first sheets are on the page, so the zooms it still holds are handed to Hubble
+  // then (seedSpreadsheetZoom): Hubble keeps each for its sheet when that sheet has no zoom of its own on this Mac,
+  // shown now or not, and lays a sheet on screen out at it. Hubble takes one zoom for a list of sheets, so sheets
+  // kept at the same zoom go in one call. Once every call has answered true the values leave the saved place, which is
+  // saved without them; on false (HubDash did not answer in time) they stay for the next opening. The REMI Matrix's own
+  // sheet is gone, so what was kept for it is named to no sheet and leaves with the rest. A second Mac that opens the
+  // workspace after that opens at 100%: the kept zoom is this Mac's.
+  let seedingZooms = false;
+  function seedSheetZooms() {
+    if (seedingZooms || (deviceSheet.zoom === undefined && deviceSheet.cameraZoom === undefined)) return;
+    const byZoom = new Map();
+    const give = (owner, ratio) => { if (owner !== allCamerasSheet && typeof ratio === 'number' && Number.isFinite(ratio)) byZoom.set(ratio, [...(byZoom.get(ratio) ?? []), sheetZoomName(owner)]); };
+    give('devices', deviceSheet.zoom);
+    for (const [owner, ratio] of Object.entries(deviceSheet.cameraZoom ?? {})) give(owner, ratio);
+    seedingZooms = true;
+    Promise.all([...byZoom].map(([ratio, sheets]) => seedSpreadsheetZoom({ sheets, ratio }))).then(kept => {
+      seedingZooms = false;
+      if (!kept.every(Boolean)) return;
+      delete deviceSheet.zoom; delete deviceSheet.cameraZoom;
+      remember();
+    }, () => { seedingZooms = false; });
   }
+  const restoreRemiViewBeforeZoomSeed = restoreRemiView;
+  restoreRemiView = function(data) { restoreRemiViewBeforeZoomSeed(data); seedSheetZooms(); };
 
   // ----- Devices -----
+  // The Devices sheet's table and scroller stay across draws (ui-device-sheet.js), so its viewport is mounted once. Its
+  // zoom ends the strip, after its view tools, where the page's own − 100% + was, with the page's text size left of it in
+  // a group of their own (sheetSizeGroup, ui-text-size.js). The places are made now, before the sheet is first drawn, so
+  // the viewport finds its place when it mounts.
+  root.querySelector('#hc-devices [data-role="devices-view-tools"]')?.insertAdjacentHTML('afterend', sheetSizeGroup('devices', cameraSetupSheet));
   const deviceTable = () => root.querySelector('[data-role="device-sheet"] table[data-device-sheet]');
-  function paintDeviceZoom() {
-    const ratio = cleanZoom(deviceSheet.zoom), table = deviceTable();
-    if (table && table.style.zoom !== String(ratio)) table.style.zoom = ratio === 1 ? '' : String(ratio);
-    paintSheetZoom(root.querySelector('[data-sheet-zoom="devices"]'), ratio);
-  }
-  function setDeviceZoom(ratio) {
-    const next = cleanZoom(ratio);
-    if (Math.abs(next - cleanZoom(deviceSheet.zoom)) < 0.005) return;
-    if (next === 1) delete deviceSheet.zoom; else deviceSheet.zoom = next;
-    paintDeviceZoom();
-    deviceGrid?.refresh();
-    rememberZoomSoon();
+  let deviceViewport = null;
+  function mountDeviceViewport() {
+    const table = deviceTable(), viewport = table?.closest('[data-hubble-sheet-scroll]'), slot = root.querySelector('[data-sheet-zoom="devices"]');
+    if (!table || !viewport || deviceViewport?.table === table) return;
+    deviceViewport?.view?.dispose();
+    const sheet = deviceViewport = { table, view: null };
+    void mountSpreadsheetViewport({
+      root: table, viewport, sheet: sheetZoomName('devices'), zoomControl: slot ?? undefined,
+      // The columns that name a device stay put as the sheet zooms (the frozen marks, ui-device-sheet.js).
+      getFrozen: () => frozenCellsOf(table),
+      onZoom() { deviceGrid?.refresh(); },
+    }).then(view => {
+      if (deviceViewport !== sheet) { view.dispose(); return; }
+      sheet.view = view;
+    }, error => toast(error.message));
   }
   const renderDeviceSheetBeforeZoom = renderDeviceSheet;
   renderDeviceSheet = function(...args) {
     const drawn = renderDeviceSheetBeforeZoom(...args);
-    if (cleanZoom(deviceSheet.zoom) !== 1 || deviceTable()?.style.zoom) { paintDeviceZoom(); deviceGrid?.refresh(); }
+    if (deviceSheetSkipped) return drawn;
+    mountDeviceViewport();
+    // The frozen cells are drawn anew with the rows.
+    deviceViewport?.view?.refresh();
     return drawn;
   };
-  const initializeDeviceWorkflowBeforeZoom = initializeDeviceWorkflow;
-  initializeDeviceWorkflow = function(...args) {
-    const result = initializeDeviceWorkflowBeforeZoom(...args);
-    root.querySelector('#hc-devices [data-action="lan-columns"]')?.insertAdjacentHTML('beforebegin', sheetZoomControl('devices'));
-    return result;
-  };
-  // Pinching on a trackpad, or ⌘- or Ctrl-scrolling, over the Devices sheet steps its zoom.
-  let deviceWheel = 0;
-  root.addEventListener('wheel', event => {
-    if (!event.ctrlKey && !event.metaKey || !event.target.closest?.('[data-role="device-sheet"]')) return;
-    event.preventDefault();
-    deviceWheel += event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
-    if (Math.abs(deviceWheel) < 40) return;
-    const direction = deviceWheel > 0 ? -1 : 1;
-    deviceWheel = 0;
-    setDeviceZoom(nextSheetZoom(cleanZoom(deviceSheet.zoom), direction));
-  }, { passive: false });
-
-  root.addEventListener('click', event => {
-    const button = event.target.closest?.('[data-sheet-zoom] [data-zoom-step]');
-    if (!button || button.disabled) return;
-    const owner = button.closest('[data-sheet-zoom]').dataset.sheetZoom, direction = Number(button.dataset.zoomStep);
-    if (owner === 'devices') { setDeviceZoom(nextSheetZoom(cleanZoom(deviceSheet.zoom), direction)); return; }
-    for (const [table, sheet] of cameraSheets) {
-      if (table.dataset.cameraDevice !== owner || !sheet.strip?.contains(button)) continue;
-      driveCameraZoom(sheet, nextSheetZoom(sheet.scale || 1, direction));
-    }
-  });

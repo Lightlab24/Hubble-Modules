@@ -18,6 +18,13 @@ import {
   simulatedLatency,
   type SimulatedRouterOptions,
 } from './simulated-router.js'
+import {
+  QuartzSalvoMemory,
+  quartzSalvoRefused,
+  quartzSalvoReply,
+  quartzSalvoStoreSteps,
+  type QuartzSalvoCrosspoint,
+} from './quartz-salvos.js'
 
 const EMPTY = Object.freeze([]) as readonly never[]
 const QUARTZ_LEVEL_LETTERS = 'VABCDEFGHIJKLMNOPQRSTUWXYZ'
@@ -258,6 +265,23 @@ export class SimulatedMultiLevelRouterClient implements MultiLevelRouterManagedC
     })
   }
 
+  /** Puts one level of a destination on a source, as a fired salvo does, and says so. */
+  protected applyRoute(destination: number, level: number, source: number): void {
+    const sources = this.#routes.get(destination)
+    if (sources === undefined || level < 1 || level > this.levelCount) return
+    if (sources[level - 1] === source) return
+    sources[level - 1] = source
+    const previousRevision = this.#revision
+    this.#revision += 1
+    this.#invalidate()
+    this.emit({
+      type: 'route',
+      crosspoint: Object.freeze({ destination, level, source }),
+      previousRevision,
+      revision: this.#revision,
+    })
+  }
+
   /** A router subclass refuses a write here, as Quartz does for a locked destination. */
   protected checkWritable(_destination: number): void {}
 
@@ -359,10 +383,21 @@ export class SimulatedMultiLevelRouterClient implements MultiLevelRouterManagedC
 /**
  * Quartz also locks destinations and recalls system salvos 1–32. A lock refuses
  * takes to that destination until it is unlocked. A new controller's salvos
- * are empty, so a recall changes no routes.
+ * are empty, so a recall changes no routes until a salvo is stored, through the
+ * AN65 section 3.11 messages a real Quartz answers (see quartz-salvos.ts).
  */
 export class SimulatedQuartzRouterClient extends SimulatedMultiLevelRouterClient {
   readonly #locks = new Map<number, number>()
+  readonly #salvos = new QuartzSalvoMemory({
+    sources: this.sourceCount,
+    destinations: this.destinationCount,
+    levels: this.levelCount,
+  })
+  /** Test hook: answer `.E` to the message that starts with this, as a Quartz without queue salvos does. */
+  refuseSalvoMessage: string | null = null
+
+  /** Every salvo message the simulated Quartz was sent, in order, without its CR. */
+  readonly salvoMessages: string[] = []
 
   destinationLocks(): ReadonlyMap<number, number> {
     return this.connected ? new Map(this.#locks) : new Map()
@@ -386,7 +421,42 @@ export class SimulatedQuartzRouterClient extends SimulatedMultiLevelRouterClient
     } catch (error) {
       return Promise.reject(error as Error)
     }
-    return this.command(() => undefined, signal)
+    // Fires what the salvo holds; a locked destination keeps its source, as a take to it would.
+    return this.command(() => {
+      for (const { destination, level, source } of this.#salvos.contents(salvo)) {
+        if ((this.#locks.get(destination) ?? 0) !== 0) continue
+        this.applyRoute(destination, level, source)
+      }
+    }, signal)
+  }
+
+  /**
+   * Stores a salvo with the same messages, in the same order, as the Quartz client sends, each
+   * answered as AN65 documents. A refusal says which message and why, as the client does.
+   */
+  storeSalvo(
+    salvo: number,
+    crosspoints: readonly QuartzSalvoCrosspoint[],
+    signal?: AbortSignal,
+  ): Promise<void> {
+    let steps: ReturnType<typeof quartzSalvoStoreSteps>
+    try {
+      steps = quartzSalvoStoreSteps(salvo, crosspoints, this.levelCount)
+    } catch (error) {
+      return Promise.reject(error as Error)
+    }
+    return this.command(() => {
+      steps.forEach((step, index) => {
+        const message = step.command.trim()
+        this.salvoMessages.push(message)
+        const reply =
+          this.refuseSalvoMessage !== null && message.startsWith(this.refuseSalvoMessage)
+            ? '.E'
+            : this.#salvos.reply(message)
+        if (quartzSalvoReply(step, reply) !== true && step.optional !== true)
+          throw new Error(quartzSalvoRefused(salvo, steps, index))
+      })
+    }, signal)
   }
 
   protected override checkWritable(destination: number): void {

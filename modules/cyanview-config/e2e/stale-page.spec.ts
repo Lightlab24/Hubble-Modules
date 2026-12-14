@@ -1,5 +1,6 @@
 import { test, expect, type Page, type APIRequestContext, type FrameLocator } from '@playwright/test';
-import { press } from './guide-controls.js';
+import { pickChoice } from './guide-controls.js';
+import { editCell, typeInCell } from './sheet-cells.js';
 
 // A page reads the saved plan only when it opens. If another page saves the same workspace (a second
 // window, or a test driving the live page, as happened on Nov 17, 2026), this page has to keep saving
@@ -8,7 +9,8 @@ const frame = (page: Page) => page.frameLocator('iframe');
 const rpc = async (request: APIRequestContext, commandId: string, value: unknown = null) => (await (await request.post('/__rpc', { data: { commandId, value } })).json());
 const inspect = async (request: APIRequestContext) => (await request.get('/__inspect')).json();
 const saved = async (request: APIRequestContext) => (await rpc(request, 'read-plan')).result.plan;
-const toast = (f: FrameLocator) => f.locator('[data-role="toast"]');
+// Hubble's toasts stack, a failure card above the pill, so a message is found by its words.
+const toast = (f: FrameLocator) => f.locator('[data-hubble-toast-title]');
 
 async function anotherEditorSaves(request: APIRequestContext, change: (plan: any) => void) {
   const current = (await rpc(request, 'read-plan')).result;
@@ -23,7 +25,7 @@ test('a page opened before another editor saved still saves its edits, with no c
   await page.goto('/');
   const f = frame(page);
   await expect(f.locator('#cyanview-design')).toBeVisible();
-  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await f.locator('[data-tab="setup"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   const group = f.locator('[data-controller="rcp1"]');
   await expect(group.getByRole('button', { name: 'Choose visible columns' })).toBeVisible();
   await expect.poll(async () => (await inspect(request)).planSavePending).toBe(0);
@@ -31,22 +33,18 @@ test('a page opened before another editor saved still saves its edits, with no c
   await anotherEditorSaves(request, plan => { plan.devices[0].name = 'Renamed in another window'; });
 
   const name = group.locator('[data-hubble-row="cam2"][data-hubble-column="name"]');
-  await name.dblclick();
-  await name.locator('input').fill('Shot 2');
-  await name.locator('input').press('Enter');
+  await editCell(name, 'Shot 2', 'Enter');
   await expect.poll(async () => (await saved(request)).cameras.find((camera: { id: string }) => camera.id === 'cam2')?.name).toBe('Shot 2');
   await expect(f.locator('[data-role="saved-label"]')).not.toContainText('not saved');
-  await expect(toast(f)).not.toContainText('another editor');
+  await expect(f.locator('[data-hubble-toast]').filter({ hasText: 'another editor' })).toHaveCount(0);
   // Enter moves to the next row and the sheet keeps the keyboard.
   expect(await f.locator('body').evaluate(() => !!document.activeElement?.closest('[data-controller="rcp1"]'))).toBe(true);
 
   // A second edit saves too.
   const next = group.locator('[data-hubble-row="cam3"][data-hubble-column="name"]');
-  await next.dblclick();
-  await next.locator('input').fill('Shot 3');
-  await next.locator('input').press('Enter');
+  await editCell(next, 'Shot 3', 'Enter');
   await expect.poll(async () => (await saved(request)).cameras.find((camera: { id: string }) => camera.id === 'cam3')?.name).toBe('Shot 3');
-  await expect(toast(f)).not.toContainText('another editor');
+  await expect(f.locator('[data-hubble-toast]').filter({ hasText: 'another editor' })).toHaveCount(0);
 });
 
 test('a device added after another editor saved is saved, and a send to it reaches it', async ({ page, request }) => {
@@ -68,15 +66,13 @@ test('a device added after another editor saved is saved, and a send to it reach
   await sheet.locator('[data-device-add]').press('Enter');
   await expect(row(LEAF)).toBeVisible();
   await expect.poll(async () => (await saved(request)).devices.map((device: { id: string }) => device.id)).toContain(LEAF);
-  await expect(toast(f)).not.toContainText('another editor');
+  await expect(f.locator('[data-hubble-toast]').filter({ hasText: 'another editor' })).toHaveCount(0);
 
   // The send reads the saved plan, so it finds the device the page added.
   await sheet.locator('[data-action="toggle-device-group"][data-group="lan"], th[data-device-group-header="lan"] button:is([aria-label^="Expand "], [aria-label^="Collapse "])').click();
-  const second = sheet.locator('[data-device-cell="' + LEAF + ':lan2"]');
-  await second.fill('10.20.101.213');
-  await second.press('Enter');
-  const panel = f.locator('[data-role="pending-sends"]');
-  if (await panel.isHidden()) await f.locator('#hc-devices .hc-toolbar [data-action="toggle-pending-sends"]').click();
+  await typeInCell(sheet.locator('td[data-hubble-row="' + LEAF + '"][data-hubble-column="lan2"]'), '10.20.101.213');
+  const panel = f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
+  if (await panel.isHidden()) await f.locator('#hc-setup [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await panel.locator('[data-pending-lan-send="' + LEAF + '"]').click();
   await expect(panel).toContainText('Nothing is waiting to send');
   const fleet = (await inspect(request)).fleet as { config: { IP: Record<string, { IP: string }> } }[];

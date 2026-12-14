@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type Locator } from '@playwright/test';
-import { press } from './guide-controls.js';
+import { pickChoice } from './guide-controls.js';
 // Column sections in the Columns dropdown (a Hubble with module-spreadsheet-column-sections-v1, such as
 // CYANVIEW_RENDERER_ASSETS from Hubble 2.3.1-beta.2 + the Columns dropdown redo). Older Hubbles skip.
 const frame = (page: Page) => page.frameLocator('iframe');
@@ -10,7 +10,7 @@ async function open(page: Page, request: APIRequestContext) {
   await request.post('/__reset', { data: { sample: true } });
   await page.goto('/'); const f = frame(page);
   await expect(f.locator('#cyanview-design')).toBeVisible();
-  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await f.locator('[data-tab="setup"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   const group = f.locator('[data-controller="rcp1"]');
   await expect(group.getByRole('button', { name: 'Choose visible columns' })).toBeVisible();
   await expect.poll(async () => (await inspect(request)).planSavePending).toBe(0);
@@ -125,22 +125,23 @@ test('a section with every setting unticked is switched off; ticking one brings 
   expect((await inspect(request)).actions).toEqual([]); expect(errors).toEqual([]);
 });
 
-test('Camera Configuration and the REMI Matrix list their own sections', async ({ page, request }) => {
+// Camera Configuration and the REMI Matrix were two sheets with six and three sections. They are one sheet on
+// Configuration now, and its sections are its lanes, the REMI columns among them.
+test('Configuration lists its lanes as its sections, REMI among them', async ({ page, request }) => {
   const { f } = await open(page, request);
   await f.locator('[data-tab="setup"]').click();
   const setup = f.locator('.hc-panel:not([hidden])').getByRole('button', { name: 'Choose visible columns' }).first();
   await setup.click();
-  let menu = f.getByRole('menu');
+  const menu = f.getByRole('menu');
   test.skip(await menu.locator('.workbook-column-keep').count() === 0, 'This Hubble has no column sections');
-  await expect(menu.locator('[data-column-choice^="section:"]')).toHaveCount(6);
+  const lanes = [['camera', 'Camera'], ['source', 'Controller'], ['remi', 'REMI'], ['control', 'Control'], ['lens', 'Lens'], ['iris', 'Iris'], ['zoom', 'Zoom'], ['focus', 'Focus'], ['sync', 'Sync']];
+  await expect(menu.locator('[data-column-choice^="section:"]')).toHaveCount(9);
+  expect(await menu.locator('[data-column-choice^="section:"]').evaluateAll(ticks => ticks.map(tick => tick.getAttribute('data-column-choice')))).toEqual(lanes.map(([id]) => 'section:' + id));
+  for (const [id, name] of lanes) await expect(sectionRow(menu, id)).toContainText(name);
   await expect(menu.locator('[data-column-choice="section:source"]')).toBeVisible();
+  // Only Iris, Zoom and Focus collapse.
   await expect(menu.locator('.workbook-column-expand')).toHaveCount(3);
-  await page.screenshot({ path: 'artifacts/cyanview-column-sections-camera-configuration.png' });
+  for (const id of ['iris', 'zoom', 'focus']) await expect(sectionRow(menu, id).locator('.workbook-column-expand')).toHaveCount(1);
+  await page.screenshot({ path: 'artifacts/cyanview-column-sections-configuration.png' });
   await page.keyboard.press('Escape');
-  await f.locator('[data-tab="assignment"]').click();
-  await press(f.locator('.hc-panel:not([hidden]) [data-remi-view="matrix"]'));
-  await f.locator('.hc-panel:not([hidden])').getByRole('button', { name: 'Choose visible columns' }).first().click();
-  menu = f.getByRole('menu');
-  await expect(menu.locator('[data-column-choice^="section:"]')).toHaveCount(3);
-  await expect(menu.locator('.workbook-column-expand')).toHaveCount(0);
 });

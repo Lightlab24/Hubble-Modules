@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   moduleFieldDefault,
   type ModuleContext,
@@ -45,6 +45,15 @@ import {
   followRoutingRevision,
   type ButtonMatrixSettingsRow,
 } from "../src/frontend/button-matrix-settings.js";
+import { seedSpreadsheetZoom } from "@hubble/module-sdk/spreadsheet-controls";
+import { offerRouterZoomSeed } from "../src/frontend/zoom-seed.js";
+import { ROUTER_SHEET_NAMES } from "../src/frontend/sheet-viewport.js";
+
+// Hubble's seed is stood in for below, as Hubble keeps it (its own tests prove Hubble's half).
+vi.mock(import("@hubble/module-sdk/spreadsheet-controls"), async (actual) => ({
+  ...(await actual()),
+  seedSpreadsheetZoom: vi.fn(),
+}));
 
 /*
  * HubDash can show the Router page in several windows at once, each its own copy of the page
@@ -92,6 +101,8 @@ function documentStore(
   });
   return {
     value: (id: string) => saved.get(id)!.value,
+    /** Null until the document is first saved. */
+    revision: async (id: string) => saved.get(id)!.revision,
     async request(input: ModuleDocumentRequest, signal?: AbortSignal) {
       if (input.method === "list") throw new Error("Not used by routers");
       const document = saved.get(input.id);
@@ -141,6 +152,8 @@ type Router = Awaited<ReturnType<typeof startRouter>>;
 async function startRouter(
   options: {
     readonly routeAcknowledgementDelayMs?: number;
+    /** The "router-view" document as the workspace has it (by default an earlier version's). */
+    readonly routerView?: unknown;
     readonly simulated?: readonly [
       RouterType,
       () => RouterConnectionManagerContract,
@@ -177,8 +190,9 @@ async function startRouter(
   };
   const store = documentStore(scope, `hubble-${type}`, {
     "routing-groups": { contexts: [] },
-    "router-view": { zoom: 100 },
-    // Ross keeps salvos; Hubble seeds the declared document for every router.
+    // What an earlier version saved: its own Router zoom, at 125%, which seeds each sheet once.
+    "router-view": options.routerView ?? { zoom: 125 },
+    // Hubble seeds the declared salvos document for every router.
     "router-salvos": { salvos: [] },
   });
   const services = {
@@ -409,7 +423,7 @@ it("declares the Router page and its Button Matrix settings for several windows"
   ).toContain("module-page-windows-v1");
 });
 
-it("a window the sidebar opens for Patch, Spreadsheet or Salvos shows that part, and any other view is gone", () => {
+it("a window the sidebar opens for Matrix, Destinations or Salvos shows that part, and any other view is gone", () => {
   expect(routerPagePart(null)).toBeNull();
   expect(routerPagePart("patch")).toBe("patch");
   // Saved windows keep the Spreadsheet's older name.
@@ -418,16 +432,18 @@ it("a window the sidebar opens for Patch, Spreadsheet or Salvos shows that part,
   // A view a later version named, restored by HubDash after a downgrade.
   expect(routerPagePart("levels")).toBe("gone");
   expect(ROUTER_PAGE_PARTS.map((part) => [part.view, part.title])).toEqual([
-    ["patch", "Patch"],
-    ["routes", "Spreadsheet"],
+    ["patch", "Matrix"],
+    ["routes", "Destinations"],
     ["salvos", "Salvos"],
     ["names", "Names"],
   ]);
   expect(routerPagePart("names")).toBe("names");
-  // Only Ross keeps salvos and lets a controller rename.
+  // Every router keeps Hubble salvos and has Names.
   expect(routerPageParts(false).map((part) => part.view)).toEqual([
     "patch",
     "routes",
+    "salvos",
+    "names",
   ]);
 });
 
@@ -539,16 +555,208 @@ it("page preferences saved from two windows at once are all kept", async () => {
   const first = await openPage(router);
   const second = await openPage(router);
   await Promise.all([
-    first.bridge.call("set-zoom", 125),
+    first.bridge.call("set-tab", "names"),
     second.bridge.call("set-view", "routes"),
     first.bridge.call("set-automatic-take", true),
   ]);
   expect(routerViewPreferences(router.store.value("router-view"))).toEqual({
-    zoom: 125,
     automaticTake: true,
     keyTextNumbers: false,
     view: "routes",
-    tab: "routes",
+    tab: "names",
+    destinations: { sourcesFolded: false, keptLevels: [] },
+    matrix: {
+      routes: { levelsOpen: null, tickedLevels: null },
+      salvos: { levelsOpen: null, tickedLevels: null },
+    },
+  });
+});
+
+it("saves the Matrix's Levels panels, Routes' and Salvos' apart, keeping the rest", async () => {
+  const router = await startRouter();
+  const first = await openPage(router);
+  const second = await openPage(router);
+  // An older file has no matrix: the page opens as it did.
+  expect(await first.bridge.call("settings")).toMatchObject({
+    matrix: {
+      routes: { levelsOpen: null, tickedLevels: null },
+      salvos: { levelsOpen: null, tickedLevels: null },
+    },
+  });
+  const matrix = {
+    routes: { levelsOpen: false, tickedLevels: [3, 1] },
+    salvos: { levelsOpen: true, tickedLevels: null },
+  };
+  await Promise.all([
+    first.bridge.call("set-matrix-layout", matrix),
+    second.bridge.call("set-destinations-layout", {
+      sourcesFolded: true,
+      keptLevels: [2],
+    }),
+  ]);
+  expect(router.store.value("router-view")).toMatchObject({
+    matrix: {
+      routes: { levelsOpen: false, tickedLevels: [1, 3] },
+      salvos: { levelsOpen: true, tickedLevels: null },
+    },
+    destinations: { sourcesFolded: true, keptLevels: [2] },
+  });
+  const reopened = await openPage(router);
+  expect(await reopened.bridge.call("settings")).toMatchObject({
+    matrix: {
+      routes: { levelsOpen: false, tickedLevels: [1, 3] },
+      salvos: { levelsOpen: true, tickedLevels: null },
+    },
+  });
+  await expect(
+    first.bridge.call("set-matrix-layout", { routes: matrix.routes }),
+  ).rejects.toThrow();
+  expect(router.store.value("router-view")).toMatchObject({
+    matrix: { routes: { tickedLevels: [1, 3] } },
+  });
+});
+
+it("saves the Destinations view's fold and kept levels and opens on the Settings tab, keeping the rest", async () => {
+  const router = await startRouter();
+  const first = await openPage(router);
+  const second = await openPage(router);
+  await Promise.all([
+    first.bridge.call("set-destinations-layout", {
+      sourcesFolded: true,
+      keptLevels: [3, 1],
+    }),
+    second.bridge.call("set-tab", "settings"),
+    second.bridge.call("set-view", "routes"),
+  ]);
+  expect(router.store.value("router-view")).toMatchObject({
+    destinations: { sourcesFolded: true, keptLevels: [1, 3] },
+    tab: "settings",
+    view: "routes",
+  });
+  const reopened = await openPage(router);
+  expect(await reopened.bridge.call("settings")).toMatchObject({
+    tab: "settings",
+    view: "routes",
+    destinations: { sourcesFolded: true, keptLevels: [1, 3] },
+  });
+  await expect(
+    first.bridge.call("set-destinations-layout", { sourcesFolded: "yes" }),
+  ).rejects.toThrow();
+  expect(router.store.value("router-view")).toMatchObject({
+    destinations: { sourcesFolded: true, keptLevels: [1, 3] },
+  });
+});
+
+it("keeps the Router zoom an earlier version saved for the page to seed its sheets, and has no Router zoom of its own", async () => {
+  const router = await startRouter();
+  const page = await openPage(router);
+  const settings = (await page.bridge.call("settings")) as Record<string, unknown>;
+  expect(settings).not.toHaveProperty("zoom");
+  expect(settings.zoomSeed).toBe(1.25);
+  await expect(page.bridge.call("set-zoom", 100)).rejects.toThrow(
+    "Unknown router page command",
+  );
+  // Until the page has taken it, a save keeps it as it was.
+  await page.bridge.call("set-view", "routes");
+  expect(router.store.value("router-view")).toEqual({ zoom: 125, view: "routes" });
+});
+
+/*
+ * Owner decision 35. Every router's page is handed the Router zoom an earlier version saved, as
+ * each sheet's first zoom (router-zoom-seed.ts, frontend/zoom-seed.ts), and once the page has
+ * taken it the module takes it out of "router-view". An older file imports with the old zoom in
+ * that document: what the store holds here is what Hubble's import wrote and what its export
+ * reads, so after the page has seeded its sheets the file re-exports without it. A newer file is
+ * neither changed nor saved again.
+ */
+describe.each(routers)("an older saved Router zoom, on %s", (...router) => {
+  const older = {
+    zoom: 125,
+    view: "routes",
+    tab: "names",
+    keyTextNumbers: true,
+    destinations: { sourcesFolded: true, keptLevels: [2] },
+  };
+  const { zoom: _zoom, ...newer } = older;
+
+  it("seeds the page once and then leaves the document, keeping everything else", async () => {
+    const started = await startRouter({ simulated: router, routerView: older });
+    const page = await openPage(started);
+    expect(
+      ((await page.bridge.call("settings")) as Record<string, unknown>).zoomSeed,
+    ).toBe(1.25);
+    await page.bridge.call("zoom-seeded");
+    expect(started.store.value("router-view")).toEqual(newer);
+    // The next opening, in this window or another, seeds nothing, and asking again saves nothing.
+    const reopened = await openPage(started);
+    expect(
+      ((await reopened.bridge.call("settings")) as Record<string, unknown>).zoomSeed,
+    ).toBeNull();
+    const written = await started.store.revision("router-view");
+    await reopened.bridge.call("zoom-seeded");
+    expect(await started.store.revision("router-view")).toBe(written);
+    expect(started.store.value("router-view")).toEqual(newer);
+  });
+
+  it("seeds every sheet of the page through Hubble in the first opening, so a sheet first shown in a later opening opens at the old zoom too", async () => {
+    // This Mac's kept zooms for the page, as Hubble keeps them: the Matrix was zoomed to 150%
+    // before the update, and a seed is kept only for a sheet with none (100% keeps nothing).
+    const kept = new Map<string, number>([["matrix", 1.5]]);
+    vi.mocked(seedSpreadsheetZoom).mockImplementation(({ sheets, ratio }) => {
+      for (const name of sheets)
+        if (!kept.has(name) && ratio !== 1) kept.set(name, ratio);
+      return Promise.resolve(true);
+    });
+    const started = await startRouter({ simulated: router, routerView: older });
+    // The first opening shows only the Matrix, as the page's own first script would seed.
+    const first = await openPage(started);
+    const firstSettings = (await first.bridge.call("settings")) as Record<
+      string,
+      unknown
+    >;
+    let removal: Promise<unknown> = Promise.resolve();
+    await offerRouterZoomSeed(firstSettings.zoomSeed, () => {
+      removal = first.bridge.call("zoom-seeded");
+    });
+    await removal;
+    expect(vi.mocked(seedSpreadsheetZoom)).toHaveBeenCalledTimes(1);
+    expect(started.store.value("router-view")).toEqual(newer);
+    // Destinations, a salvo's sheets and the Names tab's were not shown, and have the old 125%.
+    expect(Object.fromEntries(kept)).toEqual({
+      matrix: 1.5,
+      routes: 1.25,
+      "salvo-matrix": 1.25,
+      salvo: 1.25,
+      "names-sources": 1.25,
+      "names-destinations": 1.25,
+      "names-levels": 1.25,
+    });
+    expect([...kept.keys()].sort()).toEqual([...ROUTER_SHEET_NAMES].sort());
+    // A fresh page, later or in a part's window: nothing to seed, and Destinations, shown now for
+    // the first time, opens at the zoom Hubble kept for it.
+    const later = await openPage(started);
+    const laterSettings = (await later.bridge.call("settings")) as Record<
+      string,
+      unknown
+    >;
+    expect(laterSettings.zoomSeed).toBeNull();
+    await offerRouterZoomSeed(laterSettings.zoomSeed, () => {
+      throw new Error("Nothing to take out");
+    });
+    expect(vi.mocked(seedSpreadsheetZoom)).toHaveBeenCalledTimes(1);
+    expect(kept.get("routes")).toBe(1.25);
+    vi.mocked(seedSpreadsheetZoom).mockReset();
+  });
+
+  it("leaves a newer document as it is", async () => {
+    const started = await startRouter({ simulated: router, routerView: newer });
+    const page = await openPage(started);
+    expect(
+      ((await page.bridge.call("settings")) as Record<string, unknown>).zoomSeed,
+    ).toBeNull();
+    await page.bridge.call("zoom-seeded");
+    expect(await started.store.revision("router-view")).toBeNull();
+    expect(started.store.value("router-view")).toEqual(newer);
   });
 });
 

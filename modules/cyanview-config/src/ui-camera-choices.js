@@ -23,7 +23,7 @@
     return {value,label,group};
   }
   // A port on the camera's own RIO is Port 1 or Port 2, which can be picked before that RIO has ever answered, or
-  // before it is even here (Prep mode). Send turns it into the RIO's own connection (lens-connection.ts). A port on
+  // before it is even here. Send turns it into the RIO's own connection (lens-connection.ts). A port on
   // another device keeps that device's name, and sits under it in the list.
   function lensConnectionChoice(camera,label){
     const controller=device(camera?.device),target=lensConnectionTarget(controller?.serial,label);
@@ -31,7 +31,7 @@
     const value=lensConnectionValue(controller?.serial,target.device,target.port);
     return value.includes(' : ')?choiceEntry(value,value,target.device):choiceEntry(value);
   }
-  // The RIO a camera's lens plugs into: the one it is on, or the one it waits for in Prep mode.
+  // The RIO a camera's lens plugs into: the one it is on, or the one it waits for that isn't here yet.
   function cameraRio(camera){
     const blank=cameraBlankDevice(camera);
     if(blank)return blank.kind==='RIO';
@@ -106,11 +106,12 @@
     if(current&&current!=='Choose model…'&&!entries.some(option=>option.value===current))entries=[...entries,choiceEntry(current)];
     return [...new Map(entries.map(option=>[option.value,option])).values()];
   }
+  // A list cell holds the words of what is chosen; Hubble's list opens on it (the cell's `choices`, ui-camera-workbook.js).
   function cameraChoiceCell(camera,field,disabled=false){
     const inactive=disabled||camera.deleting||importedCamera(camera);
     const value=inactive?'':irisSwapCell(camera,field)?irisSwapValue(camera):camera[field]??(field==='usb'?'USB · Automatic':'');
     const label=cameraCellChoices(camera,field).find(option=>option.value===value)?.label??value;
-    return '<button type="button" tabindex="-1" class="hc-cell-input hc-choice-cell" data-row="'+esc(camera.id)+'" data-field="'+field+'" data-camera-choice value="'+esc(value)+'" aria-label="'+esc(choiceLabel(field)+' for camera '+camera.number+(label?' · '+label:''))+'"'+(inactive?' disabled':'')+'>'+esc(label)+'</button>';
+    return '<span class="cv-cell-value hc-choice-cell" data-row="'+esc(camera.id)+'" data-field="'+field+'" data-camera-choice data-value="'+esc(value)+'"'+(inactive?' data-cv-off':'')+'>'+(inactive?'':sheetText(label))+'</span>';
   }
   function cameraChoiceProvider(camera, field, context){
     let request;
@@ -131,7 +132,7 @@
     // So a list we already have shows straight away and the controller only freshens it for next time.
     return (_query, signal) => {
       const known = field !== 'lensPort' || cameraChoiceCatalogs.has(context) || !!knownLensConnections(camera)?.length || !!ownLensPorts(camera).length;
-      // A camera with no controller yet (Prep mode) has no one to ask.
+      // A camera with no controller yet has no one to ask.
       if(!device(camera.device)) return cameraCellChoices(camera,field);
       if(device(camera.device)?.online === false) {
         if(!known) tell('Controller offline · its lens connections will list once it is reachable');

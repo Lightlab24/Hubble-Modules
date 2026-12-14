@@ -1,0 +1,76 @@
+/* The Salvos tab. Placement only: Hubble draws every list, sheet, button and strip. */
+
+/* The salvo list, then the salvo as the page's view. In a narrow window the list is a picker in
+   the toolbar, and the view takes the width (router.css stacks the workspace under 760px). */
+.router-workspace.router-salvo-workspace {
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+}
+.router-workspace.router-salvo-workspace[data-narrow] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.router-salvo-workspace > .router-salvo-main {
+  grid-column: auto;
+}
+
+/* The list's search sits under its toolbar, the width of the list. */
+.router-salvo-search {
+  display: flex;
+  flex: none;
+  padding: 0 var(--hubble-space-3) var(--hubble-space-2);
+}
+.router-salvo-search .router-search-field {
+  width: 100%;
+  flex: 1 1 auto;
+}
+
+/* The salvo's name and route count lead its toolbar; a long name ends in an ellipsis. */
+.router-salvo-title {
+  min-width: 0;
+  flex-shrink: 1;
+}
+.router-salvo-title > [data-hubble-strip-title] {
+  max-width: 260px;
+}
+.router-salvo-picker-name {
+  overflow: hidden;
+  max-width: 160px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.router-salvo-workspace .router-salvo-name-input {
+  width: 180px;
+}
+
+/* The Destinations lane's second column: what Recall does there. It stays put beside the name on
+   a sideways pan, except in a narrow window, where only the name does. */
+.router-salvo-on-recall-column {
+  width: 150px;
+}
+.router-lanes-sheet .router-salvo-on-recall {
+  --hubble-frozen-left: 204px;
+  padding-inline: var(--hubble-sheet-cell-padding);
+}
+.router-lanes-sheet td.router-salvo-on-recall {
+  text-align: left;
+}
+.router-lanes-sheet .router-salvo-destinations-lane {
+  --hubble-frozen-left: 44px;
+}
+
+/* As Matrix the view brings its own toolbar, floor and scroller: its frame gives it the room
+   and grows to its floor (a toolbar, a heading and two rows) instead of cutting it off. */
+.router-workspace > .router-pane > .router-list-frame.router-salvo-matrix-frame {
+  min-height: min-content;
+  contain: none;
+  overflow: visible;
+}
+.router-salvo-matrix-frame > .router-matrix {
+  flex: 1 1 auto;
+}
+
+/* The salvo's toolbar holds more than Routes' does: a shorter search keeps it on one line at
+   1366px. */
+.router-salvo-workspace .router-sheet-pane .router-search-field {
+  width: 240px;
+  flex-basis: 240px;
+}

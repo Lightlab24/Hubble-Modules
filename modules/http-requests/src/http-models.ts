@@ -31,7 +31,8 @@ export interface HttpRequestsInput {
 }
 
 export interface HttpRequestsClientContract {
-  request(input: HttpRequestsInput): Promise<void>
+  /** The status the endpoint answered with. A DELETE answer is returned whatever it is. */
+  request(input: HttpRequestsInput): Promise<HttpRequestsTransportResponse | void>
   stop(): void
 }
 

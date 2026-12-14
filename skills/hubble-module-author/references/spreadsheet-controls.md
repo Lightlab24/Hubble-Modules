@@ -49,7 +49,8 @@ const controls = await mountSpreadsheetControls({
     { id: "name", label: "Name", fill: "series" },
   ],
   getCell(address) {
-    // Return null for an unavailable cell. value is the stored string.
+    // Return null for an unavailable cell: with cellStates, Hubble draws it read-only.
+    // value is the stored string.
     return draftCell(address);
   },
   onEdit(batch) {
@@ -79,6 +80,10 @@ before returning a result.
 Click or drag to select; Shift+click and Shift+arrows extend the rectangle.
 `controls.select(anchor, end?)` focuses a range programmatically. Embedded text
 inputs, buttons and other editing controls retain their own input behavior.
+A row's own heading or number with `data-hubble-row-selects` naming a column
+selects that row's cell in the column when pressed, with Shift and Command as
+on the cell, and opens and presses nothing
+([a row's heading that selects](page-kit-sheet.md#a-rows-heading-that-selects)).
 
 - Copy produces rectangular plain text TSV with quoted tabs, newlines and
   quotes. Choice cells export their IDs. Paste preserves strings as supplied;
@@ -164,6 +169,38 @@ visible order to the spreadsheet adapter. Update that layout synchronously.
 Use `header.refresh()` for incoming module state and `header.dispose()` when
 removing the slot. The module decides whether to keep layout state transient
 or save it in a portable document with its validation and save queue.
+
+**Folded, a group keeps the columns you name.** `collapsedColumnIds` is the
+whole list kept while `expanded` is false, in any number and in the group's
+order: a router's Sources lane keeps All and the levels ticked
+(`['all', 'l2']`), not its first column. In a lane, the header's chip counts
+the columns hidden (`+2 columns`), and a group that keeps every column has no
+collapse box. Every change, the fold and the kept columns, reaches `onChange`
+with the whole new group: save `expanded` and `collapsedColumnIds` from it, and
+draw the group from them when the page opens.
+
+**A Columns menu in the toolbar** chooses the kept columns from a button,
+with Hubble's menu headed "Show when folded" (page kit,
+[`mountColumnsMenu`](page-kit-overlays.md#columns-menu)):
+
+```ts
+import { mountColumnsMenu } from "@hubble/module-sdk/page-kit";
+
+mountColumnsMenu({
+  anchor: columnsButton, // <button data-hubble-button="quiet" data-hubble-key="columns">Columns</button>
+  columns: () =>
+    levels.map((level) => ({ id: level.id, label: levelName(level) })),
+  kept: () => group.collapsedColumnIds,
+  onChange(kept) {
+    // All, which the menu does not offer, stays first: ['all', ...ticked levels].
+    group = { ...group, collapsedColumnIds: kept };
+    renderGroupColumns(visibleColumns(group));
+    header.refresh();
+    controls.refresh();
+    save(group); // the page's own saved layout
+  },
+});
+```
 
 ## Shared menus and row/column dragging
 
@@ -390,10 +427,9 @@ draw each cell's state as [the design of a module page](design.md) says. The pag
 state through `getCell` and writes no CSS for it.
 
 ```ts
-const drawn = await spreadsheetCellStatesSupported();
 const controls = await mountSpreadsheetControls({
   root: table,
-  ...(drawn ? { cellStates: true } : {}),
+  cellStates: true,
   getCell({ rowId, columnId }) {
     const cell = plan.cell(rowId, columnId);
     return {
@@ -412,29 +448,84 @@ const controls = await mountSpreadsheetControls({
 });
 ```
 
-| Field        | What Hubble draws                                                                                             |
-| ------------ | ------------------------------------------------------------------------------------------------------------- |
-| `readOnly`   | Read-only text colour, no caret and no fill pill. Selected, a thin grey outline in place of the blue one      |
-| `identifies` | A read-only cell that names its row (a device, a setting) keeps bright text                                   |
-| `notSent`    | The value with a **Not sent** tag. With `{ waitingFor }` the tag says **Waiting** and the pointer is told who |
-| `stale`      | The value, and anything the page drew in the cell, at 60%. `{ reason }` is what the pointer is told           |
-| `attention`  | The warning colour on the cell's left edge. The text is the reason                                            |
-| `invalid`    | The failure colour around the cell. The typed value stays; the text is the reason                             |
-| `status`     | A 6 px dot in the tone's colour before the word. The cell is read-only whatever `readOnly` says               |
+| Field        | What Hubble draws                                                                                                                                                                                                                                                                                                         |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `readOnly`   | Read-only text colour, no caret and no fill pill. Selected, a thin grey outline in place of the blue one                                                                                                                                                                                                                  |
+| `identifies` | A read-only cell that names its row (a device, a setting) keeps bright text                                                                                                                                                                                                                                               |
+| `notSent`    | The value with a **Not sent** tag, fitted to a narrow cell. With `{ waitingFor }` the tag says **Pending** and the cell's description names who, for a screen reader; the pointer gets no bubble for it. On a sheet marked `data-hubble-sheet-not-sent="tint"`, the words in the Not sent yellow on its tint, with no tag |
+| `stale`      | The value, and anything the page drew in the cell, at 60%. `{ reason }` is what the pointer is told                                                                                                                                                                                                                       |
+| `attention`  | The warning colour on the cell's left edge. The text is the reason                                                                                                                                                                                                                                                        |
+| `invalid`    | The failure colour around the cell. The typed value stays; the text is the reason                                                                                                                                                                                                                                         |
+| `status`     | A 6 px dot in the tone's colour before the word. The cell is read-only whatever `readOnly` says                                                                                                                                                                                                                           |
 
 - **Call `controls.refresh()` after every draw.** Hubble reads each cell on screen then and
-  writes only what changed. It does not watch your data.
-- **The reason is the cell's `title`.** Hubble writes it when the cell has no `title` of its
-  own, and takes it away with the state. A `title` the page sets always wins.
+  writes only what changed. It does not watch your data. `refresh()` writes the cells' states
+  and the selection's marks at once and reads no layout: what Hubble draws over the cells (the
+  arrow, the fill pill, the editor) is placed in the coming frame, once for every grid on the
+  page, before it is drawn. A page that redraws on every report from its devices may call it each
+  time, once after the report's drawing: each call still asks you for every cell on screen
+  (`getCell`), so not once a cell. Draw only what changed: a cell written again on every report, even with the same markup,
+  is restyled and laid out again each time. Compare with what you last wrote, not with the cell's
+  `innerHTML`, which the browser writes its own way (`<span data-hubble-cell-empty></span>` reads
+  back as `<span data-hubble-cell-empty=""></span>`, so the two never match).
+- **The reason is the cell's `title`.** Hubble writes it when the cell has no `title` of its own,
+  and takes it away with the state. A `title` the page sets always wins. It is also the cell's
+  description, so the keyboard's cell is heard with it. `notSent`, with `{ waitingFor }` too, and
+  `sending` are the description only, with no `title`: the cell already shows them, and the browser
+  would show a title as a second bubble beside your hint. On a sheet you marked,
+  the reason of an `invalid`, `attention` or `disabledReason` cell also shows under the cell the
+  keyboard is on, the reason alone; no other hint does
+  ([hints in a sheet](page-kit-sheet.md#hints-in-a-sheet)). A cell that holds
+  [two lines](page-kit-sheet.md#words-in-a-cell-besides-its-value) gets no `title`: its reason
+  is in Hubble's hint, before your own hint and its note, so the pointer sees one tip (Not sent
+  and sending are not said there: its tag and its spinner say them).
 - **A status cell** may be left empty: Hubble then writes `status.text` after the dot. Write
   the word yourself when the cell holds more than the word.
+- **A cell `getCell` returns null for is unavailable.** Nothing in it can be changed, so Hubble
+  draws it as a `readOnly` cell: the read-only text colour, and on the plane in a hovered row.
+  Write the words that say why in the cell yourself, such as "Unavailable for this camera".
 - **Paste, fill, clear, Undo and Redo pass over** read-only and status cells.
-- **Colours are Hubble's names**, with no weight of their own, so a colour your stylesheet
-  gives a cell still wins. Take out the rules that drew these states before, or keep them
-  only for a Hubble that answers no.
-- **Do not require the feature** unless the page cannot work without it. Check
-  `spreadsheetCellStatesSupported()`; an older Hubble ignores `cellStates` and the fields,
-  and the page draws its own states as it did.
+- **On a sheet you marked, Hubble's look wins.** Mark the grid as
+  [the page kit's sheet](page-kit-sheet.md) says and take out every rule of your own that
+  drew a cell or a state. On a grid without the mark the colours have no weight of their
+  own, so a colour your stylesheet gives a cell still wins there.
+
+### More a cell can say, on a marked sheet
+
+A grid marked for [the page kit's sheet](page-kit-sheet.md) and mounted with `cellStates: true`
+also draws these `getCell` fields. That page says when to use each one.
+
+| Field            | What Hubble draws                                                                                                                                                                                                                                                                       |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sending`        | The value at full strength with a spinner at the cell's right, in place of the Not sent tag                                                                                                                                                                                             |
+| `mixed`          | "Mixed" in quieter text, when `value` and the cell are left empty                                                                                                                                                                                                                       |
+| `inherited`      | The value in quieter text. `{ from }` is what the pointer is told                                                                                                                                                                                                                       |
+| `disabledReason` | Disabled text; the words are the reason. The cell is read-only whatever `readOnly` says                                                                                                                                                                                                 |
+| `blank`          | Nothing where an empty cell shows the dash, and no "Empty" heard. Leave `value` empty ([states a cell can say](page-kit-sheet.md#states-a-cell-can-say))                                                                                                                                |
+| `kind`           | `segmented`, `switch` or `button`: a control Hubble draws in the cell's `data-hubble-cell-control` slot. `multi-choice`: several of `choices` at once, their names in that slot, picked in Hubble's list ([several choices in one cell](page-kit-sheet.md#several-choices-in-one-cell)) |
+
+These options and methods go with them:
+
+| Option or method       | What it does                                                                                                                                                                                                                                                                                                                                                                              |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cellEditor`           | Hubble makes and owns the editor of a text cell. What is typed reaches `onEdit` as one edit with `source: 'text'`                                                                                                                                                                                                                                                                         |
+| `onEditStart(start)`   | An editor opened: `{ address, by, was, text }`; `by` is `text`, `choices`, `multi-choice` or `color`, `was` what the cell held                                                                                                                                                                                                                                                            |
+| `onEditEnd(end)`       | It closed: `{ address, by, was, text, how, reported }`, `how` is `commit`, `cancel` or `gone`; after `onEdit` when `reported`                                                                                                                                                                                                                                                             |
+| `controls.editCell(a)` | Opens a cell as F2 does (its choice list or colour editor, else the text editor), for a row menu's "Edit cell". Returns whether it opened; false for a row the page has not drawn                                                                                                                                                                                                         |
+| `controls.editing()`   | `{ rowId, columnId, by }` for the cell an editor is open on, or `undefined`                                                                                                                                                                                                                                                                                                               |
+| `controls.selection()` | `{ active, rows, cells }`: what is selected, from `getRows` and `getColumns`, drawn or not ([reading the selection](page-kit-sheet.md#reading-the-selection))                                                                                                                                                                                                                             |
+| `invalid` on a cell    | Also a refused value: when the editor opens on it, Enter or Tab reports it again unchanged while the cell still shows it refused, so Enter, Enter sends it again                                                                                                                                                                                                                          |
+| `onCellAction`         | Called with the cell's address when a `button` cell is pressed, by pointer or with Enter or Space, and when a crosspoint cell (`data-hubble-crosspoint`) is pressed. A Shift-press on a crosspoint also passes `{ range: true }`, after selecting the range; a page that reads only the address takes it for a plain press ([a crosspoint column](page-kit-sheet.md#a-crosspoint-column)) |
+
+The editor's element and class are not a contract: see
+[typing in a cell](page-kit-sheet.md#typing-in-a-cell).
+
+`getFrozen` items of `mountSpreadsheetViewport` take `edge: true` for the last frozen column,
+which casts the sheet's one shadow. On a marked sheet Hubble keeps the active cell clear of
+the cells marked `data-hubble-frozen` and `data-hubble-pinned`: the keys scroll it out from under
+them, and its dropdown arrow, the fill pill, its list, the editor and its outline are drawn only
+past them ([what the operator gets](page-kit-sheet.md#what-the-operator-gets)). A cell marked
+`data-hubble-frozen` with no `--hubble-frozen-left` stays at the left edge.
 
 ## Lanes drawn by Hubble
 
@@ -444,13 +535,12 @@ headings across the grid. [The design of a module page](design.md) says when to 
 The page marks its own elements; Hubble draws from the marks.
 
 ```ts
-const lanes = await spreadsheetLanesSupported();
-if (lanes) table.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, "");
+table.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, "");
 ```
 
-Only a grid that carries `data-hubble-lanes` is drawn this way. Set it where
-`spreadsheetLanesSupported()` answers yes and nowhere else: without it the same page is
-drawn exactly as before, on this Hubble and an older one.
+Only a grid that carries `data-hubble-lanes` is drawn this way. A page that requires
+[the page kit](page-kit.md) sets it without asking: every Hubble that has the kit draws lanes,
+and the page keeps no second look for one that does not.
 
 **A lane is a column group.** Say it with the group you already hand
 `mountSpreadsheetColumnGroup`:
@@ -488,6 +578,7 @@ await mountSpreadsheetColumnGroup({
 | `separate` | Nothing by itself: it tells you to put a gap cell before the group, and to mark its edges       |
 | `subLabel` | A quiet line after the name                                                                     |
 | `status`   | The header dot, and its `text` beside the name. `text` is required unless the tone is `healthy` |
+| `swatch`   | The lane's identity colour, a 3px bar right before the name (a CSS colour of yours)             |
 | `footer`   | The strip under the lane: `text` in field-name grey, `warning` in the warning colour            |
 | `toggle`   | An on/off switch alone at the far right. A press calls `onChange` with `checked` flipped        |
 
@@ -518,7 +609,13 @@ cell.setAttribute(
 | `data-hubble-lane="…"`     | Every cell of a lane                                          | The plane, no grid lines, rounded outer corners    |
 | `data-hubble-lane-gap`     | An empty cell before a lane that stands apart, in every row   | 12 px of bare sheet. A range's tint runs across it |
 | `data-hubble-lane-heading` | A cell across the grid, holding `mountSpreadsheetLaneHeading` | Bare sheet, with a dot, a name and words           |
+| `data-hubble-lane-header`  | The lane's header cell, or a band over a group of its columns | On a kit sheet: a lane header high, on the plane   |
 
+- **The header cell is Hubble's to size.** On a sheet Hubble draws (`data-hubble-sheet`), mark
+  the cell that holds the header's slot `data-hubble-lane-header` too, and write no padding or
+  height for it: Hubble draws it 38px at every text size with no room around its header. A band
+  of words over a group of columns takes the same mark (see
+  [the page kit's sheet](page-kit-sheet.md#lane-headers-and-bands)).
 - **The gap is a column of your grid.** Give it a track 12 px wide (`--hubble-lane-gap`) and
   an empty cell in every row, header and footer rows too. It has no `data-hubble-column`, so
   it is never selected.
@@ -527,9 +624,32 @@ cell.setAttribute(
   `getHeading` returns `{ label, subLabel, status }`. Its dot follows the same rule: say the
   state in words unless it is healthy.
 - **Rows.** Hubble tints the row under the pointer, the selected row and a selected range.
-  It finds a row as a `tr` or an element with `role="row"`.
+  It finds a row as a `tr` or an element with `role="row"`. Every lane cell of a row takes the
+  row's tint, a cell of your own in the lane too (`data-hubble-lane` and no row or column, such
+  as a button beside a name), and a range between two selected cells runs across it as across a
+  gap. Under the pointer a read-only cell (a `readOnly` cell, a status, a cell with a
+  `disabledReason`, a cell `getCell` returns null for, on a grid mounted with `cellStates`) stays
+  on the lane's plane, as the Button Matrix lifts only the cells of a hovered row that can be
+  edited, and so does a cell of your own that is a heading (`data-hubble-column-heading`), heads
+  its row (`role="rowheader"`), is marked `data-hubble-cell-read-only`,
+  `data-hubble-cell-disabled` or `aria-readonly="true"`, or is an empty placeholder hidden with
+  `aria-hidden="true"`; any other cell of your own lifts, as one that holds a control should. The
+  selected row's tint and a range's still cover them. A row with no cell of the sheet in it
+  (headers, headings, footers) takes none.
 - **Selection.** In a lane the selected cell has the blue outline, and the three fill
-  handles are one pill on the selection's bottom edge: count down, copy, count up.
+  handles are one pill on the selection's bottom edge: count down, copy, count up. The pill
+  rests small, about 32 by 12 px, and grows to 50 by 18 px over 120 ms when the pointer comes
+  within 6 px of it.
+- **Opening and closing a lane.** Hubble slides what is to the right of the lane to where it
+  now is, cells with their headers and footers as one piece, in 140 ms. The page does nothing
+  for it: hide or show the lane's columns in one step when `onChange` arrives, as before.
+  Redraw inside `onChange` or within a few frames of it, because Hubble holds a picture of
+  the grid that long. It slides only when the lane's columns are all that moved. A grid that
+  shares its width out again among every column changes in one step, and so does any grid
+  for an operator who asked for reduced motion. The picture is of the element the grid
+  scrolls in and lies over the page while it moves, so anything the page floats over its
+  grid, such as an empty-state card, is not seen for those 140 ms: put such a thing inside
+  the element that scrolls.
 - **These rules are important.** A page's stylesheet from before lanes may be heavier than
   Hubble's, so what makes a lane a lane (the plane, the gap, no grid lines, the row tints,
   the selection outline) is marked `!important`. Text colour, padding and sizes stay yours.
@@ -537,9 +657,9 @@ cell.setAttribute(
   rounded on collapsed borders.
 - **The lane that names the row** (Device, Camera, Setting) is the first group. Give it a
   header too, and keep its columns frozen as before.
-- **Do not require the feature** unless the page cannot work without it. On an older Hubble
-  `spreadsheetLanesSupported()` answers no: leave the marks off and the page keeps its
-  earlier look, with the group headers it had.
+- **Require the page kit, not this feature.** `module-page-kit-v1` is the one requirement for
+  everything Hubble draws on the page, lanes included. Keep no earlier look for a Hubble
+  without it.
 
 ## Workbook tools for custom layouts
 
@@ -637,21 +757,43 @@ earlier field that only searches column names, or leave the slot empty.
 Require `module-spreadsheet-text-size-v1` to mount only the Matrix text-size
 section with `mountSpreadsheetToolbar({ root, textSize: { get, onChange } })`.
 The shared − / + buttons use the native 9–24 range and preserve editor focus.
-The package applies the returned size to its own table and saves it in its
-portable layout. Default older documents explicitly; do not persist viewport
-zoom as text size. Other toolbar sections are unchanged.
+The package saves the size in its portable layout. Default older documents
+explicitly; do not persist viewport zoom as text size. Other toolbar sections
+are unchanged.
+
+On a sheet Hubble draws (`data-hubble-sheet`, the page kit), pass the sheet as
+`sheet` and Hubble draws the size: the cells' text and the headings, in rows
+that stay 38px as the Matrix's one-line rows do, at mount, at every `refresh()`
+and at a press before `onChange`. The sheet has the size when the mount or
+`refresh()` returns. Write no size of your own, and read the row height from
+`controls.metrics()`. Without the
+tool, call `controls.setTextSize(size)`. See
+[the page kit's sheet](page-kit-sheet.md#text-size). On a grid that is not a
+kit sheet the package still applies the size to its own table. Without the
+formula bar the tools sit in the page's toolbar strip with no frame of their
+own.
 
 Kit 1.8.0-dev.14 includes `module-spreadsheet-workbook-tools-v1`. Add it to the
 manifest when using the workbook tools. The module selects the tools to mount
 and owns the data, validation, layout, save receipts, and device rules.
 
-| Tool                                    | Adapter behavior                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `createSpreadsheetWorkbookTools(table)` | Reuse the native workbook's optimistic history session, row builders, dependent-choice resets, formula calculation and reference remapping, and portable workbook codec.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `mountSpreadsheetToolbar`               | Opt in to a toolbar with any combination of the source editor, history buttons, and freeze and text-size controls. Expose the selected source using stable IDs and pass reference clicks through `pickReference`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `mountSpreadsheetViewport`              | Apply the Matrix pinch and Ctrl-wheel zoom curve and freeze module-supplied cells at their logical offsets. Zoom is transient. Call resize refresh on zoom and pass the ratio to resize through `getScale`. While a pinch runs Hubble draws the viewport as a scaled picture and lays the grid out only now and then, so `onZoom` is called when the grid is laid out, not on every step, and last with the ratio the pinch rests at. Read the grid's layout in `onZoom` or after it, never from the ratio alone. Hubble sets `transform`, `clip-path` and `will-change` on the viewport and `translate` on its sticky cells for the length of a pinch, and puts back what they were. |
-| `createSpreadsheetWorkbookTransfer`     | Open a focused copy or paste dialog for native clipboard events. The module supplies the encoded workbook and handles validated replacement.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `mountSpreadsheetSheets`                | Mount sheet tabs only when the module opts in. The module supplies sheets, selected ID, row counts and callbacks for add, rename, reorder, remove, and optional moves between sheets.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Tool                                    | Adapter behavior                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `createSpreadsheetWorkbookTools(table)` | Reuse the native workbook's optimistic history session, row builders, dependent-choice resets, formula calculation and reference remapping, and portable workbook codec.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `mountSpreadsheetToolbar`               | Opt in to a toolbar with any combination of the source editor, history buttons, and freeze and text-size controls. Expose the selected source using stable IDs and pass reference clicks through `pickReference`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `mountSpreadsheetViewport`              | Apply the Matrix pinch and Ctrl-wheel zoom curve (10% to 400%, or `min` to `max`) and freeze module-supplied cells at their logical offsets. Pass `sheet`, a name for the sheet, and Hubble keeps its zoom on this Mac and opens it at that zoom again; pass `zoomControl`, an empty slot, and Hubble draws its zoom control there (−, the percentage that resets to 100%, +). The returned controls add `ratio()`, `zoomTo(ratio, { anchor })`, `zoomBy(step)` and `reset()`, which lay the sheet out at once with no picture. Call resize refresh on zoom and pass the ratio to resize through `getScale`. While a pinch runs Hubble draws the viewport as a scaled picture and lays the grid out only now and then, so `onZoom(ratio, laid)` is called when the grid is laid out, not on every step, and last with the ratio the pinch rests at: `ratio` is the zoom shown and `laid` the zoom the grid is laid out at. Read the grid's layout in `onZoom` or after it, never from the ratio alone. Hubble sets `transform`, `clip-path` and `will-change` on the viewport and `translate` on its sticky cells for the length of a pinch, and puts back what they were. See [pan and zoom](page-kit-sheet.md#pan-and-zoom). |
+| `seedSpreadsheetZoom`                   | Carry a zoom the page saved itself before Hubble kept one per sheet over once (owner decision 35): `seedSpreadsheetZoom({ sheets, ratio })` keeps `ratio` for each named sheet that has no zoom kept on this Mac and was not zoomed in this page, so it opens at it as at any kept zoom, now or in a later opening; a sheet with a zoom of its own keeps it. Call it with every sheet name the page uses (once for each zoom, when its sheets had different ones): from the page's first script, before its sheets mount, no sheet is drawn at 100% first; a later call lays out a sheet already on screen at the seed. Its promise is `true` once Hubble has kept the seed, when the page deletes its own copy from its saved data, and `false` when HubDash did not answer in time, having kept nothing. See [pan and zoom](page-kit-sheet.md#pan-and-zoom).                                                                                                                                                                                                                                                                                                                                                                 |
+| `keepSpreadsheetRoom`                   | Keep room for a sheet's headings and first rows (two unless told) in a window shorter than the page: it writes the least height of the sheet's box that shows them, at the zoom the grid is laid out at, as a px property on the area that holds only that box, for your CSS to give as that area's least height. Call its `zoom(laid)` from the viewport's `onZoom`, `refresh()` after a change it cannot see and `dispose()` when the sheet goes. Needs no feature. See [room in a short window](page-kit-sheet.md#room-for-the-sheet-in-a-short-window).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `createSpreadsheetWorkbookTransfer`     | Open a focused copy or paste dialog for native clipboard events. The module supplies the encoded workbook and handles validated replacement.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `mountSpreadsheetSheets`                | Mount sheet tabs only when the module opts in. The module supplies sheets, selected ID, row counts and callbacks for add, rename, reorder, remove, and optional moves between sheets.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+
+Sheet tabs keep the last sheet unless `getState()` gives `minSheets: 0`: then Remove sheet stays
+on for the last one and "Keep at least one sheet" is not shown, for a page whose sheets are
+optional beside views of its own (1 when left out). Give `reservedNames` (such as the names of
+those views) and the sheet name dialog refuses each, in any case, under the field with the name
+kept as typed, as it refuses a name another sheet has; a sheet that already has one may keep it.
+Refuse nothing yourself after the dialog closes. When a sheet is removed from its own menu, Hubble puts the
+keyboard on the tab now shown, or on Add sheet when no sheet is left; move it nowhere yourself.
 
 The grid mounts without a toolbar. To compose individual sections with Kit
 1.8.0-dev.15, require `module-spreadsheet-toolbar-sections-v1` in addition to

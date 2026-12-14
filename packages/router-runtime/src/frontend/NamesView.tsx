@@ -5,34 +5,95 @@ import {
   type SpreadsheetControls,
 } from "@hubble/module-sdk/spreadsheet-controls";
 import {
-  memo,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type RefObject,
 } from "react";
+import { useSheetRowHeight } from "./drawn-row-height.js";
+import { useSheetViewport, type RouterSheetName } from "./sheet-viewport.js";
+import { pinnedStrip } from "./pinned-strip.js";
+import "./names.css";
 
-import type { RouterNameEntry } from "../router-names.js";
+import type { RouterNameEntry, RouterNameLayout } from "../router-names.js";
+import { levelLabel, type LevelNameForm } from "../level-names.js";
 import {
+  fieldValue,
+  forecastName,
   stagedKey,
   useNames,
   type NameEdit,
   type NameField,
   type NameKind,
   type NamesModel,
+  type NamesView,
 } from "./names-client.js";
+import {
+  useLevelNames,
+  type LevelNamesStore,
+  type LevelNamesView,
+} from "./level-names-client.js";
 
-const ROW_HEIGHT = 26;
 const OVERSCAN_ROWS = 8;
-const COLUMNS: readonly SpreadsheetColumn[] = [
-  { id: "name", label: "Name" },
-  { id: "description", label: "Description" },
+
+/** A column of a names sheet: what it is called, and whether it can be typed in. */
+interface NameColumn {
+  readonly id: string;
+  readonly label: string;
+  readonly editable: boolean;
+  /** A narrower column, such as a level's short name. */
+  readonly narrow?: boolean;
+}
+
+/** What one cell shows and says. */
+interface CellView {
+  readonly value: string;
+  readonly readOnly: boolean;
+  readonly notSent?: boolean;
+  readonly invalid?: string;
+  readonly tip?: string;
+  /** Typed, waiting to be sent. */
+  readonly phase?: "staged" | "refused";
+}
+
+/** One row of a names sheet. */
+interface SheetRow {
+  readonly id: string;
+  readonly number: number;
+  readonly cells: Readonly<Record<string, CellView>>;
+}
+
+/** The router's columns. A KUMO shows the name Hubble joins from its two lines beside them. */
+function routerColumns(layout: RouterNameLayout, editable: boolean): readonly NameColumn[] {
+  switch (layout) {
+    case "two-lines":
+      return [
+        { id: "line1", label: "Line 1", editable },
+        { id: "line2", label: "Line 2", editable },
+        { id: "joined", label: "On keys and lists", editable: false },
+      ];
+    case "name":
+      return [{ id: "name", label: "Name", editable }];
+    default:
+      return [
+        { id: "name", label: "Name", editable },
+        { id: "description", label: "Description", editable },
+      ];
+  }
+}
+
+const LEVEL_COLUMNS: readonly NameColumn[] = [
+  { id: "name", label: "Name", editable: true },
+  { id: "short", label: "Short", editable: true, narrow: true },
 ];
 
 /**
- * The router's own source and destination names, side by side. Typing holds a change; nothing
- * reaches the router until Rename, because a new name shows on every panel at once.
+ * The router's own source and destination names, side by side, and on a router with levels
+ * Hubble's names for them. Typing a router name holds a change; nothing reaches the router until
+ * Rename on router, because a new name shows on every panel at once. A level name is Hubble's
+ * own: it is saved in the workspace as it is typed.
  */
 export function NamesWorkspace({
   names,
@@ -43,6 +104,7 @@ export function NamesWorkspace({
   readonly onFailure: ((message: string) => void) | undefined;
   /** The Router page's own search box, so both tabs search alike. */
   readonly searchField: (props: {
+    readonly id: string;
     readonly label: string;
     readonly placeholder: string;
     readonly value: string;
@@ -50,182 +112,441 @@ export function NamesWorkspace({
   }) => React.JSX.Element;
 }): React.JSX.Element {
   const view = useNames(names);
+  const levels = useLevelNames(names.levels);
   useEffect(() => {
     void names.load();
+    void names.levels.load();
   }, [names]);
 
   if (!view.loaded)
-    return (
-      <div
-        className="router-empty-state"
-        role={view.failure === null ? "status" : "alert"}
-        data-state={view.failure === null ? "loading" : "warning"}
-      >
-        <h3>
-          {view.failure === null
-            ? "Reading the router's names"
-            : "The router's names couldn't be read"}
-        </h3>
-        <div className="router-empty-body">
-          {view.failure ?? "Loading sources and destinations from the router."}
-          {view.failure === null ? null : (
-            <button
-              className="router-control-button"
-              type="button"
-              onClick={() => {
-                void names.load();
-              }}
-            >
-              Try again
-            </button>
-          )}
+    return view.failure === null ? (
+      <div className="router-page-state" data-hubble-state="loading" role="status">
+        <span data-hubble-spinner />
+        Reading the router's names
+      </div>
+    ) : (
+      <div className="router-page-state">
+        <div data-hubble-state="failed" role="alert">
+          <div data-hubble-notice data-tone="failure">
+            <strong data-hubble-notice-title>The router's names couldn't be read</strong>
+            <p data-hubble-notice-body>{view.failure}</p>
+            <div data-hubble-notice-actions>
+              <button
+                data-hubble-button="other"
+                data-hubble-key="names-read-again"
+                type="button"
+                onClick={() => {
+                  void names.load();
+                }}
+              >
+                Try again
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     );
 
   const editable = view.blocked === null && !view.sending;
+  const columns = routerColumns(view.layout, editable);
   const count = view.changedCount;
+  const showLevels = levels.count > 1;
+  const stage = (edits: readonly NameEdit[]) => names.stage(edits);
   return (
-    <div className="router-workspace router-names-workspace">
-      <NamesPane
-        kind="source"
-        title="Sources"
-        entries={view.sources}
-        staged={view.staged}
-        editable={editable}
-        onStage={(edits) => names.stage(edits)}
-        onFailure={onFailure}
-        searchField={searchField}
-      />
-      <NamesPane
-        kind="destination"
-        title="Destinations"
-        entries={view.destinations}
-        staged={view.staged}
-        editable={editable}
-        onStage={(edits) => names.stage(edits)}
-        onFailure={onFailure}
-        searchField={searchField}
-      />
-      <footer className="router-action-bar" aria-label="Rename controls">
-        <div className="router-action-primary">
-          <button
-            className="router-control-button"
-            type="button"
-            disabled={count === 0 || view.sending}
-            onClick={() => names.clear()}
-          >
-            Clear changes
-          </button>
-        </div>
-        <div className="router-batch-summary" />
-        <div className="router-take-summary">
-          <span className="router-count-summary">
-            {count === 0
-              ? "No names changed"
-              : `${String(count)} ${count === 1 ? "name" : "names"} changed`}
-          </span>
-          <span className="router-take-reason">
-            {view.blocked ?? (count === 0 ? "" : "Not on the router yet")}
-          </span>
-        </div>
-        <div className="router-take-controls">
-          <button
-            className="router-take-button router-names-send"
-            type="button"
-            disabled={count === 0 || view.sending || view.blocked !== null}
-            onClick={() => {
-              void names.send();
-            }}
-          >
-            {view.sending
-              ? "Renaming…"
-              : count === 0
-                ? "Rename on router"
-                : `Rename ${String(count)} on router`}
-          </button>
-        </div>
-      </footer>
+    <div
+      className="router-workspace router-names-workspace"
+      data-layout={view.layout}
+      data-levels={showLevels ? "" : undefined}
+    >
+      {(["source", "destination"] as const).map((kind) => (
+        <RouterNamesPane
+          key={kind}
+          kind={kind}
+          view={view}
+          columns={columns}
+          onStage={stage}
+          onFailure={onFailure}
+          searchField={searchField}
+        />
+      ))}
+      {showLevels ? (
+        <LevelsPane levels={levels} store={names.levels} onFailure={onFailure} />
+      ) : null}
+      <RenameBar view={view} names={names} count={count} />
     </div>
   );
 }
 
-function matches(
-  entry: RouterNameEntry,
-  staged: ReadonlyMap<string, string>,
-  kind: NameKind,
-  query: string,
-): boolean {
-  if (String(entry.address).includes(query)) return true;
-  for (const field of ["name", "description"] as const) {
-    if (entry[field].toLowerCase().includes(query)) return true;
-    const typed = staged.get(stagedKey(kind, entry.address, field));
-    if (typed?.toLowerCase().includes(query)) return true;
+/** The last line: what is typed, for which router, and the one control that reaches it. */
+function RenameBar({
+  count,
+  names,
+  view,
+}: {
+  readonly view: NamesView;
+  readonly names: NamesModel;
+  readonly count: number;
+}): React.JSX.Element {
+  const refused = view.refused.size;
+  const words = (n: number) => `${String(n)} ${n === 1 ? "name" : "names"}`;
+  const parts: string[] = [];
+  let tone: "attention" | "failure" | undefined;
+  if (view.sendFailure !== null) {
+    parts.push(`Not renamed: ${view.sendFailure.reason}`);
+    if (count > 0) parts.push(`${words(count)} not on the router`);
+    tone = "failure";
+  } else if (view.blocked !== null) {
+    if (count > 0) parts.push(`${words(count)} changed`);
+    parts.push(view.blocked);
+    tone = count > 0 ? "attention" : undefined;
+  } else if (count === 0) parts.push(view.sending ? "Renaming" : "No names changed");
+  else parts.push(`${words(count)} changed`, "not on the router yet");
+  if (refused > 0 && view.sendFailure === null) {
+    parts.push(`${String(refused)} can't be sent`);
+    tone ??= "attention";
   }
-  return false;
+  const sentence = [view.router, ...parts].filter((part) => part !== "").join(" · ");
+  const unavailable =
+    view.blocked ?? (count === 0 ? "No names changed" : undefined);
+  return (
+    <footer
+      ref={pinnedStrip}
+      className="router-action-bar"
+      data-hubble-strip="actions"
+      aria-label="Rename controls"
+    >
+      <button
+        data-hubble-button="quiet"
+        data-hubble-key="names-clear"
+        type="button"
+        data-hubble-tip={count + refused === 0 ? "No names changed" : undefined}
+        disabled={count + refused === 0 || view.sending}
+        onClick={() => names.clear()}
+      >
+        Clear changes
+      </button>
+      <span data-hubble-spacer />
+      <span
+        data-hubble-strip-text
+        className="router-take-summary"
+        data-tone={tone}
+        role="status"
+      >
+        {sentence}
+      </span>
+      <button
+        className="router-take-button"
+        data-hubble-button="main"
+        data-hubble-key="names-send"
+        type="button"
+        // Busy, not unavailable: the button keeps its look while the names go out.
+        data-busy-verb="Renaming"
+        aria-busy={view.sending ? "true" : undefined}
+        data-hubble-count={count > 0 ? count : undefined}
+        aria-label={
+          count === 0
+            ? "Rename on router"
+            : `Rename ${String(count)} on ${view.router === "" ? "the router" : view.router}`
+        }
+        data-hubble-tip={view.sending ? undefined : unavailable}
+        disabled={!view.sending && (count === 0 || view.blocked !== null)}
+        onClick={() => {
+          if (!view.sending) void names.send();
+        }}
+      >
+        Rename on router
+      </button>
+    </footer>
+  );
 }
 
-function NamesPane({
-  editable,
-  entries,
+function routerCell(
+  view: NamesView,
+  kind: NameKind,
+  entry: RouterNameEntry,
+  column: NameColumn,
+): CellView {
+  if (column.id === "joined") {
+    const now = forecastName(entry, view.layout, kind, view.staged);
+    return {
+      value: now,
+      readOnly: true,
+      ...(now !== entry.name
+        ? { tip: `After Rename on router. Now: ${entry.name === "" ? "empty" : entry.name}` }
+        : {}),
+    };
+  }
+  const field = column.id as NameField;
+  const key = stagedKey(kind, entry.address, field);
+  const onRouter = fieldValue(entry, field);
+  const refused = view.refused.get(key);
+  if (refused !== undefined)
+    return {
+      value: refused.value,
+      readOnly: !column.editable,
+      invalid: refused.reason,
+      phase: "refused",
+      tip: `${refused.reason}. On the router: ${onRouter === "" ? "empty" : onRouter}`,
+    };
+  const typed = view.staged.get(key);
+  if (typed === undefined) return { value: onRouter, readOnly: !column.editable };
+  const failed = view.sendFailure?.keys.has(key) === true;
+  return {
+    value: typed,
+    readOnly: !column.editable,
+    notSent: true,
+    phase: "staged",
+    ...(failed ? { invalid: view.sendFailure!.reason } : {}),
+    tip: `On the router: ${onRouter === "" ? "empty" : onRouter}`,
+  };
+}
+
+function RouterNamesPane({
+  columns,
   kind,
   onFailure,
   onStage,
   searchField: SearchField,
-  staged,
-  title,
+  view,
 }: {
   readonly kind: NameKind;
-  readonly title: string;
-  readonly entries: readonly RouterNameEntry[];
-  readonly staged: ReadonlyMap<string, string>;
-  readonly editable: boolean;
+  readonly view: NamesView;
+  readonly columns: readonly NameColumn[];
   readonly onStage: (edits: readonly NameEdit[]) => void;
   readonly onFailure: ((message: string) => void) | undefined;
   readonly searchField: Parameters<typeof NamesWorkspace>[0]["searchField"];
 }): React.JSX.Element {
+  const title = kind === "source" ? "Sources" : "Destinations";
+  const entries = kind === "source" ? view.sources : view.destinations;
   const [search, setSearch] = useState("");
   const query = search.trim().toLowerCase();
   // A row being renamed stays in view while its new name stops matching the search.
   const rows = useMemo(
     () =>
-      query.length === 0
-        ? entries
-        : entries.filter((entry) => matches(entry, staged, kind, query)),
-    [entries, kind, query, staged],
+      entries
+        .filter(
+          (entry) =>
+            query.length === 0 ||
+            String(entry.address).includes(query) ||
+            entry.name.toLowerCase().includes(query) ||
+            columns.some(
+              (column) =>
+                // What is typed, and what the router has under it.
+                routerCell(view, kind, entry, column).value.toLowerCase().includes(query) ||
+                (column.id !== "joined" &&
+                  fieldValue(entry, column.id as NameField).toLowerCase().includes(query)),
+            ),
+        )
+        .map(
+          (entry): SheetRow => ({
+            id: String(entry.address),
+            number: entry.address,
+            cells: Object.fromEntries(
+              columns.map((column) => [column.id, routerCell(view, kind, entry, column)]),
+            ),
+          }),
+        ),
+    [columns, entries, kind, query, view],
   );
   const short = kind === "source" ? "SRC" : "DST";
+  const typed = search.trim();
   return (
-    <section
-      className="router-pane router-sheet-pane router-names-pane"
-      aria-label={`${title} names`}
-    >
-      <div className="router-pane-heading" data-side={kind}>
-        <h3>{title}</h3>
-        <span className="router-pane-count">
-          {entries.length.toLocaleString("en-US")}
-        </span>
-      </div>
-      <div className="router-pane-toolbar">
-        <SearchField
-          label={`Search ${title.toLowerCase()}`}
-          placeholder={`Search ${short} name or number`}
-          value={search}
-          onChange={setSearch}
-        />
-      </div>
-      <div className="router-list-frame">
+    <NamesPaneFrame
+      paneClass={`router-${kind}-pane`}
+      title={title}
+      count={entries.length}
+      label={`${title} names`}
+      // A search that matches nothing says so and offers Clear search, as Destinations and the
+      // salvo list do; before, the sheet stood empty under its headings (review of round 9b).
+      status={
+        rows.length === 0 && typed !== "" ? (
+          <NamesNoMatch
+            label={title.toLowerCase()}
+            search={typed}
+            clearKey={`clear-${kind}-names-search`}
+            onClear={() => {
+              setSearch("");
+            }}
+          />
+        ) : null
+      }
+      toolbar={(zoom) => (
+        <>
+          <SearchField
+            id={`names-${kind}`}
+            label={`Search ${title.toLowerCase()}`}
+            placeholder={`Search ${short} name or number`}
+            value={search}
+            onChange={setSearch}
+          />
+          {zoom}
+        </>
+      )}
+      sheet={(zoomSlot) => (
         <NamesSheet
-          kind={kind}
-          title={title}
+          name={kind === "source" ? "names-sources" : "names-destinations"}
+          title={`${title} names`}
+          columns={columns}
           rows={rows}
           search={query}
-          staged={staged}
-          editable={editable}
-          onStage={onStage}
+          busy={view.sending}
+          onEdit={(edits) =>
+            onStage(
+              edits.map(({ rowId, columnId, value }) => ({
+                kind,
+                address: Number(rowId),
+                field: columnId as NameField,
+                value,
+              })),
+            )
+          }
           onError={(message) => onFailure?.(message)}
+          zoomSlot={zoomSlot}
         />
+      )}
+    />
+  );
+}
+
+/** Hubble's names for the router's levels. The router keeps its numbers. */
+function LevelsPane({
+  levels,
+  onFailure,
+  store,
+}: {
+  readonly levels: LevelNamesView;
+  readonly store: LevelNamesStore;
+  readonly onFailure: ((message: string) => void) | undefined;
+}): React.JSX.Element {
+  const rows = useMemo(
+    () =>
+      Array.from({ length: levels.count }, (_, index): SheetRow => {
+        const level = index + 1;
+        const entry = levels.names.get(level);
+        const cell = (form: LevelNameForm): CellView => {
+          const value = entry?.[form] ?? "";
+          return {
+            value,
+            readOnly: false,
+            ...(value === ""
+              ? { tip: `Reads ${levelLabel(entry, level, form)} until it is named` }
+              : {}),
+          };
+        };
+        return {
+          id: String(level),
+          number: level,
+          cells: { name: cell("name"), short: cell("short") },
+        };
+      }),
+    [levels],
+  );
+  return (
+    <NamesPaneFrame
+      paneClass="router-levels-pane"
+      title="Levels"
+      count={levels.count}
+      label="Level names"
+      toolbar={(zoom) => zoom}
+      footer={
+        <footer data-hubble-strip="footer">
+          <span data-hubble-strip-text>Saved in this workspace</span>
+        </footer>
+      }
+      sheet={(zoomSlot) => (
+        <NamesSheet
+          name="names-levels"
+          title="Level names"
+          columns={LEVEL_COLUMNS}
+          rows={rows}
+          search=""
+          busy={false}
+          onEdit={(edits) =>
+            store.edit(
+              edits.map(({ rowId, columnId, value }) => ({
+                level: Number(rowId),
+                field: columnId as LevelNameForm,
+                value,
+              })),
+            )
+          }
+          onError={(message) => onFailure?.(message)}
+          zoomSlot={zoomSlot}
+        />
+      )}
+    />
+  );
+}
+
+/**
+ * A names search that matches nothing: the lists' words, and Clear search. Hubble draws it, over
+ * the pane's sheet (router.css places a region's empty state over its box).
+ */
+export function NamesNoMatch({
+  clearKey,
+  label,
+  onClear,
+  search,
+}: {
+  readonly label: string;
+  readonly search: string;
+  readonly clearKey: string;
+  readonly onClear: () => void;
+}): React.JSX.Element {
+  return (
+    <div data-hubble-state="empty" role="status">
+      <h3 data-hubble-state-title>{`No ${label} match '${search}'`}</h3>
+      <div data-hubble-state-actions>
+        <button type="button" data-hubble-link data-hubble-key={clearKey} onClick={onClear}>
+          Clear search
+        </button>
       </div>
+    </div>
+  );
+}
+
+/** A pane: its toolbar with a title and count, a sheet, and Hubble's zoom at the toolbar's end. */
+function NamesPaneFrame({
+  count,
+  footer,
+  label,
+  paneClass,
+  sheet,
+  status,
+  title,
+  toolbar,
+}: {
+  readonly paneClass: string;
+  readonly title: string;
+  readonly count: number;
+  readonly label: string;
+  readonly toolbar: (zoom: React.JSX.Element) => React.ReactNode;
+  readonly sheet: (zoomSlot: RefObject<HTMLElement | null>) => React.JSX.Element;
+  /** What the region says over its sheet, such as a search that matches nothing. */
+  readonly status?: React.JSX.Element | null;
+  readonly footer?: React.JSX.Element;
+}): React.JSX.Element {
+  // Hubble draws this sheet's zoom control here, at the end of its toolbar.
+  const zoomSlot = useRef<HTMLSpanElement | null>(null);
+  return (
+    <section
+      className={`router-pane router-sheet-pane router-names-pane ${paneClass}`}
+      aria-label={label}
+    >
+      <div data-hubble-strip="toolbar" role="toolbar" aria-label={`${label} tools`}>
+        <div data-hubble-group>
+          <span data-hubble-swatch />
+          <h2 data-hubble-strip-title>{title}</h2>
+          <span data-hubble-label>{count.toLocaleString("en-US")}</span>
+        </div>
+        <span data-hubble-spacer />
+        {toolbar(<span ref={zoomSlot} />)}
+      </div>
+      <div className="router-list-frame" data-hubble-region>
+        {sheet(zoomSlot)}
+        {status ?? null}
+      </div>
+      {footer ?? null}
     </section>
   );
 }
@@ -235,66 +556,64 @@ function NamesPane({
  * what an edit means.
  */
 function NamesSheet({
-  editable,
-  kind,
+  busy,
+  columns,
+  name,
+  onEdit,
   onError,
-  onStage,
   rows,
   search,
-  staged,
   title,
+  zoomSlot,
 }: {
-  readonly kind: NameKind;
+  /** The sheet's name for Hubble's kept zoom. */
+  readonly name: RouterSheetName;
   readonly title: string;
-  readonly rows: readonly RouterNameEntry[];
+  readonly columns: readonly NameColumn[];
+  readonly rows: readonly SheetRow[];
   readonly search: string;
-  readonly staged: ReadonlyMap<string, string>;
-  readonly editable: boolean;
-  readonly onStage: (edits: readonly NameEdit[]) => void;
+  readonly busy: boolean;
+  readonly onEdit: (
+    edits: readonly { rowId: string; columnId: string; value: string }[],
+  ) => void;
   readonly onError: (message: string) => void;
+  /** The empty element in the pane's toolbar where Hubble draws the sheet's zoom control. */
+  readonly zoomSlot: RefObject<HTMLElement | null>;
 }): React.JSX.Element {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLTableElement | null>(null);
+  // Hubble draws a sheet row; the spacers and the window of drawn rows follow its height.
+  const rowHeight = useSheetRowHeight(gridRef, 'tbody > tr[role="row"]');
   const controlsRef = useRef<SpreadsheetControls | null>(null);
   const [firstVisible, setFirstVisible] = useState(0);
   const [viewportRows, setViewportRows] = useState(40);
-  /** The cell being typed into. Hubble's grid has no text editor, so this sheet brings its own. */
-  const [editor, setEditor] = useState<{
-    readonly row: string;
-    readonly column: NameField;
-    /** The key that opened it replaces the value; F2 and a double-click keep it. */
-    readonly initial: string | null;
-  } | null>(null);
-
-  const rowIds = useMemo(
-    () => rows.map(({ address }) => String(address)),
-    [rows],
-  );
-  const byAddress = useMemo(
-    () => new Map(rows.map((entry) => [entry.address, entry])),
-    [rows],
-  );
-  const latest = useRef({
-    rowIds,
-    byAddress,
-    staged,
-    editable,
-    kind,
-    onStage,
-    onError,
-    editor,
+  // Hubble's pan and zoom, one for each sheet: the rows in view are worked out at the zoom the
+  // grid is laid out at.
+  const laid = useSheetViewport({
+    root: gridRef,
+    viewport: viewportRef,
+    slot: zoomSlot,
+    name,
+    onZoom: (next) => {
+      const viewport = viewportRef.current;
+      if (viewport !== null)
+        setFirstVisible(Math.floor(viewport.scrollTop / (rowHeight * next)));
+      controlsRef.current?.refresh();
+    },
+    onError: (message) => {
+      latest.current.onError(message);
+    },
   });
+  const byId = useMemo(() => new Map(rows.map((row) => [row.id, row])), [rows]);
+  const rowIds = useMemo(() => rows.map((row) => row.id), [rows]);
+  const sheetColumns = useMemo(
+    (): readonly SpreadsheetColumn[] =>
+      columns.map(({ id, label }) => ({ id, label })),
+    [columns],
+  );
+  const latest = useRef({ rowIds, byId, columns, sheetColumns, busy, onEdit, onError });
   useLayoutEffect(() => {
-    latest.current = {
-      rowIds,
-      byAddress,
-      staged,
-      editable,
-      kind,
-      onStage,
-      onError,
-      editor,
-    };
+    latest.current = { rowIds, byId, columns, sheetColumns, busy, onEdit, onError };
   });
 
   useEffect(() => {
@@ -307,42 +626,34 @@ function NamesSheet({
       root,
       viewport,
       extendedEditing: true,
+      // Hubble draws a name that has not been sent, in words and not colour alone, and brings
+      // the editor: typing replaces a cell's value, Enter, F2 or a double press edits it.
+      cellStates: true,
+      cellEditor: true,
       getRows: () => latest.current.rowIds,
-      getColumns: () => COLUMNS,
+      getColumns: () => latest.current.sheetColumns,
       getCell: ({ rowId, columnId }): SpreadsheetCell | null => {
         const now = latest.current;
-        const address = Number(rowId);
-        const entry = now.byAddress.get(address);
-        if (
-          entry === undefined ||
-          (columnId !== "name" && columnId !== "description")
-        )
-          return null;
+        const cell = now.byId.get(rowId)?.cells[columnId];
+        if (cell === undefined) return null;
         return {
-          value:
-            now.staged.get(stagedKey(now.kind, address, columnId)) ??
-            entry[columnId],
-          readOnly: !now.editable,
+          value: cell.value,
+          readOnly: cell.readOnly || now.busy,
+          // Typed here and not yet sent to the router by Rename on router.
+          ...(cell.notSent === true ? { notSent: true } : {}),
+          // Refused, by this page or the router: the typed value stays, with the reason.
+          ...(cell.invalid === undefined ? {} : { invalid: cell.invalid }),
         };
       },
       onEdit: (batch) => {
         const now = latest.current;
-        const edits: NameEdit[] = [];
-        for (const { rowId, columnId, value } of batch.edits) {
-          const address = Number(rowId);
-          if (
-            !now.byAddress.has(address) ||
-            (columnId !== "name" && columnId !== "description")
-          )
-            continue;
-          edits.push({
-            kind: now.kind,
-            address,
-            field: columnId as NameField,
-            value,
-          });
-        }
-        if (edits.length > 0) now.onStage(edits);
+        const editable = new Set(
+          now.columns.filter((column) => column.editable).map((column) => column.id),
+        );
+        const edits = batch.edits.filter(
+          ({ rowId, columnId }) => now.byId.has(rowId) && editable.has(columnId),
+        );
+        if (edits.length > 0 && !now.busy) now.onEdit(edits);
       },
       onError: (error) => {
         latest.current.onError(error.message);
@@ -370,97 +681,11 @@ function NamesSheet({
     };
   }, []);
 
-  // Typing on a selected cell replaces its value; F2 or a double-click edits it. Enter alone
-  // moves down, as it does on the Button Matrix.
-  useEffect(() => {
-    const root = gridRef.current;
-    if (root === null) return;
-    const open = (
-      cell: Element | null | undefined,
-      initial: string | null,
-    ): boolean => {
-      const now = latest.current;
-      if (
-        !(cell instanceof HTMLElement) ||
-        !now.editable ||
-        now.editor !== null
-      )
-        return false;
-      const { hubbleRow: row, hubbleColumn: column } = cell.dataset;
-      if (row === undefined || (column !== "name" && column !== "description"))
-        return false;
-      if (!now.byAddress.has(Number(row))) return false;
-      setEditor({ row, column, initial });
-      return true;
-    };
-    const key = (event: KeyboardEvent): void => {
-      if (
-        event.target !== root ||
-        event.isComposing ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.altKey
-      )
-        return;
-      const typed =
-        event.key.length === 1 && event.key !== " " ? event.key : null;
-      if (typed === null && event.key !== "F2") return;
-      if (
-        open(
-          root.querySelector('[data-hubble-spreadsheet-active="true"]'),
-          typed,
-        )
-      ) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      }
-    };
-    const doubleClick = (event: MouseEvent): void => {
-      // The grid captures the pointer while selecting, so find the cell by its position.
-      const cell = document
-        .elementFromPoint(event.clientX, event.clientY)
-        ?.closest("td");
-      if (cell && root.contains(cell)) open(cell, null);
-    };
-    root.addEventListener("keydown", key, { capture: true });
-    root.addEventListener("dblclick", doubleClick);
-    return () => {
-      root.removeEventListener("keydown", key, { capture: true });
-      root.removeEventListener("dblclick", doubleClick);
-    };
-  }, []);
-
-  const finishEdit = (
-    value: string | null,
-    move: "down" | "right" | "left" | null,
-  ): void => {
-    const open = latest.current.editor;
-    if (open === null) return;
-    setEditor(null);
-    const address = { rowId: open.row, columnId: open.column };
-    if (value !== null)
-      latest.current.onStage([
-        {
-          kind: latest.current.kind,
-          address: Number(open.row),
-          field: open.column,
-          value,
-        },
-      ]);
-    if (move === null && value !== null) return;
-    // Hand the keyboard back to the grid on the cell that was edited, then step on.
-    const controls = controlsRef.current;
-    controls?.select(address);
-    if (move === "down") controls?.move?.(0, 1);
-    else if (move === "right") controls?.move?.(1, 0);
-    else if (move === "left") controls?.move?.(-1, 0);
-  };
-
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
     if (viewport === null) return;
     const measure = (): void => {
-      setViewportRows(Math.ceil(viewport.clientHeight / ROW_HEIGHT));
+      setViewportRows(Math.ceil(viewport.clientHeight / (rowHeight * laid)));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -468,7 +693,7 @@ function NamesSheet({
     return () => {
       observer.disconnect();
     };
-  }, []);
+  }, [rowHeight, laid]);
 
   // A new search starts at its first match.
   useLayoutEffect(() => {
@@ -477,71 +702,82 @@ function NamesSheet({
   }, [search]);
 
   const start = Math.max(0, firstVisible - OVERSCAN_ROWS);
-  const end = Math.min(
-    rows.length,
-    firstVisible + viewportRows + OVERSCAN_ROWS,
-  );
+  const end = Math.min(rows.length, firstVisible + viewportRows + OVERSCAN_ROWS);
 
-  // Rows that scroll into view need the selection painted onto their new cells.
+  // Rows that scroll into view, and cells whose state changed, need Hubble to paint them again.
   useLayoutEffect(() => {
     controlsRef.current?.refresh();
-  }, [start, end, rowIds, editable, staged]);
+  }, [start, end, rows, columns, busy]);
 
-  const visible = useMemo(() => rows.slice(start, end), [end, rows, start]);
+  const visible = rows.slice(start, end);
+  const span = columns.length + 1;
 
   return (
     <div
       ref={viewportRef}
       className="router-sheet-viewport"
+      data-hubble-sheet-scroll
+      data-hubble-region-content
       onScroll={(event) => {
-        setFirstVisible(Math.floor(event.currentTarget.scrollTop / ROW_HEIGHT));
+        setFirstVisible(Math.floor(event.currentTarget.scrollTop / (rowHeight * laid)));
       }}
     >
       <table
         ref={gridRef}
-        className="router-sheet router-names-sheet"
+        className="router-names-sheet"
+        data-hubble-sheet
         role="grid"
-        aria-label={`${title} names`}
+        aria-label={title}
         aria-rowcount={rows.length + 1}
-        aria-colcount={3}
-        data-editable={editable}
+        aria-colcount={span}
+        data-editable={columns.some((column) => column.editable) || busy}
+        aria-busy={busy}
       >
         <colgroup>
           <col className="router-sheet-gutter-column" />
-          <col className="router-names-name-column" />
-          <col />
+          {columns.map((column, index) => (
+            <col
+              key={column.id}
+              className={
+                column.narrow === true
+                  ? "router-names-short-column"
+                  : index === 0 && columns.length === 2 && columns[1]?.narrow !== true
+                    ? "router-names-name-column"
+                    : undefined
+              }
+            />
+          ))}
         </colgroup>
         <thead>
           <tr role="row" aria-rowindex={1}>
-            <th role="columnheader" className="router-sheet-gutter">
-              #
-            </th>
-            <th role="columnheader">Name</th>
-            <th role="columnheader">Description</th>
+            <th role="columnheader" data-hubble-corner data-hubble-pinned aria-label="Number" />
+            {columns.map((column, index) => (
+              <th
+                key={column.id}
+                role="columnheader"
+                data-hubble-column-heading={index === columns.length - 1 ? "end" : "start"}
+                data-hubble-column={column.id}
+                data-hubble-pinned
+              >
+                {column.label}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
-          {start > 0 ? <Spacer height={start * ROW_HEIGHT} /> : null}
-          {visible.map((entry, offset) => (
-            <NamesRow
-              key={entry.address}
-              entry={entry}
-              rowIndex={start + offset + 2}
-              editable={editable}
-              typedName={staged.get(stagedKey(kind, entry.address, "name"))}
-              typedDescription={staged.get(
-                stagedKey(kind, entry.address, "description"),
-              )}
-              editing={
-                editor !== null && editor.row === String(entry.address)
-                  ? editor
-                  : null
-              }
-              onFinishEdit={finishEdit}
-            />
+          {start > 0 ? <Spacer height={start * rowHeight} span={span} /> : null}
+          {visible.map((row, offset) => (
+            <tr key={row.id} role="row" aria-rowindex={start + offset + 2}>
+              <th role="rowheader" scope="row" data-hubble-row-number>
+                {row.number}
+              </th>
+              {columns.map((column) => (
+                <NameCell key={column.id} row={row.id} column={column} cell={row.cells[column.id]} />
+              ))}
+            </tr>
           ))}
           {end < rows.length ? (
-            <Spacer height={(rows.length - end) * ROW_HEIGHT} />
+            <Spacer height={(rows.length - end) * rowHeight} span={span} />
           ) : null}
         </tbody>
       </table>
@@ -549,184 +785,41 @@ function NamesSheet({
   );
 }
 
-function Spacer({ height }: { readonly height: number }): React.JSX.Element {
+function Spacer({
+  height,
+  span,
+}: {
+  readonly height: number;
+  readonly span: number;
+}): React.JSX.Element {
   return (
-    <tr aria-hidden="true" style={{ height }}>
-      <td className="router-sheet-spacer" colSpan={3} />
+    <tr aria-hidden="true" className="router-sheet-spacer" style={{ height }}>
+      <td colSpan={span} />
     </tr>
   );
 }
 
-type FinishEdit = (
-  value: string | null,
-  move: "down" | "right" | "left" | null,
-) => void;
-
-const NamesRow = memo(
-  function NamesRow({
-    editable,
-    editing,
-    entry,
-    onFinishEdit,
-    rowIndex,
-    typedDescription,
-    typedName,
-  }: {
-    readonly entry: RouterNameEntry;
-    readonly rowIndex: number;
-    readonly editable: boolean;
-    readonly typedName: string | undefined;
-    readonly typedDescription: string | undefined;
-    readonly editing: {
-      readonly column: NameField;
-      readonly initial: string | null;
-    } | null;
-    readonly onFinishEdit: FinishEdit;
-  }): React.JSX.Element {
-    const row = String(entry.address);
-    const cell = (column: NameField, typed: string | undefined) => (
-      <NameCell
-        row={row}
-        column={column}
-        editable={editable}
-        value={entry[column]}
-        typed={typed}
-        editing={editing?.column === column ? editing : null}
-        onFinishEdit={onFinishEdit}
-      />
-    );
-    return (
-      <tr role="row" aria-rowindex={rowIndex}>
-        <th role="rowheader" scope="row" className="router-sheet-gutter">
-          {entry.address}
-        </th>
-        {cell("name", typedName)}
-        {cell("description", typedDescription)}
-      </tr>
-    );
-  },
-  // The finish callback reads the latest state itself, so a new one is no reason to redraw.
-  (previous, next) =>
-    previous.entry === next.entry &&
-    previous.rowIndex === next.rowIndex &&
-    previous.editable === next.editable &&
-    previous.typedName === next.typedName &&
-    previous.typedDescription === next.typedDescription &&
-    previous.editing === next.editing,
-);
-
+/** One name. Hubble draws the cell, its Not sent tag and its editor. */
 function NameCell({
+  cell,
   column,
-  editable,
-  editing,
-  onFinishEdit,
   row,
-  typed,
-  value,
 }: {
   readonly row: string;
-  readonly column: NameField;
-  readonly editable: boolean;
-  readonly value: string;
-  readonly typed: string | undefined;
-  readonly editing: { readonly initial: string | null } | null;
-  readonly onFinishEdit: FinishEdit;
+  readonly column: NameColumn;
+  readonly cell: CellView | undefined;
 }): React.JSX.Element {
+  const value = cell?.value ?? "";
   return (
     <td
       role="gridcell"
-      aria-readonly={!editable}
+      aria-readonly={cell?.readOnly ?? true}
       data-hubble-row={row}
-      data-hubble-column={column}
-      data-name-phase={typed === undefined ? undefined : "staged"}
-      data-name-editing={editing === null ? undefined : "true"}
-      title={
-        editing !== null
-          ? undefined
-          : typed === undefined
-            ? value || undefined
-            : `${typed} — on the router: ${value === "" ? "empty" : value}`
-      }
+      data-hubble-column={column.id}
+      data-name-phase={cell?.phase}
+      data-hubble-tip={cell?.tip}
     >
-      {editing !== null ? (
-        <NameInput
-          label={column === "name" ? "Name" : "Description"}
-          start={editing.initial ?? typed ?? value}
-          selectAll={editing.initial === null}
-          onFinish={onFinishEdit}
-        />
-      ) : typed === undefined ? (
-        value
-      ) : (
-        <>
-          {typed}
-          <span className="router-names-was">
-            {value === "" ? "was empty" : `was ${value}`}
-          </span>
-        </>
-      )}
+      {value === "" ? <span data-hubble-cell-empty /> : value}
     </td>
-  );
-}
-
-/** Enter keeps the value and moves down, Tab keeps it and moves across, Escape drops it. */
-function NameInput({
-  label,
-  onFinish,
-  selectAll,
-  start,
-}: {
-  readonly label: string;
-  readonly start: string;
-  readonly selectAll: boolean;
-  readonly onFinish: FinishEdit;
-}): React.JSX.Element {
-  const ref = useRef<HTMLInputElement | null>(null);
-  const done = useRef(false);
-  useLayoutEffect(() => {
-    const input = ref.current;
-    if (input === null) return;
-    input.focus({ preventScroll: true });
-    if (selectAll) input.select();
-    else input.setSelectionRange(input.value.length, input.value.length);
-  }, [selectAll]);
-  const finish: FinishEdit = (value, move) => {
-    if (done.current) return;
-    done.current = true;
-    onFinish(value, move);
-  };
-  return (
-    <input
-      ref={ref}
-      className="router-names-input"
-      type="text"
-      aria-label={`Edit ${label}`}
-      defaultValue={start}
-      maxLength={256}
-      spellCheck={false}
-      autoComplete="off"
-      onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing) return;
-        const value = event.currentTarget.value;
-        if (event.key === "Escape") finish(null, null);
-        else if (event.key === "Enter") finish(value, "down");
-        else if (event.key === "Tab")
-          finish(value, event.shiftKey ? "left" : "right");
-        else {
-          // The grid must not take these keys as navigation or shortcuts.
-          event.stopPropagation();
-          return;
-        }
-        event.preventDefault();
-        event.stopPropagation();
-      }}
-      onPointerDown={(event) => event.stopPropagation()}
-      onMouseDown={(event) => event.stopPropagation()}
-      onDoubleClick={(event) => event.stopPropagation()}
-      onCopy={(event) => event.stopPropagation()}
-      onCut={(event) => event.stopPropagation()}
-      onPaste={(event) => event.stopPropagation()}
-      onBlur={(event) => finish(event.currentTarget.value, null)}
-    />
   );
 }

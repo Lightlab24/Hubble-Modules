@@ -1,6 +1,6 @@
 # TSL Tally
 
-Official module `hubble-tsl`, version **1.11.0**, using stable Hubble module API **1**.
+Official module `hubble-tsl`, version **1.11.1**, using stable Hubble module API **1**.
 It receives TSL UMD 3.1 and 5.0 tally over UDP or TCP, shows what a switcher sends, routes a
 router on tally (what TALLY Switch did, merged in at 1.4.0), feeds Button Matrix tally
 feedback, and can set a Ross Carbonite switcher to send its tally to this computer.
@@ -11,8 +11,11 @@ time passed), the lane's dot turns amber with "1 tally source lost", the footer 
 10.0.0.9", and that row's Tally Address is dimmed. An address that was never heard is unknown, not
 lost. No row is tagged Not sent: a tally row only shows what it hears.
 
-From 1.11.0 the page is drawn to Hubble's design where Hubble can draw it, and as before where it
-cannot. Each part is checked when the page opens, and none is required:
+From 1.11.0 the page is drawn to Hubble's design. From 1.11.1 it is built from Hubble's page kit
+(`module-page-kit-v1`, Hubble 2.4.0 beta 14; an older Hubble refuses this version and keeps the
+one before), every part below is required of Hubble (with `module-theme-design-v1`,
+`module-spreadsheet-history-v1` and `module-page-toast-undo-v1`), and the page has no look of its
+own for a Hubble without them:
 
 - **Lanes** (`module-spreadsheet-lanes-v1`), on the Routing tab: the sheet is one lane of four
   joined groups with a divider between them, **Camera** (Camera, Enabled, Address, Tally),
@@ -36,8 +39,22 @@ cannot. Each part is checked when the page opens, and none is required:
   section, **Undo changes** is quiet and **Delete** is red. Add camera now sits beside Follow.
 
 The Tally tab's list and the Setup tab's device list are the page's own tables, not Hubble's
-shared sheet, so they are drawn as before. On a Hubble with none of the three the whole page looks
-as it did at 1.10.0.
+shared sheet, so they are drawn as before.
+
+Also from 1.11.1: Tab into the Routing sheet picks its first cell, so the arrow
+keys work without a click; the row number and the camera's name stay in place when the sheet is
+scrolled sideways; deleting a camera shows a toast with **Undo**; a button that is working says
+so (**Reading…**, **Sending…**, **Deleting…**) and keeps the keyboard's place; a control that is
+off says why when the pointer rests on it; and if the page cannot open, the reason stays on screen
+with **Try again**.
+
+The Routing sheet pans and zooms as the Button Matrix does (owner decision 17): a pinch or
+Control-scroll zooms about the pointer, and Hubble's zoom control (−, the percentage, +) sits at
+the end of the toolbar on the Routing tab. The percentage puts the sheet back to 100%. Hubble keeps
+the zoom on this Mac and opens the sheet at it again; it is never saved with the workspace. A pan
+stops at the sheet's end, and at the end of the Tally list and of Setup. Hubble decides where a pan
+stops (owner decision 36): scrolling up or down over Setup's device list moves the Setup form when
+the list has nothing more to show that way, where before it did nothing.
 
 ## The page
 
@@ -62,13 +79,13 @@ held before the merge, so Hubble's older Tally Switch page stays hidden.
   and save in order; a save the workspace refuses puts back only that edit. Command+Z and
   Shift+Command+Z (and HubDash's Edit menu) undo and redo edits and added or deleted cameras,
   one gesture at a time; a deleted camera comes back whole, in its place. Hubble keeps that
-  history for the grid (`module-spreadsheet-history-v1`, from 1.6.0); on a Hubble without it
-  the tab has no undo, as before. A step is what the tab took, as it shows it (from 1.6.1): a
+  history for the grid (`module-spreadsheet-history-v1`, from 1.6.0), which the module now
+  requires. A step is what the tab took, as it shows it (from 1.6.1): a
   value it refused, a number Delete left alone or text that changed nothing is no step, so
   Redo of a Delete leaves numbers alone too. Undo selects what it put back and saves it like
   any other edit. There are no Undo or Redo buttons. Button Matrix "TALLY Switch follow"
   actions now drive this module's own Follow.
-  **Router shows** (next release) says whether the router really made the route, not only that the
+  **Router shows** (from 1.7.0) says whether the router really made the route, not only that the
   router module took it: it reads what each router reports on the outputs the cameras use (router
   `routes` v1: a change signal, then a query for just those outputs; Ross 1.4.2, Videohub 1.2.3,
   KUMO 1.2.3, Quartz 1.2.2 and later). The camera on air reads "✓ Routed · source N" once the
@@ -106,9 +123,9 @@ held before the merge, so Hubble's older Tally Switch page stays hidden.
     device's line says Not sent, New · not sent, or Feeds Hubble for one sending here.
     **Send N devices to switcher** sends each changed device in turn (`send-device`), one
     request each, so a device the switcher refuses stays unsent with its reason and the others
-    still go. **Undo changes** drops every change not sent, after asking. **Delete** deletes the
-    picked device from the switcher (`delete-device`), after asking, or drops a new one never
-    sent. A setup saved before 1.7.0 has no `edits` and loads as it was; its single-device fields
+    still go. **Undo changes** drops every change not sent at once, and its toast's **Undo** puts
+    them back. **Delete** deletes the picked device from the switcher (`delete-device`), after
+    asking, or drops a new one never sent, which the toast's **Undo** also brings back as typed. A setup saved before 1.7.0 has no `edits` and loads as it was; its single-device fields
     (`device`, `name`, `sendTo` and the rest) are kept, and `device` still names the device that
     feeds Hubble when none sends to this computer.
   - **Match switcher** sets this computer's TSL version, transport and port (and Listen on,
@@ -258,9 +275,7 @@ commands the pages asked; `/__reset` puts everything back as it started.
 specs in Playwright's Chromium against its own preview (port 43198, listener port 45728;
 `TSL_UI_PORT` and `TSL_UI_LISTEN_PORT` move them). The undo specs need shared controls from a
 Hubble with `module-spreadsheet-history-v1`: point `TSL_RENDERER_ASSETS` at such a build's
-`renderer/main_window/assets` (or a folder of its `module-*-v1` files). With an earlier
-Hubble's files they are skipped, and one check that the tab works without undo runs instead.
-`routing-lanes.spec.ts` is the same for the lane, the cell states and the pill buttons: with files
-from a Hubble that draws them it checks them, and with an earlier Hubble's it checks that the
-sheet, its states and its buttons are the page's own, as they were.
+`renderer/main_window/assets` (or a folder of its `module-*-v1` files). `routing-lanes.spec.ts`
+needs the same for the lane, the cell states and the pill buttons. With an earlier Hubble's files
+these specs fail: the module requires those features and has no look of its own without them.
 `pnpm --filter @hubble-module/tsl package` creates the versioned `.hubble-module` artifact.

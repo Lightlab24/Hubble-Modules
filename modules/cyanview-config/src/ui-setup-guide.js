@@ -18,17 +18,21 @@
   };
   const setupTourToggle = document.createElement('button');
   setupTourToggle.type = 'button';
-  setupTourToggle.className = 'hc-button cv-setup-tour-toggle';
+  setupTourToggle.className = 'cv-setup-tour-toggle';
+  setupTourToggle.setAttribute('data-hubble-button', 'quiet');
+  setupTourToggle.setAttribute('data-hubble-key', 'setup-tour');
   setupTourToggle.setAttribute('aria-pressed', 'false');
-  setupTourToggle.title = 'Walk through setting up Cyanview, one part of the page at a time';
+  setupTourToggle.setAttribute('data-hubble-tip', 'Walk through setting up Cyanview, one part of the page at a time');
   setupTourToggle.innerHTML = setupTourSvg.route + 'Setup tour';
-  root.querySelector('.hc-module-header').append(setupTourToggle);
+  $('header-actions').append(setupTourToggle);
   // A simulated rig says so in the header, beside Live, wherever the page is.
   const simulatedPill = document.createElement('span');
   simulatedPill.className = 'cv-simulated-pill';
-  simulatedPill.innerHTML = '<span aria-hidden="true"></span>Simulated';
+  simulatedPill.setAttribute('data-hubble-tag', '');
+  simulatedPill.setAttribute('data-tone', 'simulated');
+  simulatedPill.textContent = 'Simulated';
   simulatedPill.hidden = true;
-  root.querySelector('.hc-live').before(simulatedPill);
+  $('live-summary').parentElement.before(simulatedPill);
 
   const setupGuideNamed = d => { const name = String(d.name ?? '').trim(); return !!name && name.toLowerCase() !== String(d.serial ?? '').trim().toLowerCase(); };
   function setupGuideFacts() {
@@ -58,7 +62,7 @@
   const openPanel = () => root.querySelector('.hc-panel:not([hidden])');
   const tabButton = id => root.querySelector('.hc-tabs [data-tab="' + id + '"]');
   const inPanel = selector => openPanel()?.querySelector(selector) ?? null;
-  const dropdownFor = select => select?.nextElementSibling?.matches('.hc-dropdown') ? select.nextElementSibling : select;
+  const dropdownFor = select => select;
   const deviceHead = id => root.querySelector('[data-role="device-sheet"] th[data-device-header="' + id + '"]');
   const deviceGroupHead = id => root.querySelector('[data-role="device-sheet"] th[data-device-group-header="' + id + '"]');
   const fieldHead = (sheet, field) => root.querySelector('[data-controller="' + sheet + '"] th[data-field-header="' + field + '"]');
@@ -72,8 +76,6 @@
       },
     }));
   }
-  const remiTab = () => tab === 'assignment' || tab === 'cameras';
-  const ticksHead = () => fieldHead(cameraSetupSheet, 'controlEnabled'), ticksShown = () => shown(ticksHead());
 
   // The stops, in the order Cyanview is set up and, within a tab, the order the page reads. Each has
   // its setup step, the tab it is on, what it rings, its title (and the ring's tag, when that differs),
@@ -81,44 +83,36 @@
   // on the tab just finished and rings the next one, so the change of tab is never a surprise. A stop
   // with nothing to ring is about something that happens in HubDash.
   const setupTourStops = [
-    { step: 'find', tab: 'devices', at: () => [dropdownFor($('scan-range')), dropdownFor($('discovery-method')), action('scan')].filter(Boolean), title: 'Discover',
+    { step: 'find', tab: 'setup', at: () => [dropdownFor($('scan-range')), dropdownFor($('discovery-method')), action('scan')].filter(Boolean), title: 'Discover',
       what: f => 'Pick the network your controllers are on and press Discover. It only reads them, so nothing on them changes.' + (f.simulated ? ' This is Simulated: it finds a simulated RIO and two RCPs on any network.' : '') + ' Know a controller’s address? Type it in the New device row at the bottom of the list instead.',
       todo: 'Pick your network, press Discover, then Add them to Devices.' },
     // Setting up ahead of the equipment: a device that isn't here yet is a row like any other.
-    { step: 'find', tab: 'devices', at: () => dropdownFor(root.querySelector('[data-blank-add]')), title: 'Not here yet',
-      what: 'Setting up before the equipment arrives? Add an RCP, RIO or Gateway that isn’t here yet from Not here yet, for the camera it serves. Prep mode doesn’t need to be on. It gets its number, name and LAN IP now, and cameras and keys can use it. Type its box’s IP on that row whenever you know it: it takes the row over once it answers there. Or press Discover and pick Use as beside Add.',
-      todo: 'Optional. Add the devices you are waiting for.' },
-    { step: 'name', tab: 'devices', at: () => sheetLine(deviceHead('name')), title: 'Name', what: 'The name your crew uses. Keys, lists and the REMI Matrix all show it.', todo: 'Click a name and type over it.' },
-    { step: 'name', tab: 'devices', at: () => sheetLine(deviceHead('status'), deviceHead('base')), title: 'Status and Base IP', what: 'Online or Offline, read from the controller. Click an IP to open the controller’s own page in Safari. Refresh all, top right, reads every controller again.' },
-    { step: 'name', tab: 'devices', at: () => sheetLine(deviceGroupHead('lan'), deviceGroupHead('wan')), title: 'LAN and WAN', what: 'The controller’s network addresses. A change waits under Not sent until you send it.' },
-    { step: 'name', tab: 'devices', at: () => dropdownFor(root.querySelector('[data-role="project"]')), title: 'Project',
-      what: 'The setup this page is showing: its Devices, cameras, REMI Matrix, Defaults and Master RCP. Everything you change is saved into it. Each show can have its own: choose New project here, and switch between them here or on the Projects tab. Opening a project sends nothing. Whatever its controllers hold differently waits under Not sent.',
+    { step: 'find', tab: 'setup', at: () => dropdownFor(root.querySelector('[data-blank-add]')), title: 'Plan a device',
+      what: 'Setting up before the equipment arrives? Plan an RCP, RIO or Gateway here, for the camera it serves. It gets its number, name and LAN IP now, and cameras and keys can use it. Type its box’s IP on that row whenever you know it: it takes the row over once it answers there. Or press Discover and pick Use as beside Add.',
+      todo: 'Optional. Plan the devices you are waiting for.' },
+    { step: 'name', tab: 'setup', at: () => sheetLine(deviceHead('name')), title: 'Name', what: 'The name your crew uses. Keys, lists and the REMI lane all show it.', todo: 'Click a name and type over it.' },
+    { step: 'name', tab: 'setup', at: () => sheetLine(deviceHead('status'), deviceHead('base')), title: 'Status and Base IP', what: 'Online or Offline, read from the controller. Click an IP to open the controller’s own page in Safari. Refresh all, top right, reads every controller again.' },
+    { step: 'name', tab: 'setup', at: () => sheetLine(deviceGroupHead('lan'), deviceGroupHead('wan')), title: 'LAN and WAN', what: 'The controller’s network addresses. A change waits under Not sent until you send it.' },
+    { step: 'name', tab: 'setup', at: () => dropdownFor(root.querySelector('[data-role="project"]')), title: 'Project',
+      what: 'The setup this page is showing: its devices, cameras, REMI, Defaults and Master RCP. Everything you change is saved into it. Each show can have its own: choose New project here, and switch between them here or on the Projects tab. Opening a project sends nothing. Whatever its controllers hold differently waits under Not sent.',
       todo: 'Nothing to do for one show. For another show, choose New project.' },
-    { step: 'name', tab: 'devices', at: () => dropdownFor(root.querySelector('[data-role="master-rcp"]')), title: 'Master RCP',
-      what: 'The one RCP or Gateway your show runs from. A key whose Cyanview Controller is Master RCP goes to it, and a camera whose Source is Master RCP sits on it. Change it here and both follow. Nothing is picked for you, and it can be one that isn’t here yet.',
+    { step: 'name', tab: 'setup', at: () => dropdownFor(root.querySelector('[data-role="master-rcp"]')), title: 'Master RCP',
+      what: 'The one RCP or Gateway your show runs from. A key whose Cyanview Controller is Master RCP goes to it, and a camera whose Type is Master sits on it. Change it here and both follow. Nothing is picked for you, and it can be one that is only planned.',
       todo: 'Pick your master.' },
-    { step: 'name', tab: 'devices', at: () => root.querySelector('.cv-auto-add') ?? root.querySelector('.hc-master-auto'), title: 'Auto add cameras to master', tag: 'Auto add',
+    { step: 'name', tab: 'setup', at: () => root.querySelector('.cv-auto-add') ?? root.querySelector('.hc-master-auto'), title: 'Auto add cameras to master', tag: 'Auto add',
       what: 'Ticked, a new camera starts on the master, and a camera on a RIO or its own RCP is sent on to the master too. A Master RCP you chose for a camera yourself is never replaced.',
       todo: 'Optional. Tick it if every camera ends up on the master.' },
-    { step: 'cameras', tab: 'devices', at: () => tabButton('setup'), title: 'On to Camera Configuration', tag: 'Camera Configuration',
-      what: 'That’s your controllers. Your cameras come next, on the Camera Configuration tab: one row for each camera, with the controller it’s plugged into.', todo: 'Press Next to go to Camera Configuration.' },
     { step: 'cameras', tab: 'setup', at: () => inPanel('input[aria-label="Number of cameras"]')?.parentElement, title: 'Number of cameras', what: 'Adds or removes camera rows. New rows join the end.', todo: 'Set how many cameras you have.' },
     { step: 'cameras', tab: 'setup', at: () => sheetLine(...['name', 'model', 'ip', 'port', 'login', 'password'].map(field => fieldHead(cameraSetupSheet, field))), title: 'Camera details',
       what: 'Each camera’s name, model, address and login, so the controller can reach it. The Defaults tab fills in a new camera’s name, address and login.', todo: 'Fill these in for each camera.' },
-    { step: 'cameras', tab: 'setup', at: () => sheetLine(fieldHead(cameraSetupSheet, 'sourceType')), title: 'Source type',
-      what: 'A switch for what the camera is plugged into. Master puts it on the Master RCP. RCP or RIO gives it one of its own, numbered after the camera: the one on Devices with that number. When there is none, a device that isn’t here yet is added. A cell copies, pastes and fills down like any other.',
-      todo: 'Click Master, RCP or RIO for each camera.' },
-    { step: 'cameras', tab: 'setup', at: () => sheetLine(fieldHead(cameraSetupSheet, 'source')), title: 'Source', what: 'The controller the camera is on, by name. Source type fills it in, and you can pick any other controller here. A camera needs one that is here before it can be sent. The small arrow opens that controller’s own page in Safari.', todo: 'Check each camera is on the right controller.' },
-    // A sheet can hide this column; then the tour rings Columns, where it is turned back on.
-    { step: 'cameras', tab: 'setup', at: () => ticksShown() ? sheetLine(ticksHead()) : inPanel('[aria-label="Choose visible columns"]'), title: 'Camera Control Enabled', tag: () => ticksShown() ? 'Camera Control Enabled' : 'Columns',
-      what: () => 'The cameras a key for a group acts on. Start, Stop and Toggle Recording, ND, ISO, Base Gain, White Balance and Add preset go to the ticked cameras on their controller. A tick is saved at once and sends nothing to the camera.' + (ticksShown() ? '' : ' This sheet hides the column: show it from Columns.'),
-      todo: 'Tick the cameras your group keys should act on.' },
+    { step: 'cameras', tab: 'setup', at: () => sheetLine(fieldHead(cameraSetupSheet, 'sourceType')), title: 'Type',
+      what: 'What the camera is controlled by. RIO gives it a RIO of its own, numbered after the camera: the one in Devices with that number, or a planned one when there is none. RCP puts it on an RCP you then choose in Device. Master puts it on the Master RCP. A new camera is Not set. A cell copies, pastes and fills down like any other.',
+      todo: 'Choose RIO, RCP or Master for each camera.' },
+    { step: 'cameras', tab: 'setup', at: () => sheetLine(fieldHead(cameraSetupSheet, 'source')), title: 'Device', what: 'The device the camera is on, by name. Type fills it in or opens its list, and you can pick any other device of that type here. A camera needs one that is here before it can be sent. The small arrow opens that device’s own page in Safari.', todo: 'Check each camera is on the right device.' },
     { step: 'send', tab: 'setup', at: () => inPanel('[data-action="toggle-pending-sends"]'), title: 'Not sent', what: 'Every change waits here, and nothing reaches a controller until it is sent. The bottom right says All changes verified once the controllers have it.', todo: 'Open Not sent and press Send.' },
     { step: 'send', tab: 'setup', at: () => root.querySelector('[aria-label="Spreadsheet send mode"]'), title: 'Send mode', what: 'Manual waits for you to press Send. Auto send sends each edit as you make it.' },
-    { step: 'remi', tab: 'setup', at: () => tabButton('assignment'), title: 'On to REMI Matrix', tag: 'REMI Matrix',
-      what: 'That’s your cameras. REMI Matrix, the next tab, shares a camera with other RCPs. You only need it if a camera goes on to more than one RCP.', todo: 'Press Next to go to REMI Matrix.' },
-    { step: 'remi', tab: 'assignment', at: () => sheetLine(fieldHead(allCamerasSheet, 'remiMaster')), title: 'Master RCP', tag: 'Master RCP column', what: 'The RCP that controls this camera first, camera by camera. Auto add fills it in with the master picked in the header. None means the camera goes straight from its Source.' },
-    { step: 'remi', tab: 'assignment', at: () => sheetLine(root.querySelector('[data-controller="' + allCamerasSheet + '"] th.hc-camera-band-remi')), title: 'REMI to', what: 'One column per RCP. Fill a circle to put the camera on that RCP too, and empty it to take it off. An RCP that isn’t here yet has a column too, in italics: what you set there is kept and waits under Not sent once it arrives.', todo: 'Optional. Skip it if each camera stays on one RCP.' },
+    { step: 'remi', tab: 'setup', at: () => sheetLine(fieldHead(cameraSetupSheet, 'remiMaster')), title: 'Master RCP', tag: 'Master RCP column', what: 'REMI shares a camera with other RCPs: you only need it if a camera goes on to more than one. This is the RCP that controls the camera first, camera by camera. Auto add fills it in with the master picked in the header. None means the camera goes straight from its Source.' },
+    { step: 'remi', tab: 'setup', at: () => sheetLine(root.querySelector('[data-controller="' + cameraSetupSheet + '"] th.hc-camera-band-remi')), title: 'REMI', what: 'One column per RCP. Fill a circle to put the camera on that RCP too, and empty it to take it off. An RCP that is only planned has a column too, in italics: what you set there is kept and waits under Not sent once it arrives.', todo: 'Optional. Skip it if each camera stays on one RCP.' },
     // The actions are set up in HubDash's Button Matrix, which this page can't show, so these stops draw an
     // example of it here (the stage) and ring its parts: + Action, then the Action, Cyanview Controller and
     // Camera columns, then each group of the Action list with rows that use it and what each Action does.
@@ -183,15 +177,15 @@
   const setupTour = document.createElement('div');
   setupTour.className = 'cv-tour';
   setupTour.hidden = true;
-  setupTour.innerHTML = '<div class="cv-tour-dim" aria-hidden="true"></div><div class="cv-tour-stage" aria-hidden="true" hidden></div><div class="cv-tour-spot" aria-hidden="true"></div>' +
+  setupTour.innerHTML = '<div class="cv-tour-dim" aria-hidden="true"></div><div class="cv-tour-stage" aria-hidden="true" inert hidden></div><div class="cv-tour-spot" aria-hidden="true" data-hubble-own="The tour ringing the part a stop is about: no kit piece points at a place on the page"></div>' +
     '<svg class="cv-tour-lines" aria-hidden="true"><defs><marker id="cv-tour-tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>' +
-    '<g class="cv-tour-lead"><path marker-end="url(#cv-tour-tip)"/></g></svg><div class="cv-tour-tag" aria-hidden="true"></div>' +
-    '<section class="cv-tour-panel" role="dialog" aria-modal="false" aria-labelledby="cv-tour-title" aria-describedby="cv-tour-what">' +
-    '<div class="cv-tour-progress" aria-hidden="true"><span></span></div>' +
+    '<g class="cv-tour-lead" data-hubble-own="The tour’s arrow from its card to the part a stop is about"><path marker-end="url(#cv-tour-tip)"/></g></svg><div class="cv-tour-tag" aria-hidden="true" data-hubble-own="The tour’s label beside the ringed part, in the ring’s colour"></div>' +
+    '<section class="cv-tour-panel" data-hubble-own="The setup tour’s card, which points at the page and leaves it usable: the kit has no tour card" aria-labelledby="cv-tour-title" aria-describedby="cv-tour-what">' +
+    '<progress class="cv-tour-progress" data-hubble-progress aria-label="Setup tour progress" max="1" value="0"></progress>' +
     '<div class="cv-tour-step"><b class="cv-tour-marker"></b><span class="cv-tour-step-title"></span><span class="cv-tour-count"></span></div>' +
     '<h3 id="cv-tour-title"></h3><p id="cv-tour-what" class="cv-tour-what"></p><dl class="cv-tour-defs"></dl><p class="cv-tour-status"></p>' +
-    '<footer><p class="cv-tour-todo"><strong>What to do:</strong> <span></span></p><span class="cv-tour-buttons"><button type="button" class="cv-tour-exit" data-tour="exit">Exit tour</button>' +
-    '<button type="button" class="cv-tour-back" data-tour="back">Back</button><button type="button" class="cv-tour-next" data-tour="next">Next</button></span></footer>' +
+    '<footer><p class="cv-tour-todo"><strong>What to do:</strong> <span></span></p><span class="cv-tour-buttons"><button data-hubble-button="quiet" data-hubble-key="exit" type="button" class="cv-tour-exit" data-tour="exit">Exit tour</button>' +
+    '<button data-hubble-button="quiet" data-hubble-key="back" type="button" class="cv-tour-back" data-tour="back">Back</button><button data-hubble-button="main" data-hubble-key="next" type="button" class="cv-tour-next" data-tour="next">Next</button></span></footer>' +
     '</section>';
   document.body.append(setupTour);
   const tourDim = setupTour.querySelector('.cv-tour-dim'), tourSpot = setupTour.querySelector('.cv-tour-spot'), tourLines = setupTour.querySelector('.cv-tour-lines');
@@ -208,20 +202,42 @@
     const numbers = matrixRows().map(row => Number(row.number)).filter(Number.isFinite).sort((a, b) => a - b);
     return { rcp: String(rcp?.name || 'RCP 1'), rio: String(rio?.name || 'RIO 1'), cam1: String(numbers[0] ?? 1), cam2: String(numbers[1] ?? 2) };
   }
-  const stageCheck = '<span class="cv-stage-check">' + setupTourSvg.check + '</span>';
-  const stageList = '<div class="cv-stage-list" data-stage="list"><span class="cv-stage-search">Type to search</span><b>RCP set active camera</b><span class="cv-stage-on">Select camera</span><b>Cyanview</b>' +
+  // The example is drawn from Hubble's pieces, so it follows Hubble as the Button Matrix does: a read-only sheet Hubble
+  // draws (data-hubble-sheet), with its row numbers, headings and the Cyanview action columns as a lane, Hubble's check
+  // circle in the Enabled cells, and Hubble's strip and buttons above it. The stage is inert: nothing in it is pressed.
+  const stageCheck = '<input type="checkbox" data-hubble-check checked tabindex="-1">';
+  const stageList = '<div class="cv-stage-list" data-stage="list" data-hubble-own="A picture of the Button Matrix’s Action list held open for the tour, with this module’s actions: no kit piece draws a list that stays open as an example">' +
+    '<span class="cv-stage-search">Type to search</span><b>RCP set active camera</b><span class="cv-stage-on">Select camera</span><b>Cyanview</b>' +
     ['Record camera (Toggle)', 'Enable / Disable Camera', 'Enable / Disable All Cameras', 'Single switch', 'Start Recording', 'Stop Recording'].map(item => '<span>' + item + '</span>').join('') + '<em>Clear</em></div>';
   function paintTourStage(stop) {
     tourStage.hidden = !stop.stage;
     if (!stop.stage) return;
-    const { group, list } = stop.stage, rows = stop.stage.rows(stageNames());
-    const head = '<tr class="cv-stage-groups"><th></th><th colspan="3">BUTTON DEFINITION</th>' + (group ? '<th colspan="4" data-stage="group"><span class="cv-stage-collapse">−</span>Cyanview — Cyanview</th>' : '') + '<th class="cv-stage-fill"></th></tr>' +
-      '<tr><th></th><th>Button ID</th><th>Button Text</th><th>Enabled</th>' + (group ? '<th class="cv-stage-first">Enabled</th><th data-stage="action">Action</th><th data-stage="controller">Cyanview Controller</th><th data-stage="camera">Camera</th>' : '') + '<th class="cv-stage-fill"></th></tr>';
-    const body = rows.map((row, index) => '<tr><td class="cv-stage-row">' + (index + 1) + '</td><td>' + (index + 1) + '</td><td class="cv-stage-text">' + esc(row[0]) + '</td><td>' + stageCheck + '</td>' +
-      (group ? '<td class="cv-stage-first">' + stageCheck + '</td><td class="cv-stage-action">' + esc(row[1] ?? '') + (list && index === 0 ? stageList : '') + '</td><td>' + esc(row[2] ?? '') + '</td><td>' + esc(row[3] ?? '') + '</td>' : '') + '<td class="cv-stage-fill"></td></tr>').join('');
-    tourStage.innerHTML = '<div class="cv-stage-head"><b>Button Matrix</b><span>In HubDash · an example</span></div>' +
-      '<div class="cv-stage-toolbar"><span data-stage="add-button">+ Button</span><span data-stage="add-action">+ Action</span></div>' +
-      '<table class="cv-stage-grid"><colgroup>' + [34, 84, 118, 76, ...(group ? [76, 230, 190, 90] : [])].map(width => '<col style="width:' + width + 'px">').join('') + '<col></colgroup><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
+    const { group, list } = stop.stage, rows = stop.stage.rows(stageNames()), last = rows.length - 1;
+    // The lane's own marks on a cell of its column `at` (0 to 3) and row `row` (-2 and -1 are the two heading rows).
+    const lane = (at, row) => ' data-hubble-lane="' + [row === -2 ? 'top' : '', row === last ? 'bottom' : '', at === 0 ? 'start' : '', at === 3 ? 'end' : ''].filter(Boolean).join(' ') + '"';
+    const heading = (text, attributes = '') => '<th scope="col" data-hubble-column-heading' + attributes + '>' + text + '</th>';
+    const head = '<tr class="cv-stage-groups"><th data-hubble-corner></th><th scope="colgroup" colspan="3" data-hubble-lane-header>Button definition</th>' +
+      (group ? '<th scope="colgroup" colspan="4" data-hubble-lane-header data-hubble-lane="top start end" data-stage="group">Cyanview — Cyanview</th>' : '') + '<th class="cv-stage-fill"></th></tr>' +
+      '<tr><th data-hubble-corner></th>' + heading('Button ID') + heading('Button Text') + heading('Enabled') +
+      (group ? heading('Enabled', lane(0, -1)) + heading('Action', lane(1, -1) + ' data-stage="action"') + heading('Cyanview Controller', lane(2, -1) + ' data-stage="controller"') + heading('Camera', lane(3, -1) + ' data-stage="camera"') : '') +
+      '<th class="cv-stage-fill"></th></tr>';
+    const cell = (index, column, content, attributes = '') => '<td data-hubble-row="example-' + index + '" data-hubble-column="' + column + '"' + attributes + '>' + content + '</td>';
+    const body = rows.map((row, index) => '<tr><td class="cv-stage-row" data-hubble-row-number>' + (index + 1) + '</td>' +
+      cell(index, 'id', String(index + 1)) + cell(index, 'text', esc(row[0]), ' class="cv-stage-text"') + cell(index, 'enabled', stageCheck) +
+      (group ? cell(index, 'cyanview-enabled', stageCheck, lane(0, index)) + cell(index, 'action', esc(row[1] ?? ''), ' class="cv-stage-action"' + lane(1, index)) +
+        cell(index, 'controller', esc(row[2] ?? ''), lane(2, index)) + cell(index, 'camera', esc(row[3] ?? ''), lane(3, index)) : '') +
+      '<td class="cv-stage-fill"></td></tr>').join('');
+    tourStage.innerHTML = '<div class="cv-stage-head" data-hubble-strip="toolbar"><span data-hubble-strip-title>Button Matrix</span><span data-hubble-strip-text>In HubDash · an example</span></div>' +
+      '<div class="cv-stage-toolbar" data-hubble-strip="toolbar"><button type="button" data-hubble-button="quiet" data-stage="add-button" tabindex="-1">+ Button</button><button type="button" data-hubble-button="quiet" data-stage="add-action" tabindex="-1">+ Action</button></div>' +
+      '<table class="cv-stage-grid" data-hubble-sheet data-hubble-lanes aria-label="An example Button Matrix"><colgroup>' + [34, 84, 118, 76, ...(group ? [76, 230, 190, 90] : [])].map(width => '<col style="width:' + width + 'px">').join('') + '<col></colgroup><thead>' + head + '</thead><tbody>' + body + '</tbody></table>' +
+      (list ? stageList : '');
+    // The open list hangs under the first row's Action cell. It is placed on the stage, since Hubble's cell clips what it holds.
+    const listed = list && stagePart('list'), under = listed && tourStage.querySelector('tbody td.cv-stage-action');
+    if (listed && under) {
+      const box = tourStage.getBoundingClientRect(), at = under.getBoundingClientRect();
+      listed.style.left = Math.round(at.left - box.left - tourStage.clientLeft) + 'px';
+      listed.style.top = Math.round(at.bottom - box.top - tourStage.clientTop + 4) + 'px';
+    }
   }
   // Scroll positions the tour changed, put back when it ends.
   const setupTourScrolled = new Map();
@@ -271,7 +287,7 @@
     const index = steps.findIndex(step => step.id === stop.step), done = steps[index]?.status === 'done';
     const first = setupTourStops.findIndex(item => item.step === stop.step) === setupTourAt, last = setupTourAt === setupTourStops.length - 1;
     const status = first ? setupTourStatus(stop.step, facts, done) : '';
-    tourPart('.cv-tour-progress span').style.width = (setupTourAt + 1) / setupTourStops.length * 100 + '%';
+    Object.assign(tourPart('.cv-tour-progress'), { max: setupTourStops.length, value: setupTourAt + 1 });
     tourPanel.dataset.done = String(done);
     tourPart('.cv-tour-marker').innerHTML = done ? setupTourSvg.check : String(index + 1);
     tourPart('.cv-tour-marker').setAttribute('aria-label', done ? 'Done' : 'Step ' + (index + 1));
@@ -335,7 +351,7 @@
     setupTourAt = Math.max(0, Math.min(setupTourStops.length - 1, at));
     const stop = setupTourStops[setupTourAt];
     // The tour opens a stop's tab itself, as a click on the tab would. REMI Matrix shown by controller is the same tab.
-    if (stop.tab && tab !== stop.tab && !(stop.tab === 'assignment' && remiTab())) tabButton(stop.tab)?.click();
+    if (stop.tab && tab !== stop.tab) tabButton(stop.tab)?.click();
     const wasOpen = !setupTour.hidden;
     setupTour.hidden = false;
     root.classList.add('cv-touring');

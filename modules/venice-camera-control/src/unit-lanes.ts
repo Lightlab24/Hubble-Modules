@@ -9,10 +9,10 @@ interface Lane { head:HTMLTableCellElement; foot:HTMLTableCellElement; controls?
  */
 export function unitLanes(options:{getGroup:(id:string)=>SpreadsheetColumnGroup|undefined;onError:(message:string)=>void}){
   const lanes=new Map<string,Lane>();
-  const part=<K extends 'th'|'td'>(tag:K,kind:string)=>{const cell=document.createElement(tag),slot=document.createElement('div');cell.className=kind;cell.append(slot);return {cell,slot};};
+  const part=<K extends 'th'|'td'>(tag:K)=>{const cell=document.createElement(tag),slot=document.createElement('div');cell.append(slot);return {cell,slot};};
   function lane(id:string):Lane{
     const known=lanes.get(id);if(known)return known;
-    const head=part('th','lane-head'),foot=part('td','lane-foot');head.cell.scope='colgroup';
+    const head=part('th'),foot=part('td');head.cell.scope='colgroup';
     const made:Lane={head:head.cell,foot:foot.cell,gone:false};lanes.set(id,made);
     // A unit just removed can still be asked for once before its lane goes: it keeps what it last said.
     const getGroup=():SpreadsheetColumnGroup=>{const group=options.getGroup(id);if(group)made.last=group;return made.last??{id,label:'',columns:[{id,label:''}],expanded:true,collapsedColumnIds:[id],separate:true};};

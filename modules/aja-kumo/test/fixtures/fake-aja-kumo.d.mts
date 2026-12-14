@@ -16,6 +16,12 @@ export class FakeAjaKumo {
   readonly waiting: Map<string, ServerResponse>
   readonly heldReads: (() => void)[]
   readonly names: Map<string, string>
+  readonly received: { target: string; headers: Record<string, string | string[] | undefined> }[]
+  readonly refuseNext: Map<string, number>
+  readonly nameWrites: { paramid: string; value: string }[]
+  refused: number
+  refuseNames: boolean
+  keepNameAs: string | null
   password: string
   ignoreWrites: boolean
   rejectWrites: boolean

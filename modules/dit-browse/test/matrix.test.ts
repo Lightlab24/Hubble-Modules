@@ -6,7 +6,7 @@ import type {
   ModuleState,
 } from '@hubble/module-sdk'
 import type { DitBrowseConnectionSnapshot, DitBrowseStatus } from '@hubble/dit-browse-client'
-import { matrixFeedback } from '../src/matrix.js'
+import { matrixAction, matrixFeedback } from '../src/matrix.js'
 import { createDitBrowseModule } from '../src/module.js'
 import {
   DitBrowseConnectionManager,
@@ -133,7 +133,7 @@ it('owns Matrix commands, contextual discovery and feedback without a host DIT r
     }
     const first = await instance.discoverChoices?.(query, { signal: execution.signal })
     expect(first).toMatchObject({
-      choices: [{ id: '3', label: '3: Camera Three' }],
+      choices: [{ id: '3', label: '3 — Camera Three' }],
       nextCursor: '1',
     })
     expect(
@@ -198,6 +198,10 @@ function observe(
   values: Record<string, ModuleJsonValue>,
   overrides: Partial<DitBrowseConnectionSnapshot> = {},
   status: Partial<DitBrowseStatus> = {},
+  more: {
+    hostFeatures?: readonly string[]
+    fields?: Record<string, ModuleJsonValue>
+  } = {},
 ) {
   const legacySnapshot: DitBrowseConnectionSnapshot = {
     phase: 'connected',
@@ -236,16 +240,17 @@ function observe(
     events: new Map(),
     data: new Map(),
     feedback: new Map(),
-    fields: { values },
+    fields: { values, ...more.fields },
     settings: {},
+    hostFeatures: more.hostFeatures,
   }).appearance
 }
 
 it.each([
   [3, '3 — Camera Three'],
   ['3', '3 — Camera Three'],
-  [5, '5 — Unlabeled'],
-  [9, '9 — Unlabeled'],
+  [5, '5 — No name'],
+  [9, '9 — No name'],
 ] as const)('labels camera %s without needing Feedback', (actionValue, label) => {
   expect(observe({ actionType: 'focus-camera', actionValue })).toEqual({
     backgroundColor: null,
@@ -253,16 +258,52 @@ it.each([
   })
 })
 
+const offline = { connected: false, phase: 'disconnected', status: null, catalog: [] } as const
+const focusThree = {
+  actionType: 'focus-camera',
+  actionValue: 3,
+  feedback: true,
+  feedbackColor: '#123456',
+}
+
+// The installed module's offline look (owner decision 15): the number, marked Unavailable, with no stale mark.
 it('keeps the camera number and marks it Unavailable while disconnected', () => {
+  for (const hostFeatures of [['module-matrix-cell-states-v1'], undefined])
+    expect(observe(focusThree, offline, {}, { hostFeatures })).toEqual({
+      backgroundColor: null,
+      cells: { actionValue: { color: null, label: '3 — Unavailable' } },
+    })
+})
+
+it('says the workspace, the focused camera and a locked grid on the lane', () => {
+  const column = {
+    hostFeatures: ['module-matrix-summary-v1'],
+    fields: { actionId: 'column-abc', actionColumnId: 'abc' },
+  }
+  expect(observe({}, {}, {}, column)).toEqual({ lane: { summary: 'Workspace 1' } })
   expect(
-    observe(
-      { actionType: 'focus-camera', actionValue: 3, feedback: true, feedbackColor: '#123456' },
-      { connected: false, phase: 'disconnected', status: null, catalog: [] },
-    ),
-  ).toEqual({
+    observe({}, {}, { focusMode: true, selectedCameraNumber: 3, expansionEnabled: false }, column),
+  ).toEqual({ lane: { summary: 'Workspace 1 · Camera 3 — Camera Three · Grid locked' } })
+  // While DIT Browse is away the lane says nothing, as installed (owner decision 15).
+  expect(observe({}, offline, {}, column)).toEqual({ lane: null })
+  // Without the feature the column's subscription is answered as a row, with no lane.
+  expect(observe({}, {}, {}, { fields: column.fields })).toEqual({
     backgroundColor: null,
-    cells: { actionValue: { color: null, label: '3 — Unavailable' } },
+    cells: {},
   })
+})
+
+it.each([
+  [{ actionType: 'focus-camera', actionValue: 0 }, /^Camera number must be a whole number from 1 to 999999\. Check the Value cell\.$/],
+  [{ actionType: 'focus-camera', actionValue: 2.5 }, /^Camera number must be/],
+  [{ actionType: 'focus-camera', actionValue: 'abc' }, /^Camera number must be/],
+  [{ actionType: 'focus-camera', actionValue: '' }, /^Camera number must be/],
+  [{ actionType: 'switch-workspace', actionValue: 0 }, /^Workspace number must be a whole number of 1 or more\. Check the Value cell\.$/],
+  [{ actionType: 'set-grid-lock', actionValue: 'maybe' }, /^Value must be Lock grid or Unlock grid\.$/],
+  [{ actionType: 'nonsense', actionValue: 1 }, /^Choose an action for this row\.$/],
+  [{ actionType: '', actionValue: 1 }, /^Choose an action for this row\.$/],
+] as const)('refuses %o with a sentence, never a schema report', (values, message) => {
+  expect(() => matrixAction({ values })).toThrow(message)
 })
 
 it.each(['', 'not a number', 0, -2, 1.5, null])('adds no camera label for value %s', (actionValue) => {

@@ -1,4 +1,4 @@
-import { fields, fieldById, groups, clone, same, sameValue, validateValue, validateView, reelProperty, ndChoices, type Field, type View } from './model.js';
+import { fields, fieldById, groups, clone, same, sameValue, validateValue, validateView, migrateView, reelProperty, ndChoices, type Field, type View } from './model.js';
 
 /**
  * Presets are camera roles. Base holds a whole camera's settings, usually captured from one.
@@ -36,7 +36,7 @@ export const cameraIdField=fields.find(f=>f.property==='P.System.Menu.Clipnaming
 
 export function defaultPresetView():View {
   // Each section starts showing its usual settings, the same ones Camera Control shows folded.
-  return {expanded:{},collapsed:{},order:groups.map(g=>g.id),fields:{},hidden:[],hiddenGroups:[],textSize:13,widths:{},rowHeights:{}};
+  return {expanded:{},collapsed:{},order:groups.map(g=>g.id),fields:{},hidden:[],hiddenGroups:[],widths:{},rowHeights:{}};
 }
 export function defaultPresetDocument():PresetDocument {
   return {version:1,presets:[{id:baseId,name:'Base',values:{}}],view:defaultPresetView()};
@@ -154,6 +154,12 @@ function validateName(name:unknown):string {
   const trimmed=typeof name==='string'?name.trim():'';
   if(!trimmed||trimmed.length>40)throw Error('Give each preset a name of up to 40 characters.');
   return trimmed;
+}
+/** The presets from version 1 to 2: their sheet's text size and saved widths, as the camera plan's (model.ts, migrateView). */
+export function migratePresetDocument(value:unknown):PresetDocument{
+  const doc=value as PresetDocument;
+  if(!doc||typeof doc!=='object'||!doc.view)throw Error('The presets can’t be read.');
+  return validatePresetDocument({...doc,view:migrateView(doc.view)});
 }
 export function validatePresetDocument(value:unknown):PresetDocument {
   const doc=value as PresetDocument;

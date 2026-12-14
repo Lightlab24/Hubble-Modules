@@ -46,14 +46,17 @@
     const shown = rows.filter(camera => cameras.includes(camera) && !clearBusy(camera));
     const entries = removeFromWorkspace(shown);
     if (!entries.length) { if (rows.length) toast('Wait for its send to finish'); return; }
-    recordCameraHistory(sheetId, { kind: 'cleared', entries });
+    const step = { kind: 'cleared', entries };
+    recordCameraHistory(sheetId, step);
     renderCameras();
     schedulePendingSends();
     remember();
     const where = [...new Set(shown.map(camera => camera.device))];
     toast(shown.length === 1
-      ? 'Camera ' + shown[0].number + ' cleared from the workspace. Nothing on ' + (where[0] && device(where[0]) ? controllerName(where[0]) : 'the RCPs') + ' changed · ⌘Z puts it back'
-      : shown.length + ' cameras cleared from the workspace. Nothing on the RCPs changed · ⌘Z puts them back');
+      ? 'Camera ' + shown[0].number + ' deleted from Hubble. Nothing on ' + (where[0] && device(where[0]) ? controllerName(where[0]) : 'the devices') + ' changed · ⌘Z puts it back'
+      : shown.length + ' cameras deleted from Hubble. Nothing on the devices changed · ⌘Z puts them back',
+      // The toast's Undo is this sheet's own undo, for as long as clearing is still its latest step.
+      { undo() { if (cameraHistory(sheetId).undo.at(-1) === step) cameraHistoryStep(sheetId, 'undo'); } });
   }
   // ⌘Z puts cleared cameras back where they were. One a read has already found again under Not set up by
   // Hubble goes back as it was before it was cleared.
@@ -95,6 +98,8 @@
     for (const camera of cameras) {
       if (camera.device !== id || !camera.elementKey || !clearedFromWorkspace.has(clearedId(camera))) continue;
       camera.foreign = true;
+      // It is listed again because it was deleted from Hubble only, and its row says so (ui-rig.js).
+      camera.removedHere = true;
       clearedFromWorkspace.delete(clearedId(camera));
     }
     for (const value of [...clearedFromWorkspace]) if (value.startsWith(id + '\n') && !listed.has(value)) clearedFromWorkspace.delete(value);
@@ -130,14 +135,14 @@
     const blocked = plan.offline.length ? esc(plan.offline.map(controllerName).join(' and ')) + (plan.offline.length === 1 ? ' reads' : ' read') + ' Offline, so it can’t be cleared from there now. The eye clears it from the workspace without ' + (plan.offline.length === 1 ? 'it' : 'them') + '.'
       : plan.unread.length ? 'Refresh this controller first. Hubble hasn’t read where this camera sits on it.' : '';
     const detail = [camera.model && !copy ? camera.model : '', camera.model === 'Alpha-USB' ? camera.usb : camera.ip].filter(Boolean).join(' · ');
-    $('modal-layer').innerHTML = '<section class="hc-modal" role="dialog" aria-modal="true" aria-labelledby="hc-clear-rcp-title"><div class="hc-modal-head"><div><h3 id="hc-clear-rcp-title">' + title + '</h3><p>It is deleted there as soon as you press Clear. Nothing waits under Not sent.</p></div><button data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
+    modalLayer.innerHTML = '<section class="hc-modal" aria-labelledby="hc-clear-rcp-title"><div class="hc-modal-head"><div><h3 id="hc-clear-rcp-title">' + title + '</h3><p>It is deleted there as soon as you press Clear. Nothing waits under Not sent.</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="close-modal" data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="hc-modal-body"><div class="hc-change-item"><div><strong>' + esc(where) + ' · Camera ' + esc(camera.number) + '</strong><span class="hc-caption">Delete</span></div><div>' + esc(camera.name) + '</div>' + (detail ? '<small>' + esc(detail) + '</small>' : '') + lines.map(line => '<small>' + line + '</small>').join('') + '</div>' +
       (blocked ? '<div class="hc-change-item"><small class="hc-error-text" data-role="clear-rcp-blocked">' + blocked + '</small></div>' : '') +
       '<div class="hc-change-item"><small>This can’t be undone from Hubble.</small></div></div>' +
-      '<div class="hc-modal-foot"><button class="hc-button" data-action="close-modal">Cancel</button><button class="hc-danger hc-danger-solid" data-clear-rcp-confirm="' + esc(camera.id) + '"' + (blocked ? ' disabled' : '') + '>Clear from ' + esc(where) + '</button></div></section>';
-    $('modal-layer').hidden = false;
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button><button class="hc-danger hc-danger-solid" data-hubble-button="danger" data-clear-rcp-confirm="' + esc(camera.id) + '"' + (blocked ? ' disabled' : '') + '>Clear from ' + esc(where) + '</button></div></section>';
+    openPageDialog();
     icons();
-    $('modal-layer').querySelector('.hc-modal-foot [data-action="close-modal"]').focus();
+    modalLayer.querySelector('.hc-modal-foot [data-action="close-modal"]').focus();
   }
   // A copy comes off on the controller holding it. The ones made from it come off first.
   async function removeCopies(rows) {
@@ -194,6 +199,47 @@
     });
   }
 
+  // ── Deleting a camera asks where (asked Dec 11, 2026: "deleting a camera should ask if we want to delete from the
+  // device also") ──
+  // A camera of the project has one bin on its row. A camera that never reached a device just leaves Hubble, and ⌘Z
+  // puts it back. One that is on a device is asked about: from Hubble only, which is chosen to begin with, sends
+  // nothing and can be undone; from the devices too deletes it there, with its REMI copies, at once. A REMI copy's own
+  // row (By controller) keeps its eye and its bin.
+  function reviewDeleteCamera(camera) {
+    if (!camera || clearBusy(camera)) return;
+    if (removalStaged(camera)) { reviewCameraDeletion(camera); return; }
+    if (importedCamera(camera)) { reviewClearFromRcp(camera); return; }
+    if (camera.isNew && !camera.elementKey && !camera.createState) { clearFromWorkspace([camera], virtualSheet(tab) ?? camera.device); return; }
+    const plan = rcpClearPlan(camera), where = controllerName(camera.device), copies = [...new Set(plan.copies)], number = esc(camera.number);
+    const everywhere = esc(where) + (copies.length ? ', with its REMI ' + (copies.length === 1 ? 'copy' : 'copies') + ' on ' + esc(copies.length === 1 ? copies[0] : copies.slice(0, -1).join(', ') + ' and ' + copies.at(-1)) : '');
+    const blocked = plan.offline.length ? esc(plan.offline.map(controllerName).join(' and ')) + (plan.offline.length === 1 ? ' reads' : ' read') + ' Offline, so it can’t be deleted from there now.'
+      : plan.unread.length ? 'Refresh all first. Hubble hasn’t read where this camera sits on ' + esc(where) + '.' : !moduleBridge || moduleBridge.preview ? 'Hubble is not connected to the devices.' : '';
+    const choice = (value, checked, heading, text, off) => '<label class="hc-project-choice" data-hubble-choice><input data-hubble-radio type="radio" name="hc-delete-camera" value="' + value + '"' + (checked ? ' checked' : '') + (off ? ' disabled' : '') + '><span><span data-hubble-choice-title>' + heading + '</span><span data-hubble-choice-text>' + text + '</span></span></label>';
+    modalLayer.innerHTML = '<section class="hc-modal hc-master-review hc-delete-camera" aria-label="Delete camera ' + number + '"><div class="hc-modal-head"><div><h3>Delete camera ' + number + (camera.name ? ' · ' + esc(camera.name) : '') + '?</h3><p>It is on ' + everywhere + '.</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="close-modal" data-action="close-modal" aria-label="Close">' + icon('x') + '</button></div>' +
+      '<div class="hc-modal-body"><div class="hc-device-clear-what"><div class="hc-project-choices" data-hubble-choices role="radiogroup" aria-label="Where to delete it">' +
+      choice('hubble', true, 'Delete from Hubble only', 'It stays on ' + everywhere + ', and is listed under Not set up by Hubble. Nothing is sent, and ⌘Z puts it back.') +
+      choice('devices', false, 'Delete from the devices too', blocked || 'It is deleted from ' + everywhere + ' as soon as you press Delete. Nothing waits under Not sent, and it can’t be undone from Hubble.', !!blocked) + '</div></div></div>' +
+      '<div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button><button class="hc-primary" data-hubble-button="main" data-action="confirm-delete-camera" data-camera="' + esc(camera.id) + '">Delete from Hubble</button></div></section>';
+    openPageDialog();
+    icons();
+  }
+  // The dialog's button says what it will do, and is the danger button only when it deletes on the devices.
+  root.addEventListener('change', event => {
+    if (event.target?.name !== 'hc-delete-camera') return;
+    const button = modalLayer.querySelector('[data-action="confirm-delete-camera"]'), devicesToo = event.target.value === 'devices';
+    if (!button) return;
+    button.className = devicesToo ? 'hc-danger hc-danger-solid' : 'hc-primary';
+    button.setAttribute('data-hubble-button', devicesToo ? 'danger' : 'main');
+    button.textContent = devicesToo ? 'Delete from the devices' : 'Delete from Hubble';
+  });
+  function confirmDeleteCamera(camera) {
+    const devicesToo = modalLayer.querySelector('input[name="hc-delete-camera"]:checked')?.value === 'devices';
+    closePageDialog();
+    if (!camera || !cameras.includes(camera)) return;
+    if (devicesToo) void clearFromRcp(camera);
+    else clearFromWorkspace([camera], virtualSheet(tab) ?? camera.device);
+  }
+
   // The toolbar's Clear workspace is only there when there is something to clear.
   function paintClearWorkspace() {
     const button = root.querySelector('[data-action="clear-workspace"]');
@@ -211,65 +257,9 @@
       clearFromWorkspace([row(data.clearRow)], sheet);
     }
     else if (data.action === 'clear-rcp-row' && row(data.clearRow)) reviewClearFromRcp(row(data.clearRow));
-    else if (data.clearRcpConfirm) { $('modal-layer').hidden = true; void clearFromRcp(row(data.clearRcpConfirm)); }
+    else if (data.action === 'delete-camera-row' && row(data.clearRow)) reviewDeleteCamera(row(data.clearRow));
+    else if (data.action === 'confirm-delete-camera') confirmDeleteCamera(row(data.camera));
+    else if (data.clearRcpConfirm) { closePageDialog(); void clearFromRcp(row(data.clearRcpConfirm)); }
     else if (data.action === 'clear-workspace') clearFromWorkspace(assignmentRows(), cameraSetupSheet);
   });
-
-  // ── Quick tooltips ──
-  // The browser's own title text takes more than a second to show (Nov 21, 2026: "takes way too long to show
-  // up"), so the eye, the bin and Clear workspace carry data-tip and show it here after a moment. It floats
-  // over the page and never moves anything.
-  const tipDelay = 120;
-  let tip = null, tipTarget = null, tipTimer = 0, tipFrame = 0;
-  function hideTip() {
-    clearTimeout(tipTimer);
-    cancelAnimationFrame(tipFrame);
-    tipTarget = null;
-    if (tip) tip.hidden = true;
-  }
-  function placeTip() {
-    if (!tipTarget || !tip) return;
-    if (!tipTarget.isConnected || tipTarget.disabled) { hideTip(); return; }
-    const box = tipTarget.getBoundingClientRect(), width = tip.offsetWidth, height = tip.offsetHeight, gap = 6;
-    const below = box.bottom + gap + height <= window.innerHeight - 8;
-    tip.style.left = Math.max(8, Math.min(box.left + box.width / 2 - width / 2, window.innerWidth - width - 8)) + 'px';
-    tip.style.top = (below ? box.bottom + gap : Math.max(8, box.top - gap - height)) + 'px';
-    tipFrame = requestAnimationFrame(placeTip);
-  }
-  function showTip(target, delay) {
-    const text = target?.dataset.tip;
-    if (!text || target.disabled) { hideTip(); return; }
-    if (tipTarget === target && tip && !tip.hidden) return;
-    hideTip();
-    tipTarget = target;
-    tipTimer = setTimeout(() => {
-      if (tipTarget !== target || !target.isConnected) return;
-      if (!tip) {
-        tip = document.createElement('div');
-        tip.className = 'hc-quick-tip';
-        tip.setAttribute('role', 'tooltip');
-        tip.id = 'hc-quick-tip';
-        root.append(tip);
-      }
-      tip.textContent = text;
-      tip.hidden = false;
-      placeTip();
-    }, delay);
-  }
-  root.addEventListener('pointerover', event => {
-    const target = event.target.closest?.('[data-tip]');
-    if (target && root.contains(target)) showTip(target, tipDelay);
-    else if (tipTarget) hideTip();
-  });
-  root.addEventListener('pointerout', event => {
-    if (tipTarget && !tipTarget.contains(event.relatedTarget)) hideTip();
-  });
-  root.addEventListener('focusin', event => {
-    const target = event.target.closest?.('[data-tip]');
-    if (target && target.matches(':focus-visible')) showTip(target, 0);
-  });
-  root.addEventListener('focusout', hideTip);
-  root.addEventListener('pointerdown', hideTip, true);
-  root.addEventListener('keydown', event => { if (event.key === 'Escape') hideTip(); });
-  window.addEventListener('blur', hideTip);
 

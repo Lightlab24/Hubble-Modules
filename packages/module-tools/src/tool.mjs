@@ -15,6 +15,7 @@ import { buildProject } from "./build-project.mjs";
 import { testProject } from "./test-project.mjs";
 import { explainFailure } from "./explain.mjs";
 import { manifestWarnings, pageWarnings } from "./lint-project.mjs";
+import { failOnPageKitErrors, pageKitFindings } from "./lint-page-kit.mjs";
 import { buildReport } from "./report.mjs";
 import { loadProject } from "./hubble.mjs";
 import { prepareSubmission } from "./submit.mjs";
@@ -173,9 +174,14 @@ async function buildIsStale(root) {
 
 async function projectWarnings(directory, manifest) {
   const { root, pkg } = await projectMetadata(directory);
+  // The page kit's checks have levels: an error fails validate and pack here, before
+  // anything is written; warnings and the list of declared exceptions go on with the rest.
+  const kit = await pageKitFindings(root, pkg, manifest);
+  failOnPageKitErrors(kit, manifest.id);
   const warnings = [
     ...manifestWarnings(manifest),
     ...(await pageWarnings(root, pkg)),
+    ...kit,
   ];
   if (await buildIsStale(root))
     warnings.unshift({

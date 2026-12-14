@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { choose, press } from './guide-controls.js';
+import { choose, pickChoice } from './guide-controls.js';
+import { editCell } from './sheet-cells.js';
 
 // Simulated runs the worker against the controllers simulated inside it, and the page works as it does live.
 const ui = (page: Page) => page.frameLocator('iframe');
@@ -20,16 +21,17 @@ test('Simulated: Discover finds the simulated rig, which is added, reads Online 
   for (const serial of ['CY-RIO-1-10', 'CY-RCP-1-20', 'CY-RCP-1-30']) await expect(found.filter({ hasText: serial })).toHaveCount(1);
   await expect(f.locator('[data-action="add-all-found"]')).toHaveText('Add all 3');
   await f.locator('[data-action="add-all-found"]').click();
-  await expect(f.locator('[data-role="device-count"]')).toHaveText('3');
-  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  // The Devices line's summary counts them (the Devices tab and its count are gone).
+  await expect(f.locator('[data-role="devices-part-name"]')).toHaveAttribute('data-hubble-count', '3');
+  await f.locator('[data-tab="setup"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   // Each controller's MQTT says it is up, as a real one's does.
   for (const serial of ['CY-RIO-1-10', 'CY-RCP-1-20', 'CY-RCP-1-30'])
     await expect(f.locator(`[data-controller="${serial}"] .hc-controller-header > .hc-status`)).toHaveText('Online');
   const rio = f.locator('[data-controller="CY-RIO-1-10"]'), wide = rio.locator('tr[data-id]').first();
   if (!await wide.isVisible()) await rio.locator('[data-action="toggle-controller"]').click();
-  await expect(wide.locator('[data-field="name"]')).toHaveValue('Wide');
+  await expect(wide.locator('[data-field="name"]')).toHaveText('Wide');
   await expect(rio.locator('tr[data-id]')).toHaveCount(2);
-  await wide.locator('[data-field="name"]').fill('Wide simulated'); await wide.locator('[data-field="name"]').press('Enter');
+  await editCell(wide.locator('[data-field="name"]'), 'Wide simulated', 'Enter');
   await expect(wide.locator('[data-column="sync"]')).toContainText('Not sent');
   await rio.locator('[data-action="send-controller"]').click();
   await expect(wide.locator('[data-column="sync"]')).toContainText('In sync');
@@ -38,7 +40,7 @@ test('Simulated: Discover finds the simulated rig, which is added, reads Online 
   const names = read.result.snapshots.find((snapshot: any) => snapshot.device.serial === 'CY-RIO-1-10').cameras.map((camera: any) => camera.name);
   expect(names).toEqual(['Wide simulated', 'Tight']);
   await f.getByRole('button', { name: 'Refresh all', exact: true }).click();
-  await expect(wide.locator('[data-field="name"]')).toHaveValue('Wide simulated');
+  await expect(wide.locator('[data-field="name"]')).toHaveText('Wide simulated');
   await expect(wide.locator('[data-column="sync"]')).toContainText('In sync');
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Simulated');
   await page.screenshot({ path: 'artifacts/cyanview-simulated.png' });

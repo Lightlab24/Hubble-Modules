@@ -1,4 +1,9 @@
-import { ModuleMatrixSchema, type ModuleValues } from "@hubble/module-sdk";
+import {
+  ModuleMatrixSchema,
+  hostSupports,
+  moduleMatrixColumnActionId,
+  type ModuleValues,
+} from "@hubble/module-sdk";
 import type { MatrixObservation } from "@hubble/module-runtime-helpers/matrix";
 import { z } from "zod";
 import {
@@ -37,17 +42,18 @@ export const matrix = ModuleMatrixSchema.parse({
       width: 230,
       choices: [
         { value: "", label: "Choose action" },
-        { value: "record-toggle-all", label: "Record / Stop All" },
-        { value: "record-toggle-slot", label: "Record / Stop Slot" },
-        { value: "timer-toggle", label: "Enable / Disable Timer" },
-        { value: "timer-set-minutes", label: "Set Timer Minutes" },
+        { value: "record-toggle-all", label: "Record / stop all" },
+        { value: "record-toggle-slot", label: "Record / stop slot" },
+        { value: "timer-toggle", label: "Timer on / off" },
+        { value: "timer-set-minutes", label: "Set timer minutes" },
       ],
       required: false,
     },
     {
       fill: "copy",
       id: "actionValue",
-      label: "Value",
+      // A slot (1 to 999) for Record / stop slot, minutes (0 to 1440) for Set timer minutes.
+      label: "Slot / Minutes",
       type: "number",
       default: null,
       required: true,
@@ -73,7 +79,9 @@ export const matrix = ModuleMatrixSchema.parse({
       id: "feedback",
       label: "Feedback",
       type: "boolean",
-      default: false,
+      // Both record actions are toggles: with the key unlit there is no telling whether the
+      // next press starts or stops. Only new rows take this; saved rows keep their value.
+      default: true,
       width: 112,
     },
     {
@@ -87,21 +95,45 @@ export const matrix = ModuleMatrixSchema.parse({
   ],
 });
 
+/** A failed check here is the press's result, so it is a sentence that names the cell. */
+function checked<Value>(schema: z.ZodType<Value>, value: unknown, message: string) {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) throw new Error(message);
+  return parsed.data;
+}
 export function matrixAction(fields: ModuleValues) {
-  const values = z.record(z.string(), z.json()).parse(fields.values);
-  const command = z
-    .enum([
+  const values = checked(
+    z.record(z.string(), z.json()),
+    fields.values,
+    "Choose an action for this row.",
+  );
+  const command = checked(
+    z.enum([
       "record-toggle-all",
       "record-toggle-slot",
       "timer-toggle",
       "timer-set-minutes",
-    ])
-    .parse(values.actionType);
+    ]),
+    values.actionType,
+    "Choose an action for this row.",
+  );
   const specific: ModuleValues =
     command === "record-toggle-slot"
-      ? { slotNumber: LightEncodeSlotNumberSchema.parse(values.actionValue) }
+      ? {
+          slotNumber: checked(
+            LightEncodeSlotNumberSchema,
+            values.actionValue,
+            "Slot must be a whole number from 1 to 999. Check the Slot / Minutes cell.",
+          ),
+        }
       : command === "timer-set-minutes"
-        ? { minutes: LightEncodeTimerMinutesSchema.parse(values.actionValue) }
+        ? {
+            minutes: checked(
+              LightEncodeTimerMinutesSchema,
+              values.actionValue,
+              "Minutes must be a whole number from 0 to 1440. Check the Slot / Minutes cell.",
+            ),
+          }
         : {};
   return {
     id: `lightencode.${command}`,
@@ -113,17 +145,62 @@ export function matrixAction(fields: ModuleValues) {
   };
 }
 
-export function matrixFeedback({ state, data, fields }: MatrixObservation) {
+/** The time given to a row that shows nothing before Light Encode has reported any state. */
+const LOADED_AT = new Date().toISOString();
+/**
+ * What the lane says about Light Encode as a whole: how many slots record, and the timer.
+ * Nothing while it is away: the installed module's lane has no offline note (owner decision 15).
+ */
+function laneState(
+  connection: ManagedLightEncodeConnectionSnapshot["connection"] | undefined,
+) {
+  const current = connection?.phase === "connected" ? connection.state : null;
+  if (!current) return null;
+  const slots = current.pipelines.length;
+  const recording = current.pipelines.filter(
+    (pipeline) => pipeline.recordingState === "recording",
+  ).length;
+  return {
+    summary: [
+      recording === 0
+        ? "Not recording"
+        : `Recording ${recording} of ${slots} ${slots === 1 ? "slot" : "slots"}`,
+      ...(current.app.timerEnabled
+        ? [`Timer ${current.app.timerMinutes} min`]
+        : []),
+    ].join(" · "),
+  };
+}
+export function matrixFeedback({
+  state,
+  data,
+  fields,
+  hostFeatures,
+}: MatrixObservation) {
   const values = (fields.values ?? {}) as ModuleValues;
   const connection = (
     data.get("driver.snapshots") as
       | readonly ManagedLightEncodeConnectionSnapshot[]
       | undefined
   )?.[0]?.connection;
+  // The column's own subscription carries the lane's state. A Hubble without the feature
+  // refuses feedback that has a lane, so there it is answered as any other row.
+  if (
+    hostSupports({ hostFeatures }, "module-matrix-summary-v1") &&
+    typeof fields.actionColumnId === "string" &&
+    fields.actionId === moduleMatrixColumnActionId(fields.actionColumnId)
+  )
+    return {
+      state: "unavailable" as const,
+      observedAt: null,
+      appearance: { lane: state ? laneState(connection) : null },
+    };
+  // A row that shows nothing changes only when the recorder's state does, so its time is
+  // the state's: a clock time here would republish every such row on every snapshot.
   if (values.enabled === false || values.feedback !== true)
     return {
       state: "inactive" as const,
-      observedAt: new Date().toISOString(),
+      observedAt: state?.observedAt ?? LOADED_AT,
       appearance: { backgroundColor: null },
     };
   let active: boolean | null = false;

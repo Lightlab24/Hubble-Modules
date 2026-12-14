@@ -25,7 +25,11 @@ table {
   table-layout: fixed;
   border-collapse: collapse;
 }
-table:focus-visible:has([data-hubble-spreadsheet-active="true"]) {
+/* The table's own ring is off while a cell is active (the active cell's outline shows where the
+   keyboard is). The page writes data-patch-active from onSelection: a :has() on the table looked
+   through every cell, and Chromium then restyled the whole table on a change inside it once
+   another :has() above it asked about the cells (Hubble, December 2026). */
+table[data-patch-active]:focus-visible {
   outline: none;
 }
 td,

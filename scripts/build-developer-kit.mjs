@@ -132,6 +132,23 @@ try {
     "examples/custom-slider/ui/index.html",
     "sdk/src/controls.ts",
     "sdk/dist/controls.d.ts",
+    "sdk/src/page-kit.ts",
+    "sdk/dist/page-kit.d.ts",
+    "sdk/dist/page-kit.js",
+    "sdk/src/page-kit-marks.ts",
+    "sdk/src/page-kit-contracts/k1-foundation.contract.ts",
+    "sdk/src/page-kit-contracts/k3-controls.contract.ts",
+    "sdk/src/page-kit-contracts/k4-overlays.contract.ts",
+    "sdk/src/page-kit-contracts/k5-sheet.contract.ts",
+    "sdk/src/page-kit-contracts/k6-toast.contract.ts",
+    "author-sdk/page-kit.mjs",
+    "skills/hubble-module-author/references/page-kit.md",
+    "skills/hubble-module-author/references/page-kit-strips.md",
+    "skills/hubble-module-author/references/page-kit-controls.md",
+    "skills/hubble-module-author/references/page-kit-overlays.md",
+    "skills/hubble-module-author/references/page-kit-sheet.md",
+    "skills/hubble-module-author/references/page-kit-toast.md",
+    "skills/hubble-module-author/references/page-kit-lists.md",
     "sdk/src/timecode.ts",
     "sdk/dist/timecode.d.ts",
     "examples/custom-controls/README.md",
@@ -210,7 +227,9 @@ try {
         root,
         required.startsWith("sdk/")
           ? required.replace(/^sdk\//, "packages/module-sdk/")
-          : required,
+          : required.startsWith("author-sdk/")
+            ? path.join("packages/module-tools/dist", required)
+            : required,
       ),
     );
     if (!exported.equals(source))
@@ -262,6 +281,11 @@ try {
         controls: {
           minimumHostVersion: "2.0.22",
           requiredFeatures: ["module-controls-v1"],
+        },
+        // One feature for the whole page kit; there is no fallback for a Hubble without it.
+        pageKit: {
+          minimumHostVersion: "2.4.0-beta.14",
+          requiredFeatures: ["module-page-kit-v1"],
         },
         minimumNodeMajor: 22,
         moduleVersionIndependent: true,

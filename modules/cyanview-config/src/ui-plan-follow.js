@@ -10,7 +10,7 @@
   //   and no cell being typed in.
   // - A save made on an older plan than the saved one puts this copy's own changes onto it (plan-merge.ts).
   const pageViewKeys = ['tab', 'openControllers', 'cameraSortByDevice', 'deviceFilter', 'scanRange'];
-  const remiViewKeys = ['panelOpen', 'byController', 'devices'];
+  const remiViewKeys = ['panelOpen', 'byController', 'devices', 'parts'];
   // What remember() would save, taken without saving anything.
   function uiStateSnapshot() {
     capturingUiState = true;
@@ -76,7 +76,7 @@
   // ----- Following the saved plan -----
   let savedPlanRevision, followTimer = null, followReading = false;
   function typingInPage() {
-    if (root.querySelector('input.hc-cell-editing') || typedDeviceCell) return true;
+    if (root.querySelector('input.hc-cell-editing') || deviceGrid?.editing?.() || cameraSheetEditing()) return true;
     const active = document.activeElement;
     return !!active && root.contains(active) && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT' && !['checkbox', 'radio', 'button'].includes(active.type)) && active.value !== active.defaultValue;
   }

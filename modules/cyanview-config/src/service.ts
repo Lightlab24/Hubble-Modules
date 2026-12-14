@@ -47,7 +47,7 @@ export class CyanviewService {
   /** Every controller a read one lists as a neighbour, by lower-case serial, with the addresses it was seen at. */
   private neighbours = new Map<string, Set<string>>();
   private lookups = new Map<string, RecordValue>();
-  /** Setup mode's network clears under way: how many of each RCP's addresses are done. */
+  /** The network clears under way: how many of each RCP's addresses are done. */
   private networkClears = new Map<string, { done: number; total: number }>();
   private discovery: Discovery;
   private live?: LiveConfig;
@@ -279,7 +279,7 @@ export class CyanviewService {
     return { ...catalog, saved };
   }
   send(input: RecordValue, signal: AbortSignal) { return this.operations.run(input, signal); }
-  /** Setup mode: deletes an RCP's LAN addresses and leaves its WAN Static with nothing set, reporting each one as it goes. */
+  /** Clearing a box: deletes an RCP's LAN addresses and leaves its WAN Static with nothing set, reporting each one as it goes. */
   async clearNetwork(input: RecordValue, signal: AbortSignal) {
     const id = String(input.device ?? '');
     try {

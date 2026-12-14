@@ -1,0 +1,106 @@
+/* Where FS-HDR's pieces sit. Hubble's page kit draws every one of them from the marks in ui/index.html
+   and in the sheets (ui-grid.ts): this file gives no piece a colour, a size of text, an edge or a motion. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+/* The page: header, toolbar, the work area taking what is left, the sheet tabs, the footer. */
+.page {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  /* A window shorter than the page (DESIGN.md, "A window smaller than its page"): the page scrolls
+     its own content down, header and all, rather than squeezing the sheet to nothing. */
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+/* Every bar keeps its height; the work area takes what is left, and never less than the open
+   sheet's headings and two rows at the zoom it is laid out at, as the grid measures them
+   (keepSpreadsheetRoom writes --work-area-room; before it has, a sheet with two heading rows). */
+.page > * {
+  flex-shrink: 0;
+}
+.work-area {
+  flex: 1 0 0;
+  min-height: var(--work-area-room, calc(4 * var(--hubble-sheet-row-height) + 2px));
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+/* One sheet shows at a time, and scrolls inside the work area. An empty state takes the sheets' place. */
+.sheets,
+.work-area > [data-hubble-state='empty'] {
+  grid-area: 1 / 1;
+}
+.sheets {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+}
+/* Where a pan stops is Hubble's: it ends at the sheet's edge (overscroll-behavior on data-hubble-sheet-scroll). */
+.sheet-scroll {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+.sheet-scroll > table {
+  table-layout: fixed;
+}
+.sheet-tabs {
+  min-width: 0;
+}
+
+/* The view tabs wait in their place until the plan says which one is open, so no pill is drawn unchosen first. The pill
+   track, which Hubble draws behind them, waits with them (as on VENICE's page). */
+.page[data-starting] [data-hubble-tabs] > *,
+.page[data-starting] [data-hubble-tabs]::before {
+  visibility: hidden;
+}
+
+/* Hubble's search field gives up width before anything beside it moves. */
+.header-search,
+.header-search > div {
+  display: flex;
+  min-width: 0;
+}
+
+/* A unit's line stays at the left edge, after the row numbers, while the settings scroll sideways. */
+.unit-heading > div {
+  position: sticky;
+  left: 34px;
+  display: inline-block;
+}
+
+/* A slider in a cell, with − and + either side of it. */
+.cell-slider {
+  display: flex;
+  align-items: center;
+  gap: var(--hubble-space-2);
+  min-width: 0;
+}
+.cell-slider-track {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Not sent: a unit's name takes the room before its two buttons. */
+.pending-body {
+  display: grid;
+  gap: var(--hubble-space-4);
+}
+.pending-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Text a person copies out: what a unit reported for the selected setting. Hubble's stylesheet turns
+   highlighting off for the rest of the page; the sheets' cells copy with the sheet's own selection. */
+.copied {
+  -webkit-user-select: text;
+  user-select: text;
+}

@@ -110,6 +110,33 @@ afterEach(() => {
 });
 
 describe("LiveGradeConnectionManager", () => {
+  it("tells its listeners again only when a probe finds something changed", async () => {
+    vi.useFakeTimers();
+    const client = new FakeHelperClient();
+    const manager = new LiveGradeConnectionManager({
+      createClient: applicationClient(client, "6"),
+    });
+    const listener = vi.fn();
+    manager.subscribe(listener);
+    manager.reconcile([connection()]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.probe).toHaveBeenCalledTimes(1);
+    const told = listener.mock.calls.length;
+    // Two more rounds of probes with the same answers: nothing is sent again.
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(client.probe).toHaveBeenCalledTimes(3);
+    expect(listener).toHaveBeenCalledTimes(told);
+    // A changed catalog is sent once.
+    client.probe.mockResolvedValue(
+      readyWithSlots(Object.freeze([Object.freeze({ position: 1, menuTitle: "B" })])),
+    );
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(listener).toHaveBeenCalledTimes(told + 1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(listener).toHaveBeenCalledTimes(told + 1);
+    manager.stop();
+  });
+
   it.each(["response", "failure"] as const)(
     "re-enables while an old probe is pending and ignores its late %s",
     async (outcome) => {

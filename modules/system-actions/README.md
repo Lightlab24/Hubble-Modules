@@ -1,6 +1,6 @@
 # System Actions
 
-Official module `hubble-system-actions`, version **1.0.0**, using stable Hubble module API **1**.
+Official module `hubble-system-actions`, using stable Hubble module API **1**.
 System application and keyboard actions through the host native bridge.
 
 ## Source ownership

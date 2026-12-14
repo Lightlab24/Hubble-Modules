@@ -6,7 +6,9 @@
   // such as Defaults beside a device type, opens that part's window. The Setup tour walks the whole page, so it stays
   // in the whole page.
   const partWindow = typeof moduleBridge?.view === 'string';
-  const shownPart = partWindow && windowParts.some(part => part.view === moduleBridge.view) ? moduleBridge.view : null;
+  // A window kept from before Configuration shows Devices or the REMI Matrix, which are Configuration now.
+  const partView = partWindow && ['devices', 'assignment'].includes(moduleBridge.view) ? 'setup' : moduleBridge?.view;
+  const shownPart = partWindow && windowParts.some(part => part.view === partView) ? partView : null;
   function openPartWindow(view) {
     const part = windowParts.find(item => item.view === view);
     if (!part || !moduleBridge?.canOpenWindows) return;
@@ -38,7 +40,7 @@
     setTab = function(next, save = true) {
       const wanted = windowPartOfTab(next);
       if (save && wanted && wanted !== shownPart) openPartWindow(wanted);
-      setTabBeforePart(shownPart && wanted === shownPart ? next : windowPartTabs[shownPart ?? 'devices'][0], false);
+      setTabBeforePart(shownPart && wanted === shownPart ? next : windowPartTabs[shownPart ?? 'setup'][0], false);
       // Firmware and Defaults draw their own panels, which the page's tabs don't know.
       if (shownPart === 'firmware' || shownPart === 'defaults' || shownPart === 'projects') root.querySelector('#hc-' + shownPart).hidden = false;
       // Panel settings and Support capture draw their own panels too, and draw them when shown.

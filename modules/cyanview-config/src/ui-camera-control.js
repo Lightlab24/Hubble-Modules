@@ -32,13 +32,15 @@
   function cameraRecordingCell(id){
     const text=cameraRecordingText(id);
     // Nothing is watching this controller yet, so there is no state to show.
-    if(!text)return '<span class="hc-status hc-muted">—</span>';
-    return '<span class="hc-status '+(text==='Recording'?'hc-recording':'hc-muted')+'"><span class="hc-dot"></span>'+text+'</span>';
+    if(!text)return '<span data-hubble-cell-empty></span>';
+    return '<span class="hc-status" data-hubble-status data-tone="'+(text==='Recording'?'failure':'off')+'">'+text+'</span>';
   }
   function cameraStatusText(id){return cameraControlState.cameras?.[id]?.message||'';}
+  // The camera's own message is the cell's words, which Hubble draws in a read-only cell's grey and cuts at the cell's
+  // edge; the span says them whole to a resting pointer. Nothing reported yet is Hubble's empty dash, as Recording's.
   function cameraStatusCell(id){
     const text=esc(cameraStatusText(id));
-    return '<span class="hc-camera-status" title="'+text+'">'+text+'</span>';
+    return text?'<span data-hubble-tip="'+text+'">'+text+'</span>':'<span data-hubble-cell-empty></span>';
   }
   function cameraControlRows(id){return cameras.filter(camera=>camera.device===id);}
   function cameraControlAllLabel(id,enabled){
@@ -57,8 +59,8 @@
   function cameraControlTools(d){
     if(!cameraControlDevice(d))return '';
     const {enabled,singleSwitch}=cameraControlProjection(),label=cameraControlAllLabel(d.id,enabled);
-    return '<label class="hc-control-single"><input type="checkbox" data-control-single="'+esc(d.id)+'" aria-label="Single switch for '+esc(d.name)+'"'+(singleSwitch[d.id]===true?' checked':'')+'>Single switch</label>'+
-      '<button class="hc-button" data-action="control-enable-all" data-id="'+esc(d.id)+'" aria-label="'+label+' cameras on '+esc(d.name)+'"'+(cameraControlRows(d.id).length?'':' disabled')+'>'+label+'</button>';
+    return '<label class="hc-control-single"><input type="checkbox" data-hubble-check data-control-single="'+esc(d.id)+'" aria-label="Single switch for '+esc(d.name)+'"'+(singleSwitch[d.id]===true?' checked':'')+'>Single switch</label>'+
+      '<button type="button" data-hubble-button="quiet" data-hubble-key="control-enable-all:'+esc(d.id)+'" class="hc-button" data-action="control-enable-all" data-id="'+esc(d.id)+'" aria-label="'+label+' cameras on '+esc(d.name)+'"'+(cameraControlRows(d.id).length?'':' disabled')+'>'+label+'</button>';
   }
   let paintedCameraFlags='';
   function paintCameraControl(){
@@ -69,17 +71,26 @@
     root.querySelectorAll('input[data-control-single]').forEach(input=>{input.checked=singleSwitch[input.dataset.controlSingle]===true;});
     root.querySelectorAll('button[data-action="control-enable-all"]').forEach(button=>{
       const id=button.dataset.id,label=cameraControlAllLabel(id,enabled);
-      button.textContent=label;button.setAttribute('aria-label',label+' cameras on '+(device(id)?.name||'controller'));button.disabled=!cameraControlRows(id).length;
+      const name=label+' cameras on '+(device(id)?.name||'controller'),none=!cameraControlRows(id).length;
+      setText(button,label);if(button.getAttribute('aria-label')!==name)button.setAttribute('aria-label',name);if(button.disabled!==none)button.disabled=none;
     });
     root.querySelectorAll('[data-control-count]').forEach(count=>{
       const markup=cameraControlCountMarkup(count.dataset.controlCount,enabled);
-      if(count.innerHTML!==markup)count.innerHTML=markup;
+      if(paintedMarkup(count)!==markup){count.innerHTML=markup;count.paintedMarkup=markup;}
     });
+    let painted=false;
     root.querySelectorAll('td[data-column="recording"],td[data-column="cameraStatus"]').forEach(cell=>{
       const id=cell.dataset.camera,markup=cell.dataset.column==='recording'?cameraRecordingCell(id):cameraStatusCell(id);
-      if(cell.innerHTML!==markup)cell.innerHTML=markup;
+      if(paintedMarkup(cell)!==markup){cell.innerHTML=markup;cell.paintedMarkup=markup;painted=true;}
     });
+    // Hubble reads these cells' words from the cell, so it is told once, after a report that changed one.
+    if(painted)refreshCameraStates();
   }
+  // What was last written into a cell the page paints in place, or what the cell holds when nothing has been yet. A
+  // cell is compared with that and not with its own markup: the browser writes an empty mark back as
+  // data-hubble-cell-empty="", which never matched, so every Recording status and Status cell of every camera was
+  // written again at each report from the controllers (5,184 times in 3 s on 288 cameras, Dec 13, 2026).
+  const paintedMarkup=cell=>cell.paintedMarkup??cell.innerHTML;
   function applyCameraControlState(state){
     if(!state||typeof state.sequence!=='number')return;
     // A restarted worker counts from zero again, so only compare within one worker.

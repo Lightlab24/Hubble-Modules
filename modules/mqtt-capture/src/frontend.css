@@ -1,50 +1,33 @@
-/* A read-only transcript preview, with no spreadsheet editing surface. */
-:root {
-  color-scheme: dark;
-  font:
-    13px -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
-  background: #111;
-  color: #e5e5e5;
-}
+/* A read-only list of the latest messages. Hubble draws the table, the states and the button;
+   this file says how wide the columns are and draws the one thing that is the device's own
+   data: a topic and a payload, set in a fixed-width face and wrapped, never cut. */
 body {
   margin: 0;
 }
-#empty {
-  color: #a3a3a3;
-  padding: 16px;
+#page {
+  min-height: 100vh;
 }
-ol {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.time {
+  width: 190px;
 }
-li {
-  padding: 12px 16px;
-  border-bottom: 1px solid #303030;
-}
-li:nth-child(even) {
-  background: #171717;
-}
-.metadata {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  color: #a3a3a3;
-  font-size: 11px;
-  margin-bottom: 6px;
+.delivery {
+  width: 120px;
 }
 .topic {
-  display: block;
-  color: #8bc8e8;
+  width: 28%;
+}
+code,
+pre {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
+code {
+  color: var(--hubble-text-strong);
+  font-weight: 600;
+}
 pre {
-  margin: 6px 0 0;
-  font-size: 12px;
+  margin: var(--hubble-space-3) 0;
   line-height: 1.5;
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }

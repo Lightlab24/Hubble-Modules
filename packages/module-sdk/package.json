@@ -19,6 +19,10 @@
       "types": "./dist/controls.d.ts",
       "import": "./dist/controls.js"
     },
+    "./page-kit": {
+      "types": "./dist/page-kit.d.ts",
+      "import": "./dist/page-kit.js"
+    },
     "./timecode": {
       "types": "./dist/timecode.d.ts",
       "import": "./dist/timecode.js"

@@ -194,13 +194,25 @@ const services = {
     return { status: "document", document: saved };
   },
 };
+/** This computer's addresses, or the ones TSL_PREVIEW_ADDRESSES names instead. */
+function previewAddresses(): { id: string; label: string }[] {
+  const named = process.env.TSL_PREVIEW_ADDRESSES;
+  if (named === undefined) return localAddresses();
+  return named
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .map((address) => ({ id: address, label: `${address} · preview` }));
+}
 const runtimeDirectory = await mkdtemp(path.join(os.tmpdir(), "tsl-preview-"));
 const module = createTslModule(
   realSwitcher
     ? {}
     : {
         // The pretend switcher is on this computer, so loopback counts as one of its addresses here.
-        localAddresses: () => [...localAddresses(), { id: "127.0.0.1", label: "127.0.0.1 · this computer" }],
+        // TSL_PREVIEW_ADDRESSES ("a,b", may be empty) stands in for this computer's network addresses,
+        // so a run does not depend on the network this computer is on (the e2e config sets it).
+        localAddresses: () => [...previewAddresses(), { id: "127.0.0.1", label: "127.0.0.1 · this computer" }],
         routeAddress: async (host) => (host === "127.0.0.1" ? "127.0.0.1" : null),
       },
 );
@@ -324,6 +336,9 @@ window.addEventListener('message', event => {
   const view=new URLSearchParams(location.search).get('view');
   port.start();frame.contentWindow.postMessage({type:'hubble.module.frontend.connect.v1',id:event.data.id,window:{view,canOpen:false}},'*',[channel.port2]);
 });
+// Where the page sits, as HubDash says it (hubble.module.page-layout.v1): it fills the window. ?layout= says otherwise.
+const pageLayout=new URLSearchParams(location.search).get('layout')||'full-page';
+window.addEventListener('message',event=>{if(event.source!==document.querySelector('iframe').contentWindow||event.data?.type!=='hubble.module.page-layout.v1')return;event.ports[0]?.postMessage({layout:pageLayout});event.ports[0]?.close();});
 </script></html>`;
 const types: Record<string, string> = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml" };
 const server = createServer(async (request, response) => {

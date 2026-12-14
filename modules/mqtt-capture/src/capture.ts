@@ -43,6 +43,24 @@ export class Capture {
   private bytes = 0;
   private topics = new Set<string>();
   private recent: ModuleTableRow[] = [];
+  /** What Clear removed, kept so it can be put back until the next capture starts. */
+  private cleared:
+    | {
+        id: string;
+        host: string;
+        port: number;
+        startedAt: string | null;
+        lastMessageAt: string | null;
+        count: number;
+        retained: number;
+        bytes: number;
+        topics: Set<string>;
+        lines: string[];
+        recent: ModuleTableRow[];
+        status: string;
+        reason: string;
+      }
+    | undefined;
   private disposed = false;
   constructor(private readonly context: ModuleContext) {}
   start(): void {
@@ -130,6 +148,7 @@ export class Capture {
     )
       throw new Error("Port must be 1–65535");
     this.flush();
+    this.cleared = undefined;
     const id = randomUUID();
     const startedAt = new Date().toISOString();
     const output = path.join(
@@ -208,6 +227,23 @@ export class Capture {
     // Keep an empty latest file so restart cannot resurrect an older capture.
     // Complete the filesystem operation before discarding recoverable memory.
     if (this.output) writeFileSync(this.output, "", { mode: 0o600 });
+    // A second Clear on an already empty page must not replace what the first one kept.
+    if (this.lines.length)
+      this.cleared = {
+        id: this.id,
+        host: this.host,
+        port: this.port,
+        startedAt: this.startedAt,
+        lastMessageAt: this.lastMessageAt,
+        count: this.count,
+        retained: this.retained,
+        bytes: this.bytes,
+        topics: new Set(this.topics),
+        lines: this.lines,
+        recent: this.recent,
+        status: this.status,
+        reason: this.reason,
+      };
     this.id = "";
     this.host = "";
     this.port = 1883;
@@ -222,9 +258,41 @@ export class Capture {
     this.transcript = "";
     this.recent = [];
     this.status = "Ready";
-    this.reason = "Transcript cleared. Start a new capture when ready.";
+    this.reason =
+      "Transcript cleared. Restore it, or start a new capture when ready.";
     this.publish();
-    return { message: "Transcript cleared" };
+    return {
+      message:
+        "Transcript cleared. Restore cleared transcript brings it back until a new capture starts.",
+    };
+  }
+  /** Puts back what the last Clear removed, in the file and on the page. */
+  restore(): ModulePageCommandResult {
+    if (this.disposed) throw new Error("Capture module has stopped");
+    const cleared = this.cleared;
+    if (!cleared || this.listener)
+      throw new Error("There is no cleared transcript to restore");
+    // Write the file first: if that fails the cleared transcript is still kept to try again.
+    if (this.output)
+      writeFileSync(this.output, cleared.lines.join(""), { mode: 0o600 });
+    this.cleared = undefined;
+    this.id = cleared.id;
+    this.host = cleared.host;
+    this.port = cleared.port;
+    this.startedAt = cleared.startedAt;
+    this.lastMessageAt = cleared.lastMessageAt;
+    this.count = cleared.count;
+    this.retained = cleared.retained;
+    this.bytes = cleared.bytes;
+    this.topics = cleared.topics;
+    this.lines = cleared.lines;
+    this.pending = [];
+    this.transcript = "";
+    this.recent = cleared.recent;
+    this.status = cleared.status;
+    this.reason = cleared.reason;
+    this.publish();
+    return { message: "Transcript restored" };
   }
   marker(note: unknown): ModulePageCommandResult {
     if (!this.listener)
@@ -404,6 +472,7 @@ export class Capture {
         canStop: !!this.listener,
         canExport: !this.listener && this.lines.length > 0,
         canClear: !this.listener && this.lines.length > 0,
+        canRestore: !this.listener && !!this.cleared,
         messagesView: this.recent,
       },
     });

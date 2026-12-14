@@ -1,9 +1,9 @@
 # MQTT Capture
 
-MQTT Capture 1.1.0 is an independently packaged sidebar utility for investigating MQTT traffic, including
+MQTT Capture 1.2.0 is an independently packaged sidebar utility for investigating MQTT traffic, including
 CCC gain controls. It has no workbook actions or feedback assignments. It requires
 a Hubble host that advertises `module-page-controls-v1`, `module-pages-v1`,
-`module-runtime-directory-v1`, and `module-custom-pages-v1` (minimum Hubble 2.0.11;
+`module-runtime-directory-v1`, `module-custom-pages-v1` and `module-page-kit-v1` (minimum Hubble 2.4.0-beta.14;
 check the host feature list).
 
 Open **MQTT Capture** in the sidebar, enter the broker's IPv4 or IPv6 address,
@@ -38,6 +38,8 @@ Click **Clear transcript** after stopping to empty the current transcript, previ
 and counters. Copy/Export are disabled until another capture exists. The cleared
 transcript stays empty after restart; older capture files are preserved. If local
 storage cannot be cleared, the transcript stays available and clearing can be retried.
+From 1.2.0, **Restore cleared transcript** puts the cleared transcript back, in its file too,
+until a new capture starts or the module restarts.
 
 ## Local data and workspace transfer
 
@@ -60,8 +62,8 @@ pnpm exec tsc --noEmit -p modules/mqtt-capture/tsconfig.json
 node packages/module-tools/dist/module-tool.mjs build modules/mqtt-capture
 node packages/module-tools/dist/module-tool.mjs test modules/mqtt-capture
 node packages/module-tools/dist/module-tool.mjs validate modules/mqtt-capture
-node packages/module-tools/dist/module-tool.mjs pack modules/mqtt-capture mqtt-capture-1.1.0.hubble-module
-node packages/module-tools/dist/module-tool.mjs inspect mqtt-capture-1.1.0.hubble-module
+node packages/module-tools/dist/module-tool.mjs pack modules/mqtt-capture mqtt-capture-1.2.0.hubble-module
+node packages/module-tools/dist/module-tool.mjs inspect mqtt-capture-1.2.0.hubble-module
 ```
 
 The tests use loopback TCP brokers only. Installing the package does not start a
@@ -81,3 +83,13 @@ Hubble owns clipboard/download controls and scoped
 worker/storage APIs. This package owns MQTT parsing, capture lifecycle, limits,
 transcript contents, status, read-only log frontend and page declarations. Capture data stays local; only
 module selection and ordinary portable host layout state belong in workspace transfer.
+
+## Preview of the message list
+
+`MQTT_RENDERER_ASSETS=<Hubble's renderer assets> MQTT_PREVIEW_PORT=<free port> node tools/preview.mjs`
+opens the built list outside Hubble and feeds it made-up messages (`POST /__simulate` with
+`{ "add": 5 }`). It contacts no broker and captures nothing. Hubble draws the table, its loading,
+empty and failed states and the button (`module-page-kit-v1`); the page sets column widths and
+the fixed-width face of a topic and a payload. The list is a section of a HubDash page that
+scrolls, so a pan past its end goes on to that page, as Hubble decides for a page of sections; the
+preview tells the page so, and `?layout=full-page` shows it as a page that fills the window.

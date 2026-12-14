@@ -1,13 +1,11 @@
-import { mountSwitch, type MountedControl } from "@hubble/module-sdk/controls";
+import { mountSwitch, showToast, type MountedControl, type ToastHandle } from "@hubble/module-sdk/controls";
 import {
   createSpreadsheetContextMenu,
-  MODULE_SPREADSHEET_HISTORY_FEATURE,
   mountSpreadsheetColumnGroup,
   mountSpreadsheetControls,
+  mountSpreadsheetViewport,
   SPREADSHEET_LANE_ATTRIBUTES,
-  spreadsheetCellStatesSupported,
   spreadsheetLaneCell,
-  spreadsheetLanesSupported,
   type SpreadsheetAddress,
   type SpreadsheetCell,
   type SpreadsheetColumn,
@@ -16,6 +14,7 @@ import {
   type SpreadsheetEdit,
   type SpreadsheetEditBatch,
   type SpreadsheetHistoryChange,
+  type SheetEditEnd,
 } from "@hubble/module-sdk/spreadsheet-controls";
 import type { RoutingLive, RoutingRow, RoutingSave, RoutingSnapshot } from "./routing.js";
 import { applyRoutingChange, noRoutingChange, routingChange, type RoutingChange } from "./changes.js";
@@ -57,16 +56,17 @@ const GROUPS = [
   { id: "result", label: "Result" },
 ] as const;
 // Widths that fit every column, Router shows included, on a 1252-point page: each header in
-// full, "Ross Ultrix OGP", "Sent · source 134 → output 12" and "✗ Not routed · shows source 134".
+// full, "Unknown" under Tally, "Ross Ultrix OGP", "Sent · source 134 → output 12" and
+// "✗ Not routed · shows source 134".
 const COLUMNS: readonly Column[] = [
   { id: "name", label: "Camera", width: 104, fill: "series", group: "camera" },
-  { id: "enabled", label: "Enabled", width: 72, group: "camera" },
+  { id: "enabled", label: "Enabled", width: 64, group: "camera" },
   { id: "address", label: "Address", width: 72, fill: "series", numeric: true, group: "camera" },
-  { id: "program", label: "Tally", width: 70, group: "camera" },
+  { id: "program", label: "Tally", width: 80, group: "camera" },
   { id: "router", label: "Router", width: 120, group: "route" },
   { id: "destination", label: "Output", width: 66, numeric: true, group: "route" },
   { id: "source", label: "Source", width: 66, fill: "series", numeric: true, group: "route" },
-  { id: "level", label: "Level", width: 54, numeric: true, group: "route" },
+  { id: "level", label: "Level", width: 52, numeric: true, group: "route" },
   { id: "screen", label: "Screen", width: 66, numeric: true, group: "lamp" },
   { id: "indicator", label: "On-air lamp", width: 96, group: "lamp" },
   { id: "status", label: "Routing status", width: 196, group: "result" },
@@ -125,26 +125,22 @@ export interface RoutingViewOptions {
  * which the backend puts onto what is saved now, and each follows what the others save without a
  * reload. The cell being typed in is never redrawn, moved or taken away while typing goes on.
  *
- * On a Hubble with grid undo (module-spreadsheet-history-v1), Command+Z and Shift+Command+Z undo
+ * With Hubble's grid undo (module-spreadsheet-history-v1), Command+Z and Shift+Command+Z undo
  * and redo cell edits and added or deleted cameras, one gesture at a time, in this copy. An Undo
  * is saved like any other change, so every copy shows it, but it puts back only what this copy
  * did: a cell or camera another window has changed since is left as it is, and the page says so.
  *
- * Hubble draws the sheet to its own design where it can, and each part is asked for by itself:
+ * Hubble draws the sheet to its own design, and the manifest requires each part:
  * lanes (module-spreadsheet-lanes-v1) make the four column groups one lane with a header each and
  * a strip under the cameras that counts them; cell states (module-spreadsheet-cell-states-v1) draw
  * what the module reports as read-only, Router shows as a dot and its words, a camera with no
- * router as needing attention, and a value the sheet refused as not valid, kept as typed. On a
- * Hubble with neither, the sheet is drawn as it was.
+ * router as needing attention, and a value the sheet refused as not valid, kept as typed.
  */
 export async function mountRoutingView(options: RoutingViewOptions) {
   const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const grid = el<HTMLTableElement>("routing-grid");
-  const viewport = el("routing-view");
+  const viewport = el("routing-scroll");
   const body = grid.tBodies[0]!;
-  // An older Hubble answers no to both, and the sheet keeps the look it had.
-  const lanesDrawn = await spreadsheetLanesSupported().catch(() => false);
-  const statesDrawn = await spreadsheetCellStatesSupported().catch(() => false);
   /** The cameras as shown: what is saved, with this copy's changes on their way on top. */
   let rows: RoutingRow[] = structuredClone([...options.snapshot.rows]);
   /** The cameras as saved, as far as this copy knows: its own changes are counted from these. */
@@ -196,13 +192,18 @@ export async function mountRoutingView(options: RoutingViewOptions) {
   /**
    * What was typed or pasted into a cell and refused, with the reason. The cell keeps showing it,
    * marked not valid, until a value it can take is put there, or Delete or Escape lets it go; the
-   * camera keeps the value it had. Only where Hubble draws the mark: elsewhere a refused value is
-   * dropped and the toast says why, as before.
+   * camera keeps the value it had.
    */
   const refused = new Map<string, { readonly value: string; readonly reason: string }>();
   const statusOf = (id: string) => live.statuses.find((item) => item.id === id);
   const routerLabel = (id: string) => live.routers.find((router) => router.id === id)?.label;
-  let editor: { address: SpreadsheetAddress; input: HTMLInputElement } | undefined;
+
+  /** Scrolled sideways, the row number and the camera's name stay: they say which row the rest belongs to. */
+  const FROZEN = "name";
+  const freeze = (cell: HTMLElement) => {
+    cell.setAttribute("data-hubble-frozen", "edge");
+    cell.style.setProperty("--hubble-frozen-left", `${ROW_NUMBER_WIDTH}px`);
+  };
 
   // ----- Head: fixed widths, so nothing moves as values change -----
   const colgroup = grid.querySelector("colgroup")!;
@@ -218,53 +219,55 @@ export async function mountRoutingView(options: RoutingViewOptions) {
   );
   const headRow = document.createElement("tr");
   const corner = document.createElement("th");
-  corner.className = "row-number";
   corner.scope = "col";
+  corner.setAttribute("data-hubble-corner", "");
+  corner.setAttribute("data-hubble-frozen", "");
+  corner.setAttribute("data-hubble-pinned", "");
   for (const column of COLUMNS) {
     const th = document.createElement("th");
     th.scope = "col";
     th.textContent = column.label;
-    if (column.numeric) th.className = "num";
-    if (lanesDrawn) th.setAttribute(LANE.cell, LANE_PLACES.get(column.id)!);
+    th.setAttribute("data-hubble-column-heading", "");
+    th.setAttribute("data-hubble-column", column.id);
+    th.setAttribute("data-hubble-pinned", "");
+    th.style.setProperty("--hubble-sheet-pinned-top", "var(--hubble-lane-header-height)");
+    if (column.id === FROZEN) freeze(th);
+    th.setAttribute(LANE.cell, LANE_PLACES.get(column.id)!);
     headRow.append(th);
   }
   /** Each group's slots where Hubble draws a lane's header and the strip under it. */
   const laneSlots = new Map<string, { header: HTMLElement; footer: HTMLElement }>();
-  if (lanesDrawn) {
-    const foot = grid.createTFoot();
-    // As a lane: a header over each group, the column names under it, and a strip under the cameras.
-    grid.setAttribute(LANE.grid, "");
-    const laneRow = document.createElement("tr");
-    const footRow = foot.insertRow();
-    const footCorner = document.createElement("td");
-    corner.rowSpan = 2;
-    footCorner.className = "row-number";
-    laneRow.append(corner);
-    footRow.append(footCorner);
-    GROUPS.forEach((group, index) => {
-      const span = COLUMNS.filter((column) => column.group === group.id).length;
-      const place = { column: 0, columns: 1, joined: index > 0, joinedAfter: index < GROUPS.length - 1 };
-      const head = document.createElement("th");
-      const under = document.createElement("td");
-      const header = document.createElement("div");
-      const footer = document.createElement("div");
-      head.scope = "colgroup";
-      head.colSpan = under.colSpan = span;
-      head.className = "lane-head";
-      under.className = "lane-foot";
-      head.setAttribute(LANE.cell, spreadsheetLaneCell({ ...place, top: true }));
-      under.setAttribute(LANE.cell, spreadsheetLaneCell({ ...place, bottom: true }));
-      head.append(header);
-      under.append(footer);
-      laneRow.append(head);
-      footRow.append(under);
-      laneSlots.set(group.id, { header, footer });
-    });
-    grid.tHead!.replaceChildren(laneRow, headRow);
-  } else {
-    headRow.prepend(corner);
-    grid.tHead!.replaceChildren(headRow);
-  }
+  const foot = grid.createTFoot();
+  // As a lane: a header over each group, the column names under it, and a strip under the cameras.
+  grid.setAttribute(LANE.grid, "");
+  const laneRow = document.createElement("tr");
+  const footRow = foot.insertRow();
+  const footCorner = document.createElement("td");
+  corner.rowSpan = 2;
+  footCorner.setAttribute("data-hubble-frozen", "");
+  laneRow.append(corner);
+  footRow.append(footCorner);
+  GROUPS.forEach((group, index) => {
+    const span = COLUMNS.filter((column) => column.group === group.id).length;
+    const place = { column: 0, columns: 1, joined: index > 0, joinedAfter: index < GROUPS.length - 1 };
+    const head = document.createElement("th");
+    const under = document.createElement("td");
+    const header = document.createElement("div");
+    const footer = document.createElement("div");
+    head.scope = "colgroup";
+    head.colSpan = under.colSpan = span;
+    head.className = "lane-head";
+    under.className = "lane-foot";
+    head.setAttribute("data-hubble-pinned", "");
+    head.setAttribute(LANE.cell, spreadsheetLaneCell({ ...place, top: true }));
+    under.setAttribute(LANE.cell, spreadsheetLaneCell({ ...place, bottom: true }));
+    head.append(header);
+    under.append(footer);
+    laneRow.append(head);
+    footRow.append(under);
+    laneSlots.set(group.id, { header, footer });
+  });
+  grid.tHead!.replaceChildren(laneRow, headRow);
   /** A group as Hubble draws its lane. Nothing in it collapses, so its header has no collapse box. */
   const laneOf = (group: (typeof GROUPS)[number]): SpreadsheetColumnGroup => {
     const columns = COLUMNS.filter((column) => column.group === group.id);
@@ -296,15 +299,15 @@ export async function mountRoutingView(options: RoutingViewOptions) {
       : routerLabel(row.router)
         ? ""
         : "This router is not in the workspace, so this camera is not routed";
-  /** A cell's value. What it says of its state is for Hubble to draw, where it draws cell states. */
+  /** A cell's value. What it says of its state is for Hubble to draw. */
   const cellOf = (address: SpreadsheetAddress): SpreadsheetCell | null => {
-    const row = rows.find((item) => item.id === address.rowId);
+    const row = rows.find((item) => item.id === address.rowId) ?? (ghost?.row.id === address.rowId ? ghost.row : undefined);
     if (!row) return null;
-    const bad = statesDrawn ? refused.get(key(address)) : undefined;
+    const bad = refused.get(key(address));
     const invalid = bad ? { invalid: bad.reason } : {};
     switch (address.columnId) {
       case "name":
-        return { value: valueOf(row, "name"), ...invalid };
+        return { value: bad?.value ?? valueOf(row, "name"), ...invalid };
       case "enabled":
         return { value: valueOf(row, "enabled"), kind: "boolean", ...invalid };
       // The tally lamp keeps the switcher's own red, so it is a value the module reports, not a dot.
@@ -313,7 +316,7 @@ export async function mountRoutingView(options: RoutingViewOptions) {
       case "status": {
         const value = statusOf(row.id)?.status ?? "";
         // The one routing status that is a failure. The rest say what the tab is waiting for.
-        const failed = statesDrawn && value.startsWith("Route failed");
+        const failed = value.startsWith("Route failed");
         return { value, readOnly: true, ...(failed ? { status: { tone: "failure" as const, text: value } } : {}) };
       }
       case "confirm": {
@@ -321,10 +324,10 @@ export async function mountRoutingView(options: RoutingViewOptions) {
         const value = status?.router ?? "";
         const tone = status ? ROUTER_TONES[status.routerTone as keyof typeof ROUTER_TONES] : undefined;
         // Routed, waiting for the router or not routed: a dot in that tone before the router's words.
-        return { value, readOnly: true, ...(statesDrawn && tone && value ? { status: { tone, text: afterDot(value) } } : {}) };
+        return { value, readOnly: true, ...(tone && value ? { status: { tone, text: afterDot(value) } } : {}) };
       }
       case "router": {
-        const problem = statesDrawn && !bad ? routerProblem(row) : "";
+        const problem = bad ? "" : routerProblem(row);
         return {
           value: valueOf(row, "router"),
           choices: live.routers.map((router) => ({ value: router.id, label: router.label })),
@@ -335,51 +338,90 @@ export async function mountRoutingView(options: RoutingViewOptions) {
       case "indicator":
         return { value: valueOf(row, "indicator"), choices: INDICATORS, ...invalid };
       default:
-        return address.columnId in NUMBERS ? { value: valueOf(row, address.columnId), ...invalid } : null;
+        return address.columnId in NUMBERS ? { value: bad?.value ?? valueOf(row, address.columnId), ...invalid } : null;
     }
   };
   const paint = (address: SpreadsheetAddress) => {
     const cell = cells.get(key(address));
     const row = rows.find((item) => item.id === address.rowId);
-    if (!cell || !row || editor?.input.parentElement === cell) return;
+    if (!cell || !row) return;
     const field = cellOf(address);
     const value = field?.value ?? "";
-    const bad = statesDrawn ? refused.get(key(address)) : undefined;
-    // Beside a dot Hubble draws, the words are the status's own.
+    // Hubble draws the circle of a true or false cell in its slot, and a status's dot and words.
+    if (address.columnId === "enabled") return;
+    // Beside a dot Hubble draws, the words are the status's own. A refused value stays as it was
+    // typed; Hubble marks the cell not valid.
     let text = field?.status?.text ?? value;
-    let missing = false;
-    // A refused value stays as it was typed; Hubble marks the cell not valid.
-    if (bad) text = bad.value;
-    else if (address.columnId === "enabled") text = row.enabled ? "✓" : "";
-    else if (address.columnId === "router") {
+    if (address.columnId === "router" && !refused.has(key(address)))
       text = row.router ? (routerLabel(row.router) ?? "Router missing") : "Choose a router";
-      missing = !row.router || !routerLabel(row.router);
-    } else if (address.columnId === "indicator")
+    else if (address.columnId === "indicator")
       text = INDICATORS.find((item) => item.value === row.indicator)?.label ?? row.indicator;
-    // In a lane the row has no colour of its own, so the camera on air wears the tally red in its Tally cell.
-    const lamp = lanesDrawn && address.columnId === "program" && value === "ON AIR";
+    // The camera on air wears the switcher's own tally red, as the dot of a tag Hubble draws.
+    const lamp = address.columnId === "program" && value === "ON AIR";
     if (lamp) {
       if (cell.firstElementChild?.textContent !== text) {
         const chip = document.createElement("span");
         chip.className = "on-air";
+        chip.setAttribute("data-hubble-tag", "");
+        chip.dataset.tone = "device";
+        chip.style.setProperty("--hubble-tag-swatch", "var(--tally-red)");
         chip.textContent = text;
         cell.replaceChildren(chip);
       }
     } else if (cell.textContent !== text || (address.columnId === "program" && cell.firstElementChild)) cell.textContent = text;
-    cell.classList.toggle("missing", missing);
-    const status = statusOf(row.id);
-    if (address.columnId === "confirm") {
-      const tone = status?.routerTone ?? "idle";
-      if (cell.dataset.tone !== tone) cell.dataset.tone = tone;
+    // The camera the router really has on its output: a bar at the start of its name, which stays in view
+    // where the Router shows column can be scrolled away. The words are in that column.
+    if (address.columnId === "name") {
+      const on = statusOf(row.id)?.onOutput === true;
+      const bar = cell.querySelector(":scope > .on-output");
+      if (on && !bar) {
+        const mark = document.createElement("span");
+        mark.className = "on-output";
+        mark.setAttribute("data-hubble-own", "The camera the router has on its output: a bar in the name cell, which the kit has no mark for");
+        mark.setAttribute("aria-hidden", "true");
+        cell.prepend(mark);
+      } else if (!on && bar) bar.remove();
     }
-    // The camera the router really has on its output: a bar beside its name.
-    if (address.columnId === "name") cell.classList.toggle("on-output", status?.onOutput === true);
+  };
+  /** The cameras as last drawn, and the editor whose camera went away while it was typed in. */
+  let drawnRows: RoutingRow[] = rows;
+  /**
+   * A camera deleted elsewhere while its cell is typed in here: kept in the sheet until the typing
+   * ends (Hubble's onEditEnd). `was` is what the camera held in that cell when it went, so typing
+   * that changed nothing is not reported as lost.
+   */
+  let ghost: { readonly row: RoutingRow; readonly index: number; readonly was: string } | undefined;
+  const sheetRows = () => {
+    const ids = rows.map((row) => row.id);
+    if (ghost && !ids.includes(ghost.row.id)) ids.splice(Math.min(ghost.index, ids.length), 0, ghost.row.id);
+    return ids;
+  };
+  /** The cell Hubble's text editor is open on, as Hubble says. */
+  const typingIn = () => {
+    const at = controls.editing();
+    return at?.by === "text" ? { rowId: at.rowId, columnId: at.columnId } : undefined;
+  };
+  /** Hubble's editor closed: a camera kept for it goes, and typing that was kept for it is said to be lost. */
+  const editEnded = ({ address, text, how }: SheetEditEnd) => {
+    if (!ghost || ghost.row.id !== address.rowId) return;
+    const { row: camera, was } = ghost;
+    ghost = undefined;
+    draw();
+    if (how === "commit" && text !== was && !rows.some((row) => row.id === address.rowId))
+      options.failed(named([camera], [camera.id]));
   };
   const draw = () => {
     const order = rows.map((row) => row.id);
     // A camera deleted in another window while its cell is typed in here stays where it is until
-    // the typing ends.
-    const typedIn = editor && !order.includes(editor.address.rowId) ? rowElements.get(editor.address.rowId) : undefined;
+    // the typing ends: then it goes, and the page says what became of what was typed.
+    const typed = typingIn();
+    const typedIn = typed && !order.includes(typed.rowId) ? rowElements.get(typed.rowId) : undefined;
+    const index = typed ? drawnRows.findIndex((row) => row.id === typed.rowId) : -1;
+    if (typed && typedIn && !ghost && index >= 0) {
+      const camera = drawnRows[index]!;
+      // Hubble's sheet still has the row, so its editor stays open on it.
+      ghost = { row: camera, index, was: valueOf(camera, typed.columnId) };
+    }
     for (const [id, element] of rowElements)
       if (!order.includes(id) && element !== typedIn) {
         element.remove();
@@ -396,7 +438,8 @@ export async function mountRoutingView(options: RoutingViewOptions) {
         element = document.createElement("tr");
         const number = document.createElement("th");
         number.scope = "row";
-        number.className = "row-number";
+        number.setAttribute("data-hubble-row-number", "");
+        number.setAttribute("data-hubble-frozen", "");
         element.append(number);
         for (const column of COLUMNS) {
           const cell = document.createElement("td");
@@ -404,24 +447,27 @@ export async function mountRoutingView(options: RoutingViewOptions) {
           cell.dataset.hubbleColumn = column.id;
           cell.setAttribute("role", "gridcell");
           cell.setAttribute("aria-readonly", String(READ_ONLY.has(column.id)));
-          if (column.numeric) cell.className = "num";
-          if (column.id === "enabled") cell.className = "check";
-          // Hubble gives a read-only cell its colour where it draws cell states.
-          if (READ_ONLY.has(column.id) && !statesDrawn) cell.classList.add("quiet");
-          if (lanesDrawn) cell.setAttribute(LANE.cell, LANE_PLACES.get(column.id)!);
+          if (column.id === FROZEN) freeze(cell);
+          if (column.id === "enabled") {
+            // The slot Hubble draws the circle in.
+            const slot = document.createElement("span");
+            slot.setAttribute("data-hubble-boolean", "");
+            cell.append(slot);
+          }
+          cell.setAttribute(LANE.cell, LANE_PLACES.get(column.id)!);
           element.append(cell);
           cells.set(key({ rowId: id, columnId: column.id }), cell);
         }
         rowElements.set(id, element);
       }
-      // Rows are placed around the one being typed in; it is never moved, which would end the typing.
+      // Rows are placed around the one being typed in, which is never moved.
       if (typedIn && body.children[place] === typedIn) place++;
       if (body.children[place] !== element) body.insertBefore(element, body.children[place] ?? null);
       place++;
       if (element.cells[0]!.textContent !== String(index + 1)) element.cells[0]!.textContent = String(index + 1);
-      element.dataset.air = String(statusOf(id)?.program === "ON AIR");
       for (const column of COLUMNS) paint({ rowId: id, columnId: column.id });
     });
+    drawnRows = rows;
     el("routing-empty").hidden = rows.length > 0;
     drawToolbar();
     for (const lane of lanes) lane.refresh();
@@ -433,8 +479,11 @@ export async function mountRoutingView(options: RoutingViewOptions) {
     const onAir = rows.filter((row) => statusOf(row.id)?.program === "ON AIR" && row.enabled);
     // A camera on air that its router doesn't show is the worst thing here: named first.
     const problem = following && !live.notice ? (live.problem ?? "") : "";
-    const tone = live.notice ? "warn" : problem ? "bad" : following ? (onAir.length ? "ok" : "idle") : "idle";
-    el("follow-state").dataset.tone = tone;
+    // The tone of the dot Hubble draws before the words.
+    const tone = live.notice ? "attention" : problem ? "failure" : following && onAir.length ? "healthy" : "";
+    const status = el("follow-state-text");
+    if (tone) status.dataset.tone = tone;
+    else delete status.dataset.tone;
     // Written only when they change: this runs on every tally update, and writing the same
     // words again would drop a highlight on them.
     const state = !following
@@ -485,7 +534,11 @@ export async function mountRoutingView(options: RoutingViewOptions) {
         .join(" · ");
     }
     if (line.textContent !== text) line.textContent = text;
-    line.dataset.tone = text && statusOf(sent!.id)?.routerTone === "bad" ? "bad" : "";
+    // The newest route takes the place of the footer's own line while this tab shows.
+    const status = document.getElementById("status-line");
+    if (status) status.hidden = !line.hidden && text !== "";
+    if (text && statusOf(sent!.id)?.routerTone === "bad") line.dataset.tone = "failure";
+    else delete line.dataset.tone;
   };
   const followControl: MountedControl = await mountSwitch({
     root: el("follow"),
@@ -607,8 +660,13 @@ export async function mountRoutingView(options: RoutingViewOptions) {
     })();
     return saving;
   };
+  /** The toast that offers Undo for the cameras just deleted, while it shows. */
+  let deleted: Promise<ToastHandle | undefined> | undefined;
   /** Shows a change at once and saves it behind. `step` is what Hubble's undo holds for it. */
   const change = (next: RoutingRow[], step?: Step) => {
+    // The toast's Undo is the newest step only: any change after the delete takes the toast away.
+    void deleted?.then((toast) => toast?.dismiss());
+    deleted = undefined;
     rows = next;
     edits += 1;
     if (step) unsaved.push(step);
@@ -696,8 +754,8 @@ export async function mountRoutingView(options: RoutingViewOptions) {
       const result = parse(next[index]!, edit);
       if (typeof result === "string") {
         problems.push(result);
-        // Where Hubble marks a cell not valid, the refused value stays in it as typed, with the reason.
-        if (statesDrawn && !stepping) {
+        // Hubble marks the cell not valid, and the refused value stays in it as typed, with the reason.
+        if (!stepping) {
           refused.set(key(edit), { value: edit.value, reason: result });
           marked = true;
         }
@@ -733,11 +791,17 @@ export async function mountRoutingView(options: RoutingViewOptions) {
     root: grid,
     viewport,
     extendedEditing: true,
-    getRows: () => rows.map((row) => row.id),
+    getRows: sheetRows,
     getColumns: () => COLUMNS,
-    ...(statesDrawn ? { cellStates: true } : {}),
+    cellStates: true,
+    // Hubble makes and owns the editor of a text cell: the page writes none.
+    cellEditor: true,
+    history: true,
     getCell: cellOf,
     onEdit: (batch) => submit(batch.edits, batch),
+    onEditEnd: (end) => {
+      if (end.by === "text") editEnded(end);
+    },
     onError: (error) => options.failed(error.message),
     // A Hubble whose grid undo itself leaves a cell that changed since names those cells here, in
     // this page's words. The kit's type for it comes later; an earlier Hubble never calls it, and
@@ -747,101 +811,52 @@ export async function mountRoutingView(options: RoutingViewOptions) {
         options.failed(leftAlone(cells.map(({ rowId, columnId }) => ({ id: rowId, field: columnId })), rows)),
     } as object),
   };
-  // Hubble keeps undo for the grid where it can. An earlier Hubble has none, and the tab works as before.
-  const controls = await mountSpreadsheetControls({ ...gridOptions, history: true }).catch((error: unknown) => {
-    if (error instanceof Error && error.message.includes(MODULE_SPREADSHEET_HISTORY_FEATURE))
-      return mountSpreadsheetControls(gridOptions);
-    throw error;
-  });
+  // Hubble keeps undo for the grid.
+  const controls = await mountSpreadsheetControls(gridOptions);
   // Each group's lane header, and the strip under it, are Hubble's to draw.
-  if (lanesDrawn)
-    for (const group of GROUPS) {
-      const slots = laneSlots.get(group.id)!;
-      lanes.push(
-        await mountSpreadsheetColumnGroup({
-          root: slots.header,
-          footer: slots.footer,
-          getGroup: () => laneOf(group),
-          onChange() {
-            // Nothing in these lanes collapses or switches.
-          },
-          onError: (error) => options.failed(error.message),
-        }),
-      );
-    }
+  for (const group of GROUPS) {
+    const slots = laneSlots.get(group.id)!;
+    lanes.push(
+      await mountSpreadsheetColumnGroup({
+        root: slots.header,
+        footer: slots.footer,
+        getGroup: () => laneOf(group),
+        onChange() {
+          // Nothing in these lanes collapses or switches.
+        },
+        onError: (error) => options.failed(error.message),
+      }),
+    );
+  }
+  // With its lanes drawn, the sheet pans and zooms as the Button Matrix does: a pinch or
+  // Control-scroll about the pointer, and Hubble's zoom control (−, the percentage, +) in the
+  // toolbar. Hubble keeps the zoom on this Mac under the name "routing" and opens the sheet at it
+  // again. The row numbers and names stay frozen by their own marks (draw), so Hubble is given no
+  // frozen cells to look after.
+  const view = await mountSpreadsheetViewport({
+    root: grid,
+    viewport,
+    sheet: "routing",
+    zoomControl: el("routing-zoom"),
+    onZoom: () => controls.refresh(),
+  });
 
-  // ----- Typing in a cell: F2, a character or a double-click. Enter moves on, as in the Matrix. -----
-  const startEdit = (cell: HTMLTableCellElement, initial?: string) => {
-    const address = { rowId: cell.dataset.hubbleRow ?? "", columnId: cell.dataset.hubbleColumn ?? "" };
-    const field = cellOf(address);
-    if (!field || field.readOnly || field.choices || field.kind === "boolean") return false;
-    const input = document.createElement("input");
-    input.className = "cell-input";
-    input.setAttribute("aria-label", `Edit ${COLUMNS.find((column) => column.id === address.columnId)?.label ?? "cell"}`);
-    // A refused value is taken up where it was left.
-    const shown = (statesDrawn ? refused.get(key(address))?.value : undefined) ?? field.value;
-    input.value = initial ?? shown;
-    const current = { address, input };
-    const camera = rows.find((row) => row.id === address.rowId);
-    editor = current;
-    /** Ends the typing. False when the camera was deleted in another window meanwhile. */
-    const finish = (commit: boolean, focusGrid: boolean): boolean => {
-      if (editor !== current) return true;
-      editor = undefined;
-      if (!rows.some((row) => row.id === address.rowId)) {
-        // Deleted in another window while it was typed in: it goes now, and what was typed with it.
-        draw();
-        if (commit && input.value !== shown && camera) options.failed(named([camera], [camera.id]));
-        if (focusGrid) grid.focus({ preventScroll: true });
-        return false;
-      }
-      if (commit && input.value !== shown) submit([{ ...address, value: input.value }]);
-      paint(address);
-      if (focusGrid) controls.select(address);
-      return true;
-    };
-    input.addEventListener("keydown", (event) => {
-      if (event.isComposing) return;
-      if (event.key === "Escape" || event.key === "Tab" || event.key === "Enter") {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!finish(event.key !== "Escape", true)) return;
-        if (event.key === "Tab") controls.move?.(event.shiftKey ? -1 : 1, 0);
-        else if (event.key === "Enter") controls.move?.(0, event.shiftKey ? -1 : 1);
-      }
-    });
-    input.addEventListener("blur", () => finish(true, false), { once: true });
-    cell.replaceChildren(input);
-    input.focus();
-    input.setSelectionRange(input.value.length, input.value.length);
-    return true;
-  };
+  // Escape lets go of a refused value: the cell shows what the camera has again. Typing, Enter, F2,
+  // a double press and Tab into the sheet are Hubble's.
   grid.addEventListener(
     "keydown",
     (event) => {
-      if (event.target !== grid || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.target !== grid || event.isComposing || event.key !== "Escape") return;
       const cell = grid.querySelector<HTMLTableCellElement>('[data-hubble-spreadsheet-active="true"]');
       if (!cell) return;
-      // Escape lets go of a refused value: the cell shows what the camera has again.
-      if (event.key === "Escape") {
-        if (refused.delete(key({ rowId: cell.dataset.hubbleRow ?? "", columnId: cell.dataset.hubbleColumn ?? "" }))) {
-          event.preventDefault();
-          event.stopImmediatePropagation();
-          draw();
-        }
-        return;
-      }
-      if ((event.key === "F2" || event.key.length === 1) && startEdit(cell, event.key.length === 1 ? event.key : undefined)) {
+      if (refused.delete(key({ rowId: cell.dataset.hubbleRow ?? "", columnId: cell.dataset.hubbleColumn ?? "" }))) {
         event.preventDefault();
         event.stopImmediatePropagation();
+        draw();
       }
     },
     { capture: true },
   );
-  grid.addEventListener("dblclick", (event) => {
-    const cell = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLTableCellElement>("td");
-    if (cell && grid.contains(cell) && !editor) startEdit(cell);
-  });
 
   // ----- Adding and deleting cameras -----
   const nextName = (name: string, count: number) => {
@@ -887,6 +902,17 @@ export async function mountRoutingView(options: RoutingViewOptions) {
       rows.filter((row) => !ids.includes(row.id)),
       owner && { owner, before: [] },
     );
+    // Deleting asks nothing first, so the way back is on screen: the toast's Undo is the grid's own.
+    const history = controls.history;
+    if (history)
+      deleted = showToast({
+        kind: "success",
+        title: gone.length === 1 ? `Deleted ${gone[0]!.row.name || "an unnamed camera"}` : `Deleted ${gone.length} cameras`,
+        undo: () => {
+          deleted = undefined;
+          history.undo();
+        },
+      }).catch(() => undefined);
   };
   /**
    * Adding or deleting cameras, as one step of Hubble's undo. Cameras come back whole, as they were
@@ -962,13 +988,11 @@ export async function mountRoutingView(options: RoutingViewOptions) {
       follow();
       if (!followPending) following = next.following;
       for (const row of rows) {
-        const element = rowElements.get(row.id);
-        if (element) element.dataset.air = String(statusOf(row.id)?.program === "ON AIR");
         for (const column of ["program", "status", "router", "confirm", "name"]) paint({ rowId: row.id, columnId: column });
       }
       drawToolbar();
       // Hubble draws what the cells now say of their state: the dot beside Router shows, a router gone.
-      if (statesDrawn) controls.refresh();
+      controls.refresh();
     },
     /** The backend as it stands after a restart: mappings too, unless a change is on its way. */
     take(snapshot: RoutingSnapshot, next: RoutingLive) {
@@ -981,6 +1005,8 @@ export async function mountRoutingView(options: RoutingViewOptions) {
     },
     dispose() {
       followControl.dispose();
+      // A zoom changed just before the page closes is still kept.
+      view.dispose();
       for (const lane of lanes) lane.dispose();
       controls.dispose();
       menu.dispose();

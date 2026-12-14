@@ -31,10 +31,12 @@ const saved = async () => (await (await fetch(`${origin}/__inspect`)).json()).do
 const check = (text) => console.log(`ok - ${text}`);
 const [one, two] = pages.map((page) => page.frameLocator("iframe"));
 const cell = (frame, row, column) => frame.locator(`#monitor-grid td[data-hubble-row="${row}"][data-hubble-column="${column}"]`);
-const editorIn = (frame, row, column) => cell(frame, row, column).locator("input.cell-input");
+// Hubble's own text editor, which has the keyboard while a cell is typed in. Found by its focus: no
+// contract names its class, and a page never reads its elements (onEditStart and onEditEnd tell it).
+const editorIn = (frame) => frame.locator("input:focus");
 async function type(frame, row, column, value) {
   await cell(frame, row, column).dblclick();
-  const input = editorIn(frame, row, column);
+  const input = editorIn(frame);
   await expect(input).toBeFocused();
   await input.fill(value);
   await input.press("Enter");
@@ -61,6 +63,8 @@ try {
   for (const page of pages) await page.goto(origin);
   for (const frame of [one, two]) await expect(cell(frame, "seed-1", "name")).toHaveText("Grade 1", { timeout: 15_000 });
   check("both copies load and show the two monitors");
+  // A new list has no text size of its own: Hubble's. The other copy's + presses count up from it.
+  const startSize = Number(await one.getByLabel("Workbook text size value").textContent());
 
   await type(one, "seed-1", "name", "Grade A");
   await expect(cell(two, "seed-1", "name")).toHaveText("Grade A");
@@ -68,9 +72,10 @@ try {
 
   // The first copy starts typing an address and leaves its editor open.
   await cell(one, "seed-2", "host").dblclick();
-  const typing = editorIn(one, "seed-2", "host");
+  const typing = editorIn(one);
   await expect(typing).toBeFocused();
-  await typing.fill("");
+  await typing.press("Meta+a");
+  await typing.press("Backspace");
   await typing.pressSequentially("127.0.0.");
   const before = await typing.boundingBox();
   await otherWindowSaves("18190");
@@ -86,7 +91,7 @@ try {
   await expect.poll(async () => (await monitorIn("seed-2")).values.host).toBe("127.0.0.2");
   await expect(cell(two, "seed-2", "host")).toHaveText("127.0.0.2");
   await expect(one.locator("#monitor-grid tbody tr")).toHaveCount(3);
-  await expect(one.getByLabel("Workbook text size value")).toHaveText("14");
+  await expect(one.getByLabel("Workbook text size value")).toHaveText(String(startSize + 1));
   check("the typed address saved, and the first copy then shows the other's new monitor and text size");
 
   // Hubble's choice list, open on a cell with a word typed in it, stays while the other copy saves.
@@ -96,6 +101,8 @@ try {
   const search = list.locator("input");
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("anyw");
+  // The list arrives with Hubble's short entrance: measure it once that has finished.
+  await list.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
   const listBefore = await list.boundingBox();
   await otherWindowSaves("18191");
   await expect(cell(one, "seed-1", "port")).toHaveText("18191");
@@ -109,12 +116,12 @@ try {
   await expect.poll(async () => (await monitorIn("seed-1")).values.whenInUse).toBe("send");
   await expect(cell(two, "seed-1", "whenInUse")).toHaveText("Send anyway");
   await expect(one.locator("#monitor-grid tbody tr")).toHaveCount(4);
-  await expect(one.getByLabel("Workbook text size value")).toHaveText("15");
+  await expect(one.getByLabel("Workbook text size value")).toHaveText(String(startSize + 2));
   check("the choice saved, and the first copy then shows what waited");
 
   // The same cell in both: the later value is kept, and the copy that typed it is told.
   await cell(one, "seed-2", "port").dblclick();
-  const clash = editorIn(one, "seed-2", "port");
+  const clash = editorIn(one);
   await expect(clash).toBeFocused();
   await type(two, "seed-2", "port", "18200");
   await expect.poll(async () => (await monitorIn("seed-2")).values.port).toBe("18200");
@@ -122,11 +129,13 @@ try {
   await clash.press("Enter");
   await expect.poll(async () => (await monitorIn("seed-2")).values.port).toBe("18201");
   await expect(cell(two, "seed-2", "port")).toHaveText("18201");
-  await expect(one.locator("#error")).toHaveText("Client's Port was also changed in another window. What you entered here is kept.");
-  await expect(one.locator("#error")).toHaveAttribute("data-tone", "note");
+  // Hubble's toast: a note, not a failure.
+  await expect(one.locator("[data-hubble-toast]")).toContainText("Client's Port was also changed in another window");
+  await expect(one.locator("[data-hubble-toast]")).toContainText("What you entered here is kept.");
+  await expect(one.locator("[data-hubble-toast]")).not.toHaveAttribute("data-tone", "failure");
   check("the same cell typed in both copies keeps the later value, and that copy says so");
 
-  await expect(two.locator("#error")).toBeHidden();
+  await expect(two.locator("[data-hubble-toast]")).toHaveCount(0);
   for (const frame of [one, two]) await expect(frame.locator("#save-status")).toHaveText("Workspace saved");
   check("neither copy shows a refusal, and both say the workspace is saved");
   assert.deepEqual(errors, []);

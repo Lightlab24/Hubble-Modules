@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { PreferenceSaveQueue } from "../src/frontend/preference-save-queue.js";
+import { DEFAULT_MATRIX_LAYOUT } from "../src/matrix-layout.js";
 import { routerViewPreferences } from "../src/module.js";
 
 const deferred = () => {
@@ -84,37 +85,41 @@ it("keeps a newer choice when an older save fails", async () => {
   expect(queue.value).toBe(true);
 });
 
-it("reads the Router page preferences with safe defaults", () => {
+it("reads the Router page preferences with safe defaults, and not the Router zoom an earlier version saved", () => {
   expect(routerViewPreferences({ zoom: 100 })).toEqual({
-    zoom: 100,
     automaticTake: false,
     keyTextNumbers: false,
     view: "patch",
     tab: "routes",
+    destinations: { sourcesFolded: false, keptLevels: [] },
+    matrix: DEFAULT_MATRIX_LAYOUT,
   });
   expect(
     routerViewPreferences({ zoom: 125, automaticTake: true, view: "routes" }),
   ).toEqual({
-    zoom: 125,
     automaticTake: true,
     keyTextNumbers: false,
     view: "routes",
     tab: "routes",
+    destinations: { sourcesFolded: false, keptLevels: [] },
+    matrix: DEFAULT_MATRIX_LAYOUT,
   });
   expect(
     routerViewPreferences({ zoom: "big", automaticTake: 1, view: "other" }),
   ).toEqual({
-    zoom: 100,
     automaticTake: false,
     keyTextNumbers: false,
     view: "patch",
     tab: "routes",
+    destinations: { sourcesFolded: false, keptLevels: [] },
+    matrix: DEFAULT_MATRIX_LAYOUT,
   });
   expect(routerViewPreferences(null)).toEqual({
-    zoom: 100,
     automaticTake: false,
     keyTextNumbers: false,
     view: "patch",
     tab: "routes",
+    destinations: { sourcesFolded: false, keptLevels: [] },
+    matrix: DEFAULT_MATRIX_LAYOUT,
   });
 });

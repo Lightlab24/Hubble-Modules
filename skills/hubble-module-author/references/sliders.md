@@ -105,6 +105,12 @@ The module owns validation, serializing commands and readback:
 - Keep the slider editable during background sync. Set `disabled` only for a real
   access, availability, dependency or firmware restriction.
 
+To know whether a press landed on the slider (so your sheet does not take it as a press on
+its cell, for example), ask `target.closest('[data-hubble-slider]')`. Hubble writes that mark
+(`CONTROL_ATTRIBUTES.slider` in the page kit's contract) on the slider's track and thumb, the
+part a press or a drag moves, and not on its name or value. Never find it by Hubble's class
+names, which are Hubble's to change.
+
 ## Test it
 
 Run the page in the full renderer with a backend slow enough to hold a reply. These are
@@ -139,6 +145,7 @@ HSL, CSS variables or `light-dark()` values.
 | `--slider-track-size`                          | Track thickness                     | `4px`                             |
 | `--slider-thumb-size`                          | Thumb diameter                      | `18px`                            |
 | `--slider-hit-size`                            | Interactive height                  | `28px`, at least `44px` for touch |
+| `--slider-busy-color`                          | The line under a slider that sends  | Hubble's green                    |
 
 ```css
 .my-zoom {

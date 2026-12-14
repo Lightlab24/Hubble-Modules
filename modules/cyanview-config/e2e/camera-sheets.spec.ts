@@ -1,5 +1,6 @@
 import { test, expect, type Page, type APIRequestContext, type Locator } from '@playwright/test';
-import { press } from './guide-controls.js';
+import { pickChoice } from './guide-controls.js';
+import { editCell } from './sheet-cells.js';
 const frame = (page: Page) => page.frameLocator('iframe');
 const inspect = async (request: APIRequestContext) => (await request.get('/__inspect')).json();
 const read = async (request: APIRequestContext) => (await (await request.post('/__rpc', { data: { commandId: 'read-plan' } })).json()).result;
@@ -12,7 +13,7 @@ async function open(page: Page, request: APIRequestContext) {
   await page.goto('/');
   const f = frame(page);
   await expect(f.locator('#cyanview-design')).toBeVisible();
-  await f.locator('[data-tab="assignment"]').click().then(() => press(f.locator('.hc-panel:not([hidden]) [data-remi-view="controllers"]')));
+  await f.locator('[data-tab="setup"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   const group = f.locator('[data-controller="rcp1"]');
   await expect(group.getByRole('button', { name: 'Choose visible columns' })).toBeVisible();
   await expect.poll(async () => (await inspect(request)).planSavePending).toBe(0);
@@ -25,14 +26,10 @@ async function hide(page: Page, group: Locator, query: string, label: string) {
   await popup.getByRole('menuitemcheckbox', { name: label, exact: true }).click();
   await popup.getByRole('searchbox').press('Escape');
 }
-const flip = (group: Locator) => group.getByRole('button', { name: 'Cameras in columns' }).click();
-const unflip = (group: Locator) => group.getByRole('button', { name: 'Cameras in rows' }).click();
+const flip = (group: Locator) => group.getByRole('radio', { name: 'Cameras in columns' }).click();
+const unflip = (group: Locator) => group.getByRole('radio', { name: 'Cameras in rows' }).click();
 const flipped = (group: Locator, setting: string, camera: string) => group.locator(`td[data-hubble-row="${setting}"][data-hubble-column="${camera}"]`);
-async function typeInto(cell: Locator, value: string) {
-  await cell.dblclick();
-  await cell.locator('input').fill(value);
-  await cell.locator('input').press('Enter');
-}
+const typeInto = (cell: Locator, value: string) => editCell(cell, value, 'Enter');
 // Hubble draws three fill handles: − counts down, C copies, + counts up.
 async function dragFillTo(page: Page, f: ReturnType<typeof frame>, destination: Locator, mode: 'increment' | 'copy' = 'increment') {
   const handle = f.locator(`.hubble-spreadsheet-fill-handle[data-fill-mode="${mode}"]:visible`);
@@ -76,7 +73,7 @@ test('cameras in columns edit, fill, paste and report the same settings as camer
   const name = group.locator('[data-hubble-row="cam2"][data-hubble-column="name"]');
   await name.click();
   await flip(group);
-  await expect(group.getByRole('button', { name: 'Cameras in columns' })).toBeFocused();
+  await expect(group.getByRole('radio', { name: 'Cameras in columns' })).toBeFocused();
   await expect(group.locator('th[data-camera-header]')).toHaveText([/1.*tight/, /2.*wide/, /3.*handheld/, /4.*reverse/]);
   await expect(group.locator('tr[data-id]')).toHaveCount(0);
   await expect(flipped(group, 'name', 'cam2')).toHaveAttribute('data-hubble-spreadsheet-active', 'true');
@@ -93,37 +90,37 @@ test('cameras in columns edit, fill, paste and report the same settings as camer
   await flipped(group, 'name', 'cam1').click();
   await sheet.press('Shift+ArrowRight');
   await dragFillTo(page, f, flipped(group, 'name', 'cam8'));
-  await expect(flipped(group, 'name', 'cam3').locator('input')).toHaveValue('Shot 3');
-  await expect(flipped(group, 'name', 'cam8').locator('input')).toHaveValue('Shot 4');
+  await expect(flipped(group, 'name', 'cam3').locator('[data-field]')).toHaveText('Shot 3');
+  await expect(flipped(group, 'name', 'cam8').locator('[data-field]')).toHaveText('Shot 4');
 
   await typeInto(flipped(group, 'port', 'cam1'), '8080');
   await flipped(group, 'port', 'cam1').click();
   await dragFillTo(page, f, flipped(group, 'port', 'cam8'), 'copy');
-  await expect(flipped(group, 'port', 'cam8').locator('input')).toHaveValue('8080');
+  await expect(flipped(group, 'port', 'cam8').locator('[data-field]')).toHaveText('8080');
 
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await flipped(group, 'login', 'cam1').click();
   await page.evaluate(() => navigator.clipboard.writeText('alice\tbob'));
   await page.keyboard.press('Meta+v');
-  await expect(flipped(group, 'login', 'cam1').locator('input')).toHaveValue('alice');
-  await expect(flipped(group, 'login', 'cam2').locator('input')).toHaveValue('bob');
+  await expect(flipped(group, 'login', 'cam1').locator('[data-field]')).toHaveText('alice');
+  await expect(flipped(group, 'login', 'cam2').locator('[data-field]')).toHaveText('bob');
   await sheet.press('Meta+z');
-  await expect(flipped(group, 'login', 'cam2').locator('input')).toHaveValue('admin');
+  await expect(flipped(group, 'login', 'cam2').locator('[data-field]')).toHaveText('admin');
   await sheet.press('Meta+Shift+z');
-  await expect(flipped(group, 'login', 'cam2').locator('input')).toHaveValue('bob');
+  await expect(flipped(group, 'login', 'cam2').locator('[data-field]')).toHaveText('bob');
 
   await flipped(group, 'model', 'cam3').click();
   await sheet.press('Enter');
   await f.getByRole('dialog', { name: 'Select Camera model' }).getByRole('option', { name: 'FR7', exact: true }).click();
-  await expect(flipped(group, 'model', 'cam3').locator('[data-field="model"]')).toHaveAttribute('value', 'FR7');
+  await expect(flipped(group, 'model', 'cam3').locator('[data-field="model"]')).toHaveAttribute('data-value', 'FR7');
 
   await flipped(group, 'controlEnabled', 'cam2').getByRole('checkbox').check();
   await expect(group.locator('[data-control-count="rcp1"]')).toContainText('1 enabled');
 
   await expect.poll(async () => (await saved(request))?.cameras?.filter((row: any) => row.device === 'rcp1').map((row: any) => row.name)).toEqual(['Shot 1', 'Shot 2', 'Shot 3', 'Shot 4'].map((_, index) => ['Shot 1', 'Shot 2', 'Shot 3', 'Shot 4'][index]));
   await unflip(group);
-  await expect(group.locator('[data-hubble-row="cam8"][data-hubble-column="name"] input')).toHaveValue('Shot 4');
-  await expect(group.locator('[data-hubble-row="cam2"][data-hubble-column="login"] input')).toHaveValue('bob');
+  await expect(group.locator('[data-hubble-row="cam8"][data-hubble-column="name"] [data-field]')).toHaveText('Shot 4');
+  await expect(group.locator('[data-hubble-row="cam2"][data-hubble-column="login"] [data-field]')).toHaveText('bob');
   expect((await inspect(request)).actions).toEqual([]);
   expect(errors).toEqual([]);
 });
@@ -175,7 +172,8 @@ test('recording and status updates reach cameras in columns', async ({ page, req
   const { group } = await open(page, request);
   await flip(group);
   await expect(flipped(group, 'control', 'cam1')).toContainText('Online');
-  await expect(flipped(group, 'recording', 'cam1')).toHaveText('—');
+  // Nothing has reported recording yet: Hubble's empty dash.
+  await expect(flipped(group, 'recording', 'cam1').locator('[data-hubble-cell-empty]')).toHaveCount(1);
   expect(await flipped(group, 'sync', 'cam2').textContent()).toBe('Not sent');
 });
 

@@ -66,7 +66,7 @@ function setup(
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 it("shows the saved Automatic Take and groups of every routing context", async () => {
-  const studio = { id: randomUUID(), name: "Studio" };
+  const studio = { id: randomUUID(), name: "Studio", automaticTake: true };
   const { model, contexts } = setup(["Program", "Preview"], false, [studio]);
   await model.load();
   expect(model.rows).toEqual(
@@ -139,31 +139,43 @@ it("shows a full new group at once and keeps a rename made before its save retur
 
   model.addGroup(contextId);
   const id = ids[0]!;
-  expect(model.rows[0]?.groups).toEqual([{ id, name: "Group 1" }]);
+  expect(model.rows[0]?.groups).toEqual([
+    { id, name: "Group 1", automaticTake: true },
+  ]);
   expect(edits).toHaveLength(1);
 
   // Second edit while the first save is still held.
   const rename = model.renameGroup(contextId, id, "Studio");
-  expect(model.rows[0]?.groups).toEqual([{ id, name: "Studio" }]);
+  expect(model.rows[0]?.groups).toEqual([
+    { id, name: "Studio", automaticTake: true },
+  ]);
   expect(edits).toHaveLength(1);
 
-  edits[0]!.held.resolve(page(contextId, true, [{ id, name: "Group 1" }]));
+  edits[0]!.held.resolve(
+    page(contextId, true, [{ id, name: "Group 1", automaticTake: true }]),
+  );
   await settle();
-  expect(model.rows[0]?.groups).toEqual([{ id, name: "Studio" }]);
+  expect(model.rows[0]?.groups).toEqual([
+    { id, name: "Studio", automaticTake: true },
+  ]);
   expect(edits[1]?.input).toEqual({
     operation: "rename",
     contextId,
     id,
     name: "Studio",
   });
-  edits[1]!.held.resolve(page(contextId, true, [{ id, name: "Studio" }]));
+  edits[1]!.held.resolve(
+    page(contextId, true, [{ id, name: "Studio", automaticTake: true }]),
+  );
   await rename;
-  expect(model.rows[0]?.groups).toEqual([{ id, name: "Studio" }]);
+  expect(model.rows[0]?.groups).toEqual([
+    { id, name: "Studio", automaticTake: true },
+  ]);
 });
 
 it("removes a deleted group at once", async () => {
-  const studio = { id: randomUUID(), name: "Studio" };
-  const truck = { id: randomUUID(), name: "Truck" };
+  const studio = { id: randomUUID(), name: "Studio", automaticTake: true };
+  const truck = { id: randomUUID(), name: "Truck", automaticTake: true };
   const { model, contexts, edits, page } = setup(["Router"], true, [
     studio,
     truck,
@@ -189,7 +201,9 @@ it("drops a failed new group and its rename, keeping other contexts' edits", asy
   model.addGroup(program!.contextId);
   const rename = model.renameGroup(program!.contextId, ids[0]!, "Studio");
   model.setAutomaticTake(preview!.contextId, false);
-  expect(model.rows[0]?.groups).toEqual([{ id: ids[0], name: "Studio" }]);
+  expect(model.rows[0]?.groups).toEqual([
+    { id: ids[0], name: "Studio", automaticTake: true },
+  ]);
 
   edits[0]!.held.reject(new Error("Group names must be unique"));
   edits[1]!.held.resolve(page(preview!.contextId, false));
@@ -214,6 +228,7 @@ it("names new groups after the ones that exist and stops at the limit", async ()
   const full = Array.from({ length: MAX_ROUTING_GROUPS }, (_, index) => ({
     id: randomUUID(),
     name: `Group ${String(index + 1)}`,
+    automaticTake: true,
   }));
   const { model, contexts, edits } = setup(["Router"], true, full);
   await model.load();

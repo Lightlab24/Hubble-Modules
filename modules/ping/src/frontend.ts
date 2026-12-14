@@ -1,6 +1,7 @@
 import { connectModuleFrontend, ModuleFrontendValueSchema } from "@hubble/module-sdk/frontend";
-import { confirm, hubbleDrawsButtons, mountSegmented, mountStepper, mountSwitch, showToast } from "@hubble/module-sdk/controls";
-import { createSpreadsheetContextMenu, mountSpreadsheetColumnEditor, mountSpreadsheetSheets, mountSpreadsheetToolbar, spreadsheetCellStatesSupported } from "@hubble/module-sdk/spreadsheet-controls";
+import { confirm, mountSegmented, mountStepper, mountSwitch, showToast, type ToastHandle } from "@hubble/module-sdk/controls";
+import { attachPage } from "@hubble/module-sdk/page-kit";
+import { createSpreadsheetContextMenu, mountSpreadsheetColumnEditor, mountSpreadsheetSheets, mountSpreadsheetToolbar, prepareSpreadsheetRuntime } from "@hubble/module-sdk/spreadsheet-controls";
 import type { LiveReply, LiveRequest } from "./backend.js";
 import { bandsChange, columnMoveChange, columnVisibilityChange, settingsChange, viewChange } from "./changes.js";
 import { createColorsEditor } from "./colors-editor.js";
@@ -20,6 +21,7 @@ import {
   MAX_DEVICES,
   rulesOf,
   colorsOf,
+  lostWordsReadable,
   roundScale,
   stepScale,
   SCALE_MAX_MS,
@@ -52,13 +54,14 @@ import { createDeviceGrid } from "./ui-grid.js";
 import "./frontend.css";
 import modulePackage from "../package.json" with { type: "json" };
 
+// Hubble's sheet runtime starts loading now, so each sheet is drawn at its kept zoom from its first frame.
+prepareSpreadsheetRuntime();
+
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 // The header shows this build's version beside the module's name.
 el("app-version").textContent = `v${modulePackage.version}`;
-// Hubble draws this page's buttons and its cells' states where it can. On a Hubble that cannot, the page
-// keeps its own: the stylesheet's earlier rules apply only under these two classes.
-document.documentElement.classList.toggle("own-buttons", !hubbleDrawsButtons());
-document.documentElement.classList.toggle("own-states", !(await spreadsheetCellStatesSupported().catch(() => false)));
+// Hubble draws every general piece of this page (module-page-kit-v1): its strips, status, buttons,
+// fields, popover, toasts, lane and cells' states. The page places them and draws its timeline.
 /**
  * Writes text only where it differs from what is drawn. Writing the same text again still
  * replaces it, which drops a highlight on it, and the page is drawn again on every ping.
@@ -92,14 +95,14 @@ function tidyToolbars() {
     return box.top + box.height / 2;
   };
   const tidy = () => {
-    for (const divider of document.querySelectorAll<HTMLElement>(".toolbar-divider")) {
+    for (const divider of document.querySelectorAll<HTMLElement>("[data-hubble-divider]")) {
       const at = middle(divider);
       const inLine = Math.abs(middle(divider.previousElementSibling) - at) < 4 && Math.abs(middle(divider.nextElementSibling) - at) < 4;
       divider.style.visibility = inLine ? "" : "hidden";
     }
   };
   const watch = new ResizeObserver(tidy);
-  for (const toolbar of document.querySelectorAll(".toolbar")) for (const part of [toolbar, ...toolbar.children]) watch.observe(part);
+  for (const toolbar of document.querySelectorAll('[data-hubble-strip="toolbar"]')) for (const part of [toolbar, ...toolbar.children]) watch.observe(part);
 }
 
 type Grid = Awaited<ReturnType<typeof createDeviceGrid>>;
@@ -119,6 +122,7 @@ interface Pane {
     readonly emptyAdd: HTMLButtonElement;
     readonly bar: HTMLElement;
     readonly tabs: HTMLElement;
+    readonly zoom: HTMLElement;
     readonly addPane: HTMLButtonElement;
     readonly close: HTMLButtonElement;
   };
@@ -139,11 +143,39 @@ const FIRST_PANE_IDS = [
 const PANE_PAGE: WindowPage = { view: null, setWindowTitle: async () => undefined };
 /** The narrowest the panes and timeline can be for the timeline to sit on their right; narrower keeps it under. */
 const DOCK_MIN_WIDTH = 600;
+/**
+ * The narrowest pane line where Add pane keeps its words: with them, Hubble's zoom control and ×
+ * beside it, the sheet tabs still have about 150 px. A narrower pane's Add pane is its icon alone.
+ */
+const ADD_PANE_WORDS_MIN = 400;
 const setAttribute = (node: Element, name: string, value: string) => {
   if (node.getAttribute(name) !== value) node.setAttribute(name, value);
 };
 
+/**
+ * A short window keeps its room for the devices: below 520 px the row of shared alerts tucks away
+ * (each device's own Alert cells stay in the list), and below 400 px the footer does too (errors
+ * show as Hubble's toast). Each comes back when the window is taller again.
+ */
+const SHORT = [
+  ["alerts", window.matchMedia("(max-height: 520px)")],
+  ["footer", window.matchMedia("(max-height: 400px)")],
+] as const;
+/** What a sheet's window whose sheet was removed hides: everything but the header and the words saying so. */
+const GONE_HIDES = ["alerts", "footer", "work"] as const;
+let goneShown = false;
+function applyHidden() {
+  for (const id of GONE_HIDES) el(id).hidden = goneShown || SHORT.some(([short, query]) => short === id && query.matches);
+  for (const toolbar of document.querySelectorAll<HTMLElement>('.toolbar:not(#alerts)')) toolbar.hidden = goneShown;
+  el("fleet").hidden = goneShown;
+  el("gone").hidden = !goneShown;
+}
+for (const [, query] of SHORT) query.addEventListener("change", applyHidden);
+applyHidden();
+
 try {
+  // Focus kept through a redraw, arrow keys in the toolbars, status read out: Hubble's, once.
+  await attachPage({ root: el("app") });
   const client = await connectModuleFrontend(window);
   // Every open copy of this page, in any HubDash window, follows what the others save.
   const list = await openDeviceList(client);
@@ -188,6 +220,8 @@ try {
   const view = () => store.document.view;
   const setSettings = (change: Partial<Settings>) => store.submit(settingsChange(store.document, change));
   const setView = (change: Partial<View>) => store.submit(viewChange(store.document, change));
+  /** The Text size tool, mounted once the first list is drawn (below). */
+  let textSize: Awaited<ReturnType<typeof mountSpreadsheetToolbar>> | undefined;
   /** Sets this window's timeline scale; null is Auto. */
   function setScale(ms: number | null) {
     if (ms === (place.now.scaleMs ?? null)) return;
@@ -240,6 +274,14 @@ try {
   let following = true;
   /** How the timeline is drawn in this window (graph-fit.ts). */
   let graphFit: GraphFit | undefined;
+  /** Whether the timeline was pinched away from the Show last choice, as the control last drew it. */
+  let spanZoomed = false;
+  let spanReady = false;
+  function refreshSpan() {
+    if (!spanReady || timeline.zoomed() === spanZoomed) return;
+    spanZoomed = timeline.zoomed();
+    span.refresh();
+  }
   /** Without its row of controls a small graph shows its own Back to now over the bars. */
   const showBackToNow = () => {
     el("tl-now").hidden = following || !graphFit || graphFit.folded || graphFit.controls;
@@ -249,6 +291,8 @@ try {
     onWindow: () => {
       windowVersion++;
       void fetchNow();
+      // A pinch leaves no Show last choice selected; choosing one selects it again.
+      refreshSpan();
     },
     onHover: (text) => {
       el("tl-hint").textContent = text ?? "Pinch to zoom · two fingers to move through time";
@@ -315,6 +359,7 @@ try {
     const row = timelineRow();
     return colorsOf(view().bands, row ? rulesOf(row, settings()).overMs : settings().alertOverMs);
   }
+  el("colors-panel").hidden = false;
   const colorsEditor = createColorsEditor({
     button: el<HTMLButtonElement>("colors"),
     panel: el("colors-panel"),
@@ -322,10 +367,36 @@ try {
     set: setBands,
     onError: report,
   });
+  /**
+   * Ping's No answer colour (the Colors editor's, colors.lost), which a device that does not answer
+   * is drawn in across the page (--ping-lost: its Status cell, the header status, the lanes' offline
+   * count; frontend.css). Where it reads under 4.5:1 on a ground it sits on (the lane, a selected
+   * row, the sheet, the header's bar), the words take the text colour round them and the dot
+   * alone carries the colour.
+   */
+  let lostDrawn = "";
+  function paintLost(color: string) {
+    if (color === lostDrawn) return;
+    lostDrawn = color;
+    const root = document.documentElement;
+    root.style.setProperty("--ping-lost", color);
+    // Hubble's grounds as the browser has worked them out, whatever form its theme gives them in.
+    const probe = document.createElement("i");
+    probe.hidden = true;
+    document.body.append(probe);
+    const grounds = ["--hubble-lane", "--hubble-lane-selected-row", "--hubble-sheet", "--hubble-bar"].map((name) => {
+      probe.style.color = `var(${name})`;
+      return getComputedStyle(probe).color;
+    });
+    probe.remove();
+    if (lostWordsReadable(color, grounds)) delete root.dataset.lostWords;
+    else root.dataset.lostWords = "plain";
+  }
   /** The legend: one chip per band, then over the last band and no answer. */
   let legendKey = "";
   function renderLegend() {
     const colors = shownColors();
+    paintLost(colors.lost);
     const key = JSON.stringify(colors);
     if (key === legendKey) return;
     legendKey = key;
@@ -376,22 +447,22 @@ try {
     root: el("span"),
     label: "Show last",
     layout: "inline",
-    getState: () => ({ value: place.now.span, options: SPANS.map((item) => ({ value: item.id, label: item.label })) }),
+    // After a pinch the timeline shows a stretch that is none of these, so none is selected.
+    getState: () => ({ value: timeline.zoomed() ? "" : place.now.span, options: SPANS.map((item) => ({ value: item.id, label: item.label })) }),
     onValueChange: (value) => setSpan(value as SpanId),
   });
+  spanReady = true;
   /** Shows a stretch of time in this window: the timeline, the strips and the numbers beside them. */
   function setSpan(value: SpanId) {
-    if (value === place.now.span) return;
+    const same = value === place.now.span;
+    // Choosing the stretch the list already shows still puts a pinched timeline back on it.
+    if (same && !timeline.zoomed()) return;
     place.setSpan(value);
     // Asks for the new stretch's numbers at once; an answer for the old one is dropped (adopt).
     timeline.showLast(spanOf(value).ms);
-    refreshGrids();
+    if (!same) refreshGrids();
     update();
   }
-  const textSize = await mountSpreadsheetToolbar({
-    root: el("text-size"),
-    textSize: { get: () => view().textSize ?? 13, onChange: (value) => void setView({ textSize: value }) },
-  });
 
   /** A new device on a pane's sheet, before `beforeId` (or at the end), with its IP Address cell selected. */
   function insert(pane: Pane | undefined, beforeId: string | null) {
@@ -421,7 +492,39 @@ try {
     }
     // The list may have changed while the question was open.
     const still = going.map((row) => row.id).filter((id) => store.document.devices.some((row) => row.id === id));
-    if (still.length) store.submit(removeRows(store.document, still));
+    if (!still.length || !store.submit(removeRows(store.document, still))) return;
+    // Asked first, the removal has had its warning. One that went at once says so and offers Undo.
+    if (going.length > 1 && filled.length) return;
+    const name = (still.length === 1 && valueOf(going.find((row) => row.id === still[0])!, "name")) || "";
+    offerUndo(still.length === 1 ? (name ? `${name} removed` : "Device removed") : `${still.length} devices removed`);
+  }
+
+  /** The toast for the change just made, with Undo while that change is still the last one made here. */
+  let undoOffer: { entry: Mutation; toast?: ToastHandle } | undefined;
+  function offerUndo(title: string) {
+    undoOffer?.toast?.dismiss();
+    const entry = store.undo.at(-1);
+    if (!entry) return;
+    const offer: NonNullable<typeof undoOffer> = { entry };
+    undoOffer = offer;
+    void showToast({
+      title,
+      undo: () => {
+        if (undoOffer === offer && store.undo.at(-1) === entry) store.history(false);
+        undoOffer = undefined;
+      },
+    })
+      .then((toast) => {
+        if (undoOffer === offer) offer.toast = toast;
+        else toast.dismiss();
+      })
+      .catch(() => undefined);
+  }
+  /** Another change, here or by Undo, is now the last one: the toast's Undo would put back the wrong thing. */
+  function settleUndoOffer() {
+    if (!undoOffer || store.undo.at(-1) === undoOffer.entry) return;
+    undoOffer.toast?.dismiss();
+    undoOffer = undefined;
   }
 
   // Sheets: Hubble's tabs, under each pane's list. Each sheet holds its own devices; all are pinged.
@@ -499,7 +602,7 @@ try {
     const target = el("pane-target");
     target.hidden = !several;
     setText(target, several ? `on ${name}` : "");
-    target.title = several ? `Add device and the Devices box work on the ${name} pane, the one last clicked in` : "";
+    setAttribute(target, "data-hubble-tip", several ? `Add device and the Devices box work on the ${name} pane, the one last clicked in` : "");
     // Never overwrite the number while it is being typed.
     const counter = el<HTMLInputElement>("device-count");
     const onSheet = String(pane?.shown.rows().length ?? 0);
@@ -507,6 +610,7 @@ try {
   }
 
   const template = el<HTMLTemplateElement>("pane-template");
+  let panesOpened = 0;
   /** Opens a pane at `index` showing `sheetId`, or the first sheet if that one is gone. */
   async function openPane(sheetId: string | undefined, index: number): Promise<Pane> {
     const section = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
@@ -519,11 +623,17 @@ try {
       emptyAdd: find<HTMLButtonElement>(".empty-add"),
       bar: find(".pane-bar"),
       tabs: find(".sheet-tabs"),
+      zoom: find(".pane-zoom"),
       addPane: find<HTMLButtonElement>(".add-pane"),
       close: find<HTMLButtonElement>(".pane-close"),
     };
     // A sheet's window shows its own sheet; every pane of the whole page shows the sheet open in it.
     const shown = sheetWindow(own ? client : PANE_PAGE, store, sheetId);
+    // Each pane's buttons keep their focus through a redraw by a key of that pane's own.
+    const paneKey = `pane-${++panesOpened}`;
+    parts.emptyAdd.dataset.hubbleKey = `${paneKey}:add-first`;
+    parts.addPane.dataset.hubbleKey = `${paneKey}:add-pane`;
+    parts.close.dataset.hubbleKey = `${paneKey}:close`;
     const container = el("panes");
     container.insertBefore(section, container.children[index] ?? null);
     const stops: (() => void)[] = [];
@@ -547,6 +657,9 @@ try {
       live: () => live.devices,
       rows: () => shown.rows(),
       span: () => place.now.span,
+      sheet: () => shown.openId(),
+      // A sheet's own window has no pane bar: its one list's zoom sits in the toolbar.
+      zoomSlot: own ? el("own-zoom") : parts.zoom,
       onInsert: (beforeId) => insert(pane, beforeId),
       onRemove: (rowIds) => void removeDevices(rowIds),
       onSelect(rowId) {
@@ -561,7 +674,10 @@ try {
       onError: report,
     });
     // A sheet's own window has no sheet tabs and no more panes: it shows its one sheet and never opens another.
-    if (own) parts.bar.hidden = true;
+    if (own) {
+      parts.bar.hidden = true;
+      el("own-zoom").hidden = false;
+    }
     else
       pane.tabs = await mountSpreadsheetSheets({
         root: parts.tabs,
@@ -588,6 +704,12 @@ try {
     for (const type of ["pointerup", "keyup"]) parts.table.addEventListener(type, () => refreshTabs());
     parts.emptyAdd.addEventListener("click", () => insert(pane, null));
     parts.addPane.addEventListener("click", () => void addPane());
+    // In a narrow pane Add pane is its icon alone, so the sheet tabs keep room beside Hubble's zoom control.
+    const roomy = new ResizeObserver(() =>
+      setAttribute(parts.addPane, "data-icon-only", String(parts.bar.clientWidth > 0 && parts.bar.clientWidth < ADD_PANE_WORDS_MIN)),
+    );
+    roomy.observe(parts.bar);
+    stops.push(() => roomy.disconnect());
     parts.close.addEventListener("click", () => closePane(pane));
     // The timeline keeps the panes' headers and two rows on show, so it fits again as a list changes size.
     stops.push(grip.observe(parts.table), grip.observe(parts.empty), grip.observe(parts.bar));
@@ -637,7 +759,7 @@ try {
       }
       pane.parts.addPane.hidden = index !== panes.length - 1;
       pane.parts.addPane.disabled = panes.length >= MOST_PANES;
-      pane.parts.addPane.title = panes.length >= MOST_PANES ? `Up to ${MOST_PANES} panes side by side` : "Show another sheet in a pane beside this one";
+      setAttribute(pane.parts.addPane, "data-hubble-tip", panes.length >= MOST_PANES ? `Up to ${MOST_PANES} panes side by side` : "Show another sheet in a pane beside this one");
       pane.parts.close.hidden = panes.length < 2;
     });
     el("work").style.setProperty("--pane-count", String(panes.length));
@@ -739,6 +861,17 @@ try {
   for (const sheetId of own ? [undefined] : [place.now.sheetId, ...(place.now.panes ?? [])]) panes.push(await openPane(sheetId, panes.length));
   layoutPanes();
   applyDock();
+  /**
+   * Text size: the lists' own saved setting, which Hubble draws in every pane's list, in its rows.
+   * A press saves the size, and the store's change draws it in each list in the same frame
+   * (ui-grid.ts, setTextSize): panes come and go, so the tool is not given a fixed list of sheets.
+   * Without a saved size the lists are at Hubble's own, read from a list. It is mounted once the
+   * first list is there; update() before then (a press during start-up) has no tool to refresh.
+   */
+  textSize = await mountSpreadsheetToolbar({
+    root: el("text-size"),
+    textSize: { get: () => view().textSize ?? panes[0]!.grid.metrics().baseTextSize, onChange: (value) => void setView({ textSize: value }) },
+  });
 
 
   function updateTimeline() {
@@ -778,17 +911,21 @@ try {
   }
 
   function update() {
+    settleUndoOffer();
     // A sheet's window says when its sheet has been removed, and shows it again if it is put back.
     const first = panes[0];
     const gone = !!first?.shown.gone();
-    el("app").dataset.gone = String(gone);
-    el("gone").hidden = !gone;
+    if (gone !== goneShown) {
+      goneShown = gone;
+      applyHidden();
+    }
     const sheet = first?.shown.sheet();
     if (own && sheet && el("app-sub").textContent !== sheet.name) el("app-sub").textContent = sheet.name;
-    textSize.refresh();
+    textSize?.refresh();
     timeline.setPingTime(settings().intervalMs);
     pinging.refresh();
     notify.refresh();
+    spanZoomed = timeline.zoomed();
     span.refresh();
     columnEditor.refresh();
     if (every.value !== String(settings().intervalMs)) every.value = String(settings().intervalMs);
@@ -811,8 +948,10 @@ try {
     const states = pinged(listed).map((row) => (settings().pinging ? (live.devices[row.id]?.state ?? "not-checked") : "not-checked"));
     const checked = states.filter((state) => state !== "not-checked").length;
     const online = states.filter((state) => state === "online" || state === "slow").length;
-    const alerts = states.filter((state) => state === "offline" || state === "slow").length;
-    const fleet = el("fleet");
+    const offline = states.filter((state) => state === "offline").length;
+    const slow = states.filter((state) => state === "slow").length;
+    const fleet = el("fleet-status");
+    // What is wrong, in words: "3 of 5 online · 1 offline · 1 slow".
     setText(
       el("fleet-status"),
       !listed.length
@@ -821,13 +960,24 @@ try {
           : "No devices yet"
         : !settings().pinging
           ? "Paused"
-          : `${online} of ${checked} online · ${alerts} alert${alerts === 1 ? "" : "s"}`,
+          : [`${online} of ${checked} online`, offline ? `${offline} offline` : "", slow ? `${slow} slow` : ""].filter(Boolean).join(" · "),
     );
-    fleet.dataset.tone = !settings().pinging || !checked ? "idle" : states.includes("offline") ? "lost" : alerts ? "warn" : "ok";
-    const saveStatus = el<HTMLOutputElement>("save-status");
+    // Hubble's dot and words: healthy while every device pinged answers, attention while the worst is
+    // one that is slow, off while pinging is paused, and no tone before any device has been checked.
+    // While one is offline the dot and words are Ping's own purple instead (frontend.css).
+    const purple = settings().pinging && offline > 0;
+    if (purple) setAttribute(fleet, "data-hubble-own", "While a device is offline the status is Ping's own purple, its dot and its words (owner decision 15): no Hubble tone is that purple");
+    else fleet.removeAttribute("data-hubble-own");
+    const tone = !settings().pinging ? "off" : purple || !checked ? "" : slow ? "attention" : "healthy";
+    if (tone) setAttribute(fleet, "data-tone", tone);
+    else fleet.removeAttribute("data-tone");
+    fleet.removeAttribute("data-busy");
+    const saveStatus = el("save-status");
     const problem = store.error || live.problem;
     setText(saveStatus, problem || (store.pending.length ? "Saving…" : store.invalid.size ? "Correct the highlighted cell" : "All changes saved"));
-    saveStatus.dataset.error = String(!!problem || store.invalid.size > 0);
+    // The failure tone only on words that say something is wrong: "Saving…" stays plain while another cell waits to be corrected.
+    if (problem || (!store.pending.length && store.invalid.size > 0)) setAttribute(saveStatus, "data-tone", "failure");
+    else saveStatus.removeAttribute("data-tone");
     const count = pingedRows.length;
     setText(
       el("data-use"),
@@ -887,6 +1037,13 @@ try {
     if (event.key === "Enter") {
       event.preventDefault();
       countInput.blur();
+    } else if ((event.key === "ArrowUp" || event.key === "ArrowDown") && !event.altKey && !event.metaKey) {
+      // A text box, so the toolbar's Left and Right reach past it; Up and Down still step the count.
+      event.preventDefault();
+      const now = Number(countInput.value.trim() || "0");
+      if (!Number.isInteger(now)) return;
+      countInput.value = String(Math.min(MAX_DEVICES, Math.max(0, now + (event.key === "ArrowUp" ? 1 : -1))));
+      void applyCount();
     }
   });
 
@@ -967,5 +1124,35 @@ try {
     { once: true },
   );
 } catch (error) {
-  el("loading").textContent = error instanceof Error ? error.message : String(error);
+  // The page could not start: Hubble's failed state over the work area, with the reason and Try again.
+  const failed = document.createElement("div");
+  failed.setAttribute("data-hubble-state", "failed");
+  failed.setAttribute("role", "alert");
+  const notice = document.createElement("div");
+  notice.setAttribute("data-hubble-notice", "");
+  notice.dataset.tone = "failure";
+  const title = document.createElement("strong");
+  title.setAttribute("data-hubble-notice-title", "");
+  title.textContent = "Couldn't open Ping's device list";
+  const body = document.createElement("p");
+  body.setAttribute("data-hubble-notice-body", "");
+  body.textContent = error instanceof Error ? error.message : String(error);
+  const actions = document.createElement("div");
+  actions.setAttribute("data-hubble-notice-actions", "");
+  const again = document.createElement("button");
+  again.type = "button";
+  again.setAttribute("data-hubble-button", "other");
+  again.dataset.hubbleKey = "try-again";
+  again.textContent = "Try again";
+  again.addEventListener("click", () => location.reload());
+  actions.append(again);
+  notice.append(title, body, actions);
+  failed.append(notice);
+  el("loading").replaceWith(failed);
+  const status = el("fleet-status");
+  status.removeAttribute("data-busy");
+  status.dataset.tone = "failure";
+  status.textContent = "Not connected";
+  setText(el("save-status"), "Not connected to the workspace");
+  el("save-status").dataset.tone = "failure";
 }

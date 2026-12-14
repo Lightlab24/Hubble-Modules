@@ -12,6 +12,7 @@ import {
   type HttpRequestsClientOptions,
   type HttpRequestsInput,
   type HttpRequestsRequestRunner,
+  type HttpRequestsTransportResponse,
   type PreparedRequest,
 } from './http-models.js'
 import {
@@ -51,7 +52,7 @@ export class HttpRequestsClient implements HttpRequestsClientContract {
     )
   }
 
-  async request(input: HttpRequestsInput): Promise<void> {
+  async request(input: HttpRequestsInput): Promise<HttpRequestsTransportResponse> {
     if (this.#stopped) throw clientError('generic_http_unavailable')
     if (input.signal.aborted) throw clientError('aborted')
 
@@ -94,8 +95,9 @@ export class HttpRequestsClient implements HttpRequestsClientContract {
       const aborted = abortReasonError(abortState.reason)
       if (aborted !== null) throw aborted
       if (input.method !== 'DELETE' && !response.ok) {
-        throw clientError('generic_http_rejected')
+        throw clientError('generic_http_rejected', { statusCode: response.statusCode })
       }
+      return { statusCode: response.statusCode, ok: response.ok }
     } catch (error: unknown) {
       if (error instanceof HttpRequestsClientError) throw error
       const aborted = abortReasonError(abortState.reason)

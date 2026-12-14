@@ -156,3 +156,15 @@ export const EvertzQuartzRecallSalvoActionDefinitionSchema = z
     salvo: z.int().min(1).max(32),
   })
   .readonly()
+
+/** A salvo saved in Hubble (the Router page's Salvos tab), by identity or typed name, in a routing group. */
+export const EvertzQuartzRecallHubbleSalvoActionDefinitionSchema = z
+  .strictObject({
+    ...RossActionCommonShape,
+    type: z.literal('evertz-quartz.recall-hubble-salvo'),
+    groupId: RossActionGroupIdSchema.nullable(),
+    salvo: z.string().trim().min(1).max(128),
+    drivesTally: z.boolean(),
+    feedbackColor: RgbHexSchema.default(DEFAULT_FEEDBACK_COLOR),
+  })
+  .readonly()

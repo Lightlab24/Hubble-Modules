@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { MODULE_HOST_FEATURE_CATALOG } from "@hubble/module-sdk";
 import { manifestWarnings, pageWarnings } from "./lint-project.mjs";
+import { pageKitFindings } from "./lint-page-kit.mjs";
 import { exists, projectMetadata } from "./projects.mjs";
 
 export const ISSUES_URL =
@@ -60,6 +61,8 @@ async function describeProject(directory) {
     warnings: [
       ...(used && host ? manifestWarnings(used) : []),
       ...(await pageWarnings(root, pkg)),
+      // A report never fails: each of the page kit's findings is listed with its level.
+      ...(await pageKitFindings(root, pkg, used)),
     ],
   };
 }

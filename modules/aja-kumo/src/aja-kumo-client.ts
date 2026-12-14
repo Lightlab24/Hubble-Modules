@@ -6,6 +6,12 @@ import type {
   VideohubSnapshot,
 } from '@hubble/protocol-videohub'
 import type { SingleLevelRouterManagedClient } from '@hubble/router-runtime/single-level-manager'
+import {
+  joinedLines,
+  type RouterNameChange,
+  type RouterNameEntry,
+} from '@hubble/router-runtime/router-names'
+import type { SingleLevelNamesClient } from '@hubble/router-runtime/single-level-names'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { AjaKumoConnectionDefinition } from './config.js'
 import { emptySnapshot } from './kumo-state.js'
@@ -21,7 +27,7 @@ import {
   salvoName,
 } from './kumo-values.js'
 
-export class AjaKumoClient implements SingleLevelRouterManagedClient {
+export class AjaKumoClient implements SingleLevelRouterManagedClient, SingleLevelNamesClient {
   readonly #listeners = new Set<(event: VideohubClientEvent) => void>()
   readonly #transport: KumoHttpTransport
   readonly #routes = new Map<number, number>()
@@ -177,6 +183,70 @@ export class AjaKumoClient implements SingleLevelRouterManagedClient {
     await boundedRequests(requests)
     signal.throwIfAborted()
     this.#publishNames(degraded)
+  }
+
+  /** Each port's Line 1 and Line 2 as the KUMO keeps them, and the name Hubble joins from them. */
+  nameEntries(): {
+    readonly sources: readonly RouterNameEntry[]
+    readonly destinations: readonly RouterNameEntry[]
+  } | null {
+    if (this.#state.phase !== 'connected') return null
+    const entries = (lines: Map<number, [string, string]>): RouterNameEntry[] =>
+      [...lines]
+        .sort(([left], [right]) => left - right)
+        .map(([address, [line1, line2]]) => ({
+          address,
+          name: joinedLines(line1, line2),
+          description: '',
+          line1,
+          line2,
+        }))
+    return {
+      sources: entries(this.#sourceLines),
+      destinations: entries(this.#destinationLines),
+    }
+  }
+
+  /**
+   * Sets each changed line the way the KUMO's own web page does, then reads it back: a line the
+   * router kept differently is a failure. Names already written stay, and keys and lists take
+   * them at once. Not yet tried on a KUMO: only on the simulator.
+   */
+  async writeNames(changes: readonly RouterNameChange[], cancellation?: AbortSignal): Promise<void> {
+    this.#assertConnected()
+    const lifetime = this.#signal()
+    const signal =
+      cancellation === undefined ? lifetime : AbortSignal.any([lifetime, cancellation])
+    try {
+      for (const change of changes) {
+        const kind = change.kind === 'source' ? 'Source' : 'Destination'
+        const count =
+          change.kind === 'source' ? this.#state.sourceCount : this.#state.destinationCount
+        address(change.address, count ?? 0)
+        const lines = change.kind === 'source' ? this.#sourceLines : this.#destinationLines
+        for (const [part, value] of [
+          [1, change.line1],
+          [2, change.line2],
+        ] as const) {
+          if (value === undefined) continue
+          const paramid = `eParamID_XPT_${kind}${String(change.address)}_Line_${String(part)}`
+          const where = `Line ${String(part)} of ${kind} ${String(change.address)}`
+          try {
+            await this.#config({ action: 'set', paramid, value: value.trim() }, signal)
+          } catch (error) {
+            signal.throwIfAborted()
+            throw new Error(`The KUMO refused ${where}: ${kumoReason(error)}`, { cause: error })
+          }
+          const kept = label((await this.#get(paramid, signal)).value)
+          const current = lines.get(change.address) ?? ['', '']
+          lines.set(change.address, part === 1 ? [kept, current[1]] : [current[0], kept])
+          if (kept !== value.trim())
+            throw new Error(`The KUMO kept ${where} as ${kept === '' ? 'empty' : `"${kept}"`}`)
+        }
+      }
+    } finally {
+      if (!lifetime.aborted) this.#publishNames(this.#state.labelsDegraded)
+    }
   }
 
   async refreshRoutes(): Promise<void> {
@@ -507,6 +577,14 @@ export class AjaKumoClient implements SingleLevelRouterManagedClient {
  * setting it doesn't have. Its number stands in, and routing goes on; a name never takes the
  * router offline.
  */
+function kumoReason(error: unknown): string {
+  if (error instanceof KumoHttpError)
+    return error.status === 401 || error.status === 403
+      ? error.message
+      : `HTTP ${String(error.status)}`
+  return error instanceof Error ? error.message : String(error)
+}
+
 function unreadableName(error: unknown): boolean {
   return error instanceof KumoHttpError && (error.status === 404 || error.status === 406)
 }

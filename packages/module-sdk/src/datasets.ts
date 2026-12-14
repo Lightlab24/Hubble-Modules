@@ -4,6 +4,8 @@ import type { ModuleHostServices } from './host-services.js'
 
 const Id = z.string().min(1).max(160)
 const Revision = z.string().regex(/^[0-9a-f]{64}$/u)
+/** A read may name every row of a workspace: Hubble's button limit, 10,000. */
+const MAX_DATASET_ROW_IDS = 10_000
 export const ModuleDatasetSourceSchema = z.strictObject({
   workspaceId: z.uuid(),
   owner: z.discriminatedUnion('kind', [
@@ -52,7 +54,7 @@ export const ModuleDatasetRequestSchema = z.discriminatedUnion('method', [
     sheetId: Id,
     version: z.int().min(1).max(65535).optional(),
     columnIds: z.array(Id).min(1).max(512).nullable().default(null),
-    rowIds: z.array(Id).max(2000).nullable().default(null),
+    rowIds: z.array(Id).max(MAX_DATASET_ROW_IDS).nullable().default(null),
     revision: Revision.nullable().default(null),
     afterRowId: Id.nullable().default(null),
     limit: z.int().min(1).max(128).default(64),
@@ -103,7 +105,7 @@ export const ModuleDatasetReferenceSchema = z.strictObject({
   schemaVersion: z.int().min(1).max(65535),
   sheetId: Id,
   columnIds: z.array(Id).min(1).max(512).nullable().default(null),
-  rowIds: z.array(Id).max(2000).nullable().default(null),
+  rowIds: z.array(Id).max(MAX_DATASET_ROW_IDS).nullable().default(null),
   unresolved: z.boolean().default(false),
 })
 export type ModuleDatasetReference = z.infer<typeof ModuleDatasetReferenceSchema>

@@ -379,7 +379,7 @@ const ModuleMatrixShortText = z.string().trim().min(1).max(80);
 export const ModuleMatrixLaneStateSchema = z.strictObject({
   /** One line for the lane's footer, after Hubble's own counts: "Active camera: CAM 2". */
   summary: ModuleMatrixShortText.nullable().optional(),
-  /** One line for the lane's footer that needs a look: "FS-HDR 2 offline". */
+  /** One line for the lane's footer that needs a look: "Unit 2 offline". */
   warning: ModuleMatrixShortText.nullable().optional(),
   /**
    * Why the lane needs attention, in the few words that go beside its name: "1 unit offline".
@@ -866,12 +866,49 @@ export const ModuleFeedbackSubscriptionSchema = z.strictObject({
   id: Id,
   fields: z.record(Id, z.json()),
 });
+/** The most feedback rows one module can follow: a 10,000-button workspace with several columns. */
+export const MODULE_FEEDBACK_SUBSCRIPTION_LIMIT = 65_536;
 export const ModuleFeedbackSubscriptionsSchema = z
   .array(ModuleFeedbackSubscriptionSchema)
-  .max(8192);
+  .max(MODULE_FEEDBACK_SUBSCRIPTION_LIMIT);
 export type ModuleFeedbackSubscription = z.infer<
   typeof ModuleFeedbackSubscriptionSchema
 >;
+/**
+ * A whole subscription list is too big for one worker message once a Matrix has a few thousand
+ * rows, so the host sends it in parts and the worker hands the module the list once all arrive.
+ */
+export const ModuleFeedbackSubscriptionPartSchema = z.strictObject({
+  batch: z.uuid(),
+  index: z.int().min(0),
+  count: z.int().min(1),
+  subscriptions: ModuleFeedbackSubscriptionsSchema,
+});
+export type ModuleFeedbackSubscriptionPart = z.infer<
+  typeof ModuleFeedbackSubscriptionPartSchema
+>;
+/** Splits subscriptions into lists of at most `maxBytes` of JSON each; always at least one. */
+export function feedbackSubscriptionParts(
+  subscriptions: readonly ModuleFeedbackSubscription[],
+  maxBytes = 256 * 1_024,
+): ModuleFeedbackSubscription[][] {
+  const parts: ModuleFeedbackSubscription[][] = [];
+  const encoder = new TextEncoder();
+  let current: ModuleFeedbackSubscription[] = [];
+  let bytes = 0;
+  for (const subscription of subscriptions) {
+    const size = encoder.encode(JSON.stringify(subscription)).byteLength + 1;
+    if (current.length > 0 && bytes + size > maxBytes) {
+      parts.push(current);
+      current = [];
+      bytes = 0;
+    }
+    current.push(subscription);
+    bytes += size;
+  }
+  parts.push(current);
+  return parts;
+}
 export const ModuleFeedbackAppearanceSchema = z.strictObject({
   /** The row's feedback colour. Hubble puts it on the key part the operator chose. */
   backgroundColor: Color.nullable().optional(),
@@ -911,8 +948,9 @@ export const ModuleFeedbackAppearanceSchema = z.strictObject({
         inputSource: z.string().max(4096).optional(),
         /**
          * The value has not reached its device. Hubble draws a "Not sent" tag in the cell;
-         * `waitingFor` names the device when a device is the reason, and Hubble says "Waiting
-         * for" it. Requires module-matrix-cell-states-v1.
+         * `waitingFor` names the device when a device is the reason, and then the tag says
+         * "Pending" and Hubble tells a screen reader "Waiting for" it. Requires
+         * module-matrix-cell-states-v1.
          */
         notSent: z
           .union([
@@ -922,7 +960,7 @@ export const ModuleFeedbackAppearanceSchema = z.strictObject({
           .optional(),
         /**
          * The value belongs to a device that cannot be reached now. Hubble draws it dimmed;
-         * `reason` says why in a few words, such as "FS-HDR 2 is offline". Requires
+         * `reason` says why in a few words, such as "Unit 2 is offline". Requires
          * module-matrix-cell-states-v1.
          */
         stale: z

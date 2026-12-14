@@ -25,6 +25,7 @@ import {
 } from "./group-state-store.js";
 import {
   contextSettings,
+  groupAutomaticTake,
   normalizeRouterGroups,
   resolveRouterGroup,
   routerContextKey,
@@ -36,6 +37,9 @@ const Scope = z.object({
   contextId: z.uuid(),
   groupIds: z.array(z.uuid()).max(64),
   automaticTake: z.boolean(),
+  // Each group's Automatic Take, its own or its context's. A journal written before groups had
+  // their own reads without it, and differs from the next scopes, so they are applied again.
+  groupAutomaticTake: z.record(z.uuid(), z.boolean()).optional(),
 });
 const Journal = z.object({
   version: z.literal(1),
@@ -142,6 +146,7 @@ export class RouterGroupController {
         contextId: context.reference.contextId,
         groupIds: settings.groups.map((group) => group.id),
         automaticTake: settings.automaticTake,
+        groupAutomaticTake: groupAutomaticTake(settings),
       };
     });
   }
@@ -173,6 +178,9 @@ export class RouterGroupController {
         connectionId: own.connectionId,
         moduleConnectionId: item.contextId,
         automaticTake: item.automaticTake,
+        ...(item.groupAutomaticTake
+          ? { groupAutomaticTake: item.groupAutomaticTake }
+          : {}),
         groupIds: item.groupIds,
         levelCount,
       })),

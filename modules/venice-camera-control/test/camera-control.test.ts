@@ -125,7 +125,8 @@ test('failed paint and dependent text sizing roll back while unrelated cell edit
   store.submit(edit('camera-name','Preserved edit','VENICE 2 test'));
   assert.equal(store.document.view.textSize,18);assert.equal(store.pending.length,3);
   release();await until(()=>store.pending.length===0);
-  assert.equal(store.document.view.textSize,13);assert.deepEqual(visibleFields(store.document.view),[]);
+  // Back to a new plan's size: none of its own, which Hubble draws at its own size.
+  assert.equal(store.document.view.textSize,defaultDocument().view.textSize);assert.deepEqual(visibleFields(store.document.view),[]);
   assert.equal(saved.cameras[0]!.values['camera-name'],'Preserved edit');
 });
 
@@ -290,7 +291,7 @@ test('undo reaches a change made on another tab and opens that tab',async()=>{
   store.history(false);await settle();
   assert.deepEqual(sheetList(store.document).map(sheet=>sheet.id),['settings'],'undo removes the tab');
   store.history(false);await settle();
-  assert.equal(store.document.view.textSize,13);
+  assert.equal(store.document.view.textSize,defaultDocument().view.textSize);
   store.history(true);store.history(true);await settle();
   assert.deepEqual(sheetList(store.document).map(sheet=>sheet.id),['settings','two']);
   assert.equal(activeSheetId(store.document),'two');
@@ -326,7 +327,7 @@ test('a rejected new tab goes away with what depended on it, and later cell edit
   release();await until(()=>store.pending.length===0);
   assert.deepEqual(sheetList(store.document).map(sheet=>sheet.id),['settings']);
   assert.equal(activeSheetId(store.document),'settings');
-  assert.equal(store.document.view.textSize,13);
+  assert.equal(store.document.view.textSize,defaultDocument().view.textSize);
   assert.match(store.error,/tab was removed/);
   assert.equal(saved().cameras[0]!.values['camera-name'],'Survives');
 });

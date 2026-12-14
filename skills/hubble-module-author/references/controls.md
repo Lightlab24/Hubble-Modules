@@ -137,7 +137,22 @@ const record = await mountSwitch({
 
 Every mount takes `root`, `label`, `getState`, an optional `className` and an optional
 `onError`, and returns `{ refresh(), dispose() }`. Input controls also accept
-`confirmedValue`, `pending`, `error` and `disabled` in their state.
+`confirmedValue`, `pending`, `error`, `disabled` and `disabledReason` in their state.
+
+Hubble draws every state of a control, so do not draw one of your own beside it:
+
+- **Sending.** While `pending` is true the control keeps its look, a line runs along its bottom
+  edge and "Sending…" shows after its label. The words take no line of their own: nothing
+  below the control moves between a press and its result. The line runs only for `pending`; a
+  `confirmedValue` that differs shows "Device: …" without it.
+- **An error** stays until you clear it, on a line of its own under a stacked control.
+- **Disabled.** Give `disabledReason` whenever you set `disabled`: a few words that say why
+  ("Camera offline", "Locked by the director"). It is the control's tooltip and is read to a
+  screen reader (`module-controls-disabled-reason-v1`; an older Hubble ignores it and still
+  disables the control). A stepper's − and + say "Lowest value is …" and "Highest value is …" by
+  themselves at the ends of the range.
+- **Hover, pressed, keyboard focus** and the 120 ms colour change are Hubble's, and all motion
+  stops when the person has asked the system for less.
 
 | Mount               | State                                                         | Callbacks                                      |
 | ------------------- | ------------------------------------------------------------- | ---------------------------------------------- |
@@ -170,13 +185,26 @@ Every mount takes `root`, `label`, `getState`, an optional `className` and an op
   the state may then hold), `namedColors: [{ label, color }]` (at most 24 named chips,
   labels up to 32 characters) and `suggestions` (at most 32 colours under Suggested,
   most useful first). Invalid lists reject the mount.
-- `showToast({ kind?, title, message?, undo? })` shows Hubble's fading toast inside the
-  page; hover or focus pauses it, and the newest four stay. It resolves to a handle whose
-  `dismiss()` takes the toast away. With `undo` (`module-page-toast-undo-v1`, check
-  `toastUndoSupported()`), the toast shows **Undo** and stays five seconds; while it shows,
-  ⌘Z on the page outside typed text runs `undo` once, ahead of a grid's own undo. `confirm({ title, message?,
-confirmLabel?, cancelLabel?, danger? })` resolves `true` only from the confirm
-  button. Cancel has focus first and Escape cancels. Confirmations queue one at a time.
+- `showToast({ kind?, title, message?, undo?, actions? })` shows Hubble's toast inside the
+  page and resolves to a handle whose `dismiss()` takes it away. With no `kind` (or
+  `"neutral"`) it is a plain pill, `"success"` adds a tick, and `"failure"` is the failure
+  card: a title, a line under it, and `actions` (the first outlined, the rest quiet). A
+  failure with an action stays until dismissed; one with none fades after six seconds.
+  Several failures at once are one card with a count and a list that opens inside it. With
+  `undo` (`module-page-toast-undo-v1`, check `toastUndoSupported()`), the toast shows
+  **Undo** and stays five seconds; while it shows, ⌘Z on the page outside typed text runs
+  `undo` once, ahead of a grid's own undo. The pointer or focus holds a toast, and at most
+  four pills show.
+- `confirm({ title, message?, details?, confirmLabel?, cancelLabel?, danger? })` resolves
+  `true` only from the confirm button. Cancel has focus first and Escape cancels. `details`
+  lists what the action touches, one short line each. One dialog shows at a time, in the
+  order asked for. The title says what will happen and `confirmLabel` repeats its verb
+  ("Delete camera"). Always give one for a `danger` confirmation. Without it Hubble takes
+  the word the title opens with ("Delete Camera 3?" gives "Delete"), and falls back to
+  "Confirm" only when the title has no verb to take.
+- Both are Hubble's own and a module cannot restyle them.
+  [Toasts and confirmations](page-kit-toast.md) has every state, the wording of a failure
+  and what not to write.
 
 A mount rejects outside a custom page, on a host without the feature, and when the first
 state is invalid. Each element takes one control. A later invalid state, or an
@@ -209,6 +237,11 @@ await mountSegmented({
 - Status and error text floats under the control instead of adding a line, so an error
   never changes the toolbar's height.
 - `layout: "stacked"` is the default and is what every existing page gets.
+- In a `role="toolbar"`, a segmented control's segments are the toolbar's items, as the
+  Button Matrix's view switch is one of its toolbar's: the toolbar's one Tab stop and its arrow
+  keys reach every item before and after the segments, moving chooses nothing, and Space or
+  Enter chooses. On its own the control is one Tab stop and its arrows choose. Nothing to write
+  for either: the page calls `attachPage` ([the page kit](page-kit.md)).
 
 This needs `module-controls-inline-v1` (Hubble 2.3.1). A Hubble without it ignores the
 option and draws the control stacked, so a page that only looks better with it need not
@@ -254,21 +287,23 @@ Set tokens on a control or any ancestor. Colors can be hex, RGB, HSL, CSS variab
 `light-dark()` values. Do not style internal class names; only these tokens and
 `color-scheme` are API.
 
-| Token                                                                                                                                | Controls                                              |
-| ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
-| `--control-label-color`, `--control-muted-color`, `--control-strong-color`                                                           | Text                                                  |
-| `--control-surface-color`, `--control-hover-color`, `--control-selected-color`                                                       | Backgrounds                                           |
-| `--control-line-color`, `--control-line-strong-color`                                                                                | Borders                                               |
-| `--control-focus-color`                                                                                                              | Keyboard focus ring                                   |
-| `--control-error-color`, `--control-pending-color`                                                                                   | Error and sending feedback                            |
-| `--control-hit-size`                                                                                                                 | Interactive height, `28px`, at least `44px` for touch |
-| `--switch-on-color`, `--switch-off-color`, `--switch-thumb-color`, `--switch-thumb-off-color`                                        | Switch                                                |
-| `--segmented-selected-color`                                                                                                         | Selected segment                                      |
-| `--button-width`, `--button-height`, `--button-program-color`, `--button-preview-color`, `--button-healthy-color`                    | Buttons                                               |
-| `--lamp-red-color`, `--lamp-green-color`, `--lamp-amber-color`, `--lamp-blue-color`, `--lamp-off-color`                              | Lamps                                                 |
-| `--meter-fill-color`, `--meter-warning-color`, `--meter-failure-color`, `--meter-track-color`, `--meter-thickness`, `--meter-length` | Meters                                                |
-| `--xy-width`, `--xy-aspect`, `--xy-thumb-color`                                                                                      | XY pad                                                |
-| `--picker-width`                                                                                                                     | Choice picker button                                  |
+| Token                                                                                                                                | Controls                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
+| `--control-label-color`, `--control-muted-color`, `--control-strong-color`                                                           | Text                                                      |
+| `--control-surface-color`, `--control-hover-color`, `--control-selected-color`                                                       | Backgrounds                                               |
+| `--control-line-color`, `--control-line-strong-color`                                                                                | Borders                                                   |
+| `--control-focus-color`                                                                                                              | Keyboard focus ring                                       |
+| `--control-error-color`, `--control-pending-color`                                                                                   | Error and sending feedback                                |
+| `--control-busy-color`                                                                                                               | The line that runs while a command is on its way          |
+| `--control-hit-size`                                                                                                                 | Interactive height, `28px`, at least `44px` for touch     |
+| `--switch-on-color`, `--switch-off-color`, `--switch-thumb-color`, `--switch-thumb-off-color`                                        | Switch                                                    |
+| `--segmented-selected-color`                                                                                                         | Selected segment                                          |
+| `--button-width`, `--button-height`, `--button-program-color`, `--button-preview-color`, `--button-healthy-color`                    | Buttons                                                   |
+| `--button-lit-ink-color`                                                                                                             | Text on a lit button; set it with a dark fill of your own |
+| `--lamp-red-color`, `--lamp-green-color`, `--lamp-amber-color`, `--lamp-blue-color`, `--lamp-off-color`                              | Lamps                                                     |
+| `--meter-fill-color`, `--meter-warning-color`, `--meter-failure-color`, `--meter-track-color`, `--meter-thickness`, `--meter-length` | Meters                                                    |
+| `--xy-width`, `--xy-aspect`, `--xy-thumb-color`                                                                                      | XY pad                                                    |
+| `--picker-width`                                                                                                                     | Choice picker button                                      |
 
 Every default is Hubble's own look. From `module-theme-design-v1` on, a control on a page
 that links [Hubble's stylesheet](theme.md) reads that look by name, so it matches the same
@@ -276,10 +311,14 @@ control in Hubble and follows a later change to Hubble's look with no change to 
 
 - An off switch shows a ring (`--hubble-switch-off-ring`), so its state does not rest on the
   knob alone.
-- A segmented control is a pill track with the chosen segment lit, the same as a row of tabs
-  drawn from `--hubble-segment-track`. It is as tall as it was.
-- `mountButton`, the toast's **Undo** and the buttons of `confirm` are pills. The confirming
-  button is Hubble's main action, and the one that confirms a delete is solid red.
+- A segmented control is the app's own: a 26 px pill track with 2 px of room and an inset ring,
+  22 px segments with 10 px at each side, the chosen one lit, the same as the view tabs. It is
+  as tall as the buttons and fields beside it in a toolbar; it was 30 px until December 12, 2026.
+  Under a coarse pointer (a touch screen) it keeps the 44 px track and 40 px segments it always
+  had there.
+- `mountButton`, a toast's **Undo** and "Try again", and the buttons of `confirm` are pills.
+  The confirming button is Hubble's main action, and the one that confirms a delete is solid
+  red.
 - Boxes that hold a value (stepper, timecode, pickers) match Hubble's dropdown.
 
 Link the stylesheet and set none of these tokens unless the page has a reason of its own. A

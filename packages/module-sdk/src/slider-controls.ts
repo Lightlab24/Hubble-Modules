@@ -19,6 +19,12 @@ export interface SliderState {
   readonly unit?: string | undefined;
   /** Use only for real access, availability, dependency or firmware restrictions. */
   readonly disabled?: boolean;
+  /**
+   * Why the slider cannot be used, in a few words ("Camera offline"). Shown as its tooltip
+   * and read to a screen reader while `disabled` is true. Requires
+   * module-controls-disabled-reason-v1.
+   */
+  readonly disabledReason?: string | undefined;
   /** The last value the device reported. Shown beside the value; it never moves the thumb. */
   readonly confirmedValue?: number | null | undefined;
   /** A command for the current value is queued or in flight. */

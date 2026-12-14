@@ -1,5 +1,7 @@
 import {
   ModuleMatrixSchema,
+  hostSupports,
+  moduleMatrixColumnActionId,
   type ModuleFeedback,
   type ModuleValues,
 } from "@hubble/module-sdk";
@@ -66,7 +68,8 @@ export const matrix = ModuleMatrixSchema.parse({
       required: true,
       formula: true,
       choiceProvider: "matrix-values",
-      emptyMessage: "No matching values are currently reported by DIT Browse.",
+      emptyMessage:
+        "DIT Browse reports no cameras or workspaces here. Check that DIT Browse is open, or type the number.",
       enabledWhen: [
         {
           field: "actionType",
@@ -148,27 +151,48 @@ function colors(source: unknown) {
     inactive: values.length === 2 ? values[0]! : null,
   };
 }
+/** One way to write a camera: in the Value cell, in its list and in the old editor's list. */
+export function cameraName(cameraNumber: number, title: string): string {
+  return `${cameraNumber} — ${title || "No name"}`.slice(0, 160);
+}
+/**
+ * A failed check here is what the operator reads as the press's result, so each one is a
+ * sentence that names the cell, never a schema's own report.
+ */
+function whole(value: unknown, max: number, message: string): number {
+  const parsed = z.int().min(1).max(max).safeParse(value);
+  if (!parsed.success) throw new Error(message);
+  return parsed.data;
+}
 export function matrixAction(fields: ModuleValues) {
-  const values = z.record(z.string(), z.json()).parse(fields.values);
-  const command = z.enum(commands).parse(values.actionType);
+  const record = z.record(z.string(), z.json()).safeParse(fields.values);
+  if (!record.success) throw new Error("Choose an action for this row.");
+  const values = record.data;
+  const chosen = z.enum(commands).safeParse(values.actionType);
+  if (!chosen.success) throw new Error("Choose an action for this row.");
+  const command = chosen.data;
+  const lock = String(values.actionValue).toUpperCase();
+  if (command === "set-grid-lock" && lock !== "TRUE" && lock !== "FALSE")
+    throw new Error("Value must be Lock grid or Unlock grid.");
   const specific: ModuleValues =
     command === "focus-camera"
-      ? { cameraNumber: z.int().min(1).max(999999).parse(values.actionValue) }
+      ? {
+          cameraNumber: whole(
+            values.actionValue,
+            999999,
+            "Camera number must be a whole number from 1 to 999999. Check the Value cell.",
+          ),
+        }
       : command === "switch-workspace"
         ? {
-            workspaceNumber: z
-              .int()
-              .min(1)
-              .max(Number.MAX_SAFE_INTEGER)
-              .parse(values.actionValue),
+            workspaceNumber: whole(
+              values.actionValue,
+              Number.MAX_SAFE_INTEGER,
+              "Workspace number must be a whole number of 1 or more. Check the Value cell.",
+            ),
           }
         : command === "set-grid-lock"
-          ? {
-              locked:
-                z
-                  .enum(["TRUE", "FALSE"])
-                  .parse(String(values.actionValue).toUpperCase()) === "TRUE",
-            }
+          ? { locked: lock === "TRUE" }
           : {};
   if (!feedbackCommands.includes(command))
     return { id: `dit-browse.${command}`, fields: specific };
@@ -187,6 +211,10 @@ export function matrixAction(fields: ModuleValues) {
     },
   };
 }
+/**
+ * While DIT Browse is away the camera keeps its number and reads Unavailable, as the installed
+ * module has it (owner decision 15: an offline look stays as it is today).
+ */
 function cameraLabel(
   values: ModuleValues,
   connection: DitBrowseConnectionSnapshot | undefined,
@@ -194,11 +222,11 @@ function cameraLabel(
   if (values.actionType !== "focus-camera") return undefined;
   const cameraNumber = Number(values.actionValue);
   if (!Number.isInteger(cameraNumber) || cameraNumber < 1) return undefined;
-  const title = connection?.connected
-    ? connection.catalog.find((camera) => camera.cameraNumber === cameraNumber)
-        ?.title || "Unlabeled"
-    : "Unavailable";
-  return `${cameraNumber} — ${title}`.slice(0, 160);
+  if (!connection?.connected) return cameraName(cameraNumber, "Unavailable");
+  const camera = connection.catalog.find(
+    (item) => item.cameraNumber === cameraNumber,
+  );
+  return cameraName(cameraNumber, camera?.title ?? "");
 }
 /** Live presentation of the Value cell. The saved value is never changed. */
 function valueCell(
@@ -211,11 +239,53 @@ function valueCell(
     ? {}
     : { actionValue: { color, ...(label === undefined ? {} : { label }) } };
 }
-export function matrixFeedback({ state, fields }: MatrixObservation) {
+/**
+ * What the lane says about DIT Browse as a whole, on the column's own subscription. Nothing
+ * while it is away: the installed module's lane has no offline note (owner decision 15).
+ */
+function laneState(connection: DitBrowseConnectionSnapshot | undefined) {
+  if (!connection?.connected) return null;
+  const status = connection.status;
+  if (!status) return null;
+  const parts = [
+    ...(status.activeWorkspaceNumber === undefined
+      ? []
+      : [`Workspace ${status.activeWorkspaceNumber}`]),
+    ...(status.focusMode && typeof status.selectedCameraNumber === "number"
+      ? [
+          `Camera ${cameraName(
+            status.selectedCameraNumber,
+            connection.catalog.find(
+              (camera) => camera.cameraNumber === status.selectedCameraNumber,
+            )?.title ?? "",
+          )}`,
+        ]
+      : []),
+    ...(status.expansionEnabled ? [] : ["Grid locked"]),
+  ];
+  return parts.length ? { summary: parts.join(" · ").slice(0, 80) } : null;
+}
+export function matrixFeedback({
+  state,
+  fields,
+  hostFeatures,
+}: MatrixObservation) {
   const values = (fields.values ?? {}) as ModuleValues;
   const connection = state?.values.legacySnapshot as unknown as
     | DitBrowseConnectionSnapshot
     | undefined;
+  // The column's own subscription carries the lane's state. A Hubble without the feature
+  // refuses feedback that has a lane, so there it is answered as any other row.
+  if (
+    hostSupports({ hostFeatures }, "module-matrix-summary-v1") &&
+    typeof fields.actionColumnId === "string" &&
+    fields.actionId === moduleMatrixColumnActionId(fields.actionColumnId)
+  )
+    return {
+      state: "unavailable" as const,
+      observedAt: null,
+      appearance: { lane: state ? laneState(connection) : null },
+    };
   const observing =
     values.enabled !== false &&
     values.feedback === true &&

@@ -40,11 +40,12 @@ export default defineModuleManifest({
       max: 7,
       integer: true,
       description:
-        "The default for older Select Slot columns. Each Matrix row can choose any supported application.",
+        "Used by older Select Slot columns only. New rows choose their application in the Matrix.",
     },
     {
       id: "edition",
       label: "Default edition",
+      description: "Frontier needs generation 7.",
       type: "choice",
       default: "standard",
       required: false,
@@ -63,14 +64,14 @@ export default defineModuleManifest({
       max: 5000,
       integer: true,
       description:
-        "Run LiveGrade and allow Hubble Accessibility access in macOS System Settings. Slot commands preserve background focus.",
+        "How long Hubble waits for LiveGrade to answer before a slot command fails. 100 to 5000 ms.",
     },
   ],
   actions: [
     {
       id: "matrix",
-      label: "LiveGrade Matrix",
-      description: "Select the slot declared by this Matrix row.",
+      label: "LiveGrade slot",
+      description: "Selects this row's slot in LiveGrade.",
       completion: "response",
       timeoutMs: 30000,
       fields: [],
@@ -80,7 +81,7 @@ export default defineModuleManifest({
       id: "livegrade.select-slot",
       label: "Select Slot",
       description:
-        "Invoke the exact current slot menu command without activating LiveGrade. Completion is a native response, not observed selected state.",
+        "Selects a slot in LiveGrade without bringing it to the front. LiveGrade does not report which slot is selected.",
       completion: "response",
       timeoutMs: 30000,
       legacy: true,
@@ -98,13 +99,13 @@ export default defineModuleManifest({
         },
         {
           id: "assignmentMode",
-          label: "Assignment mode",
+          label: "Slot match",
           type: "choice",
           default: "auto-alphanumeric",
           required: true,
           choices: [
-            { id: "auto-alphanumeric", label: "Auto Alphanumeric" },
-            { id: "manual", label: "Manual" },
+            { id: "auto-alphanumeric", label: "Letter or number" },
+            { id: "manual", label: "Exact name" },
           ],
         },
         {
@@ -130,9 +131,9 @@ export default defineModuleManifest({
   feedback: [
     {
       id: "matrix",
-      label: "LiveGrade slot labels",
+      label: "LiveGrade slot names",
       description:
-        "Current catalog labels; this does not assert a selected slot.",
+        "Shows each slot's name from LiveGrade. It does not show which slot is selected.",
       fields: [],
     },
   ],
