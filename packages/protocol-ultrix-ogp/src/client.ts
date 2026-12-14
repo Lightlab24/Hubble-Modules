@@ -27,6 +27,7 @@ import {
   decodeOgpFrame,
   encodeHandshake,
   encodeSubscriptionRequest,
+  encodeValueRequest,
   isImplicitHandshakeSuccess,
   type OgpMessage,
   type OgpValuePayload,
@@ -63,6 +64,11 @@ export const MAX_ROUTE_WRITES_IN_FLIGHT = 32
 
 /** How long a name the router was just given is shown over an OGP list that still has the old one. */
 export const EXPECTED_NAME_HOLD_MS = 60_000
+
+/** With nothing received for this long, a connected router is asked for one value. */
+export const LIVENESS_IDLE_MS = 3_000
+/** With nothing received this long after that, the connection is failed. */
+export const LIVENESS_TIMEOUT_MS = 4_000
 
 export class UltrixOgpClient {
   private readonly requests: UltrixOgpRequests
@@ -104,6 +110,10 @@ export class UltrixOgpClient {
   // Route writes to one destination go in order, each after the last was confirmed, so a
   // confirmation is never read against another write's source. Writes to different destinations
   // are on the wire together, up to MAX_ROUTE_WRITES_IN_FLIGHT; the rest wait their turn.
+  private lastReceivedAt = 0
+  private livenessProbeAt: number | null = null
+  private livenessProven = false
+  private livenessTimer: ReturnType<typeof setInterval> | null = null
   private readonly expectedNames = new Map<
     string,
     {
@@ -436,6 +446,10 @@ export class UltrixOgpClient {
     })
     socket.on('data', (chunk: Buffer) => {
       if (socket !== this.socket) return
+      // Anything from the router says it is there.
+      this.lastReceivedAt = Date.now()
+      if (this.livenessProbeAt !== null) this.livenessProven = true
+      this.livenessProbeAt = null
       try {
         for (const frame of this.decoder.push(chunk)) {
           if (socket !== this.socket) break
@@ -627,6 +641,7 @@ export class UltrixOgpClient {
     }
     this.transition('connected', null)
     this.clearConnectTimer()
+    this.startLiveness()
     const resolve = this.connectResolve
     this.connectResolve = null
     this.connectReject = null
@@ -858,9 +873,64 @@ export class UltrixOgpClient {
     this.finishDisconnected(error.message, error)
   }
 
+  /**
+   * Watches a connected router. A link that goes away without closing (a cable pulled, a switch
+   * or the router losing power) sends nothing, and the operating system's own keepalive notices
+   * only after hours: the router read Ready for minutes while a Take went nowhere (the owner's
+   * report, December 14, 2026). After `livenessIdleMs` with nothing received the client asks the
+   * router for one small value; with still nothing `livenessTimeoutMs` after that, the connection
+   * is failed, and whoever holds the client reconnects. A link lost before the router's first
+   * answer to that question (the first seconds of a connection) is not noticed this way.
+   */
+  private startLiveness(): void {
+    this.stopLiveness()
+    const idleMs = this.options.livenessIdleMs ?? LIVENESS_IDLE_MS
+    const timeoutMs = this.options.livenessTimeoutMs ?? LIVENESS_TIMEOUT_MS
+    this.lastReceivedAt = Date.now()
+    this.livenessProbeAt = null
+    this.livenessProven = false
+    this.livenessTimer = setInterval(
+      () => {
+        if (this.phase !== 'connected') return
+        const now = Date.now()
+        if (this.livenessProbeAt !== null) {
+          if (now - this.livenessProbeAt < timeoutMs) return
+          // Only a router that has answered this question on this connection is failed for not
+          // answering it: one that never does is left as it was before, and asked again later.
+          if (this.livenessProven) {
+            this.failConnection(
+              new Error('Ultrix OGP router stopped answering'),
+              'router-silent',
+            )
+            return
+          }
+          this.livenessProbeAt = null
+          this.lastReceivedAt = now
+          return
+        }
+        if (now - this.lastReceivedAt < idleMs) return
+        try {
+          this.write(encodeValueRequest({ oid: CONTROL_READY_OID }))
+          this.livenessProbeAt = now
+        } catch (error) {
+          this.failConnection(new Error(`Ultrix OGP socket error: ${errorMessage(error)}`))
+        }
+      },
+      Math.max(50, Math.min(1000, Math.floor(Math.min(idleMs, timeoutMs) / 2))),
+    )
+    this.livenessTimer.unref?.()
+  }
+
+  private stopLiveness(): void {
+    if (this.livenessTimer !== null) clearInterval(this.livenessTimer)
+    this.livenessTimer = null
+    this.livenessProbeAt = null
+  }
+
   private finishDisconnected(message: string | null, cause?: Error): void {
     this.connectionGeneration += 1
     this.clearConnectTimer()
+    this.stopLiveness()
     const error = cause ?? new Error(message ?? 'Ultrix OGP client disconnected')
     this.requests.rejectAll(error)
     this.bufferSubscriptionRoutes = false
