@@ -1,6 +1,6 @@
 # Flanders
 
-Module ID `flanders-monitor`, version 0.3.2. Presses keys on Flanders Scientific (FSI) monitors from
+Module ID `flanders-monitor`, version 0.4.0. Presses keys on Flanders Scientific (FSI) monitors from
 Hubble buttons, the same keys FSI's "Flanders Controls" Stream Deck scripts press. It is a workspace
 module: add it once, and its **Flanders** page lists every monitor. It needs a Hubble with module
 windows (`module-page-windows-v1`); 0.2.1 is the last version for Hubble before that.
@@ -25,9 +25,10 @@ other apps** looks at this Mac's connections for each monitor and shows who is c
 contacting any monitor. Monitors are saved in the workspace's `monitor-plan` module document, so they
 travel with workspace export and import.
 
-Hubble draws every general piece of the page, from the page kit (`module-page-kit-v1`), and the
-page keeps no copy of its own for an older Hubble. The page's stylesheet places the pieces and
-draws none of them:
+From 0.4.0 Hubble draws every general piece of the page, from the page kit (`module-page-kit-v1`),
+and the page keeps no copy of its own for an older Hubble: a Hubble before 2.4.0-beta.14 refuses
+this version and keeps the one before. The page's stylesheet places the pieces and draws none of
+them:
 
 - **Header, toolbar and footer**: Hubble's strips. The header's status is Hubble's dot and words.
 - **Buttons**: **Add monitor** is the main action and **Check for other apps** an outlined one.
