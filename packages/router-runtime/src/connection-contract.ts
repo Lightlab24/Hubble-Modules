@@ -126,8 +126,13 @@ export interface RouterConnectionManagerContract {
     request: RossSwp08DestinationPageRequest,
   ): RossSwp08DestinationPage
   subscribeRouteState(connectionId: string, listener: RouterRouteStateListener): () => void
+  /**
+   * `inOrder` asks for one crosspoint at a time, stopping at the first failure, where a caller
+   * needs that result; a router that already sends so ignores it.
+   */
   routeCrosspoints(
     request: RossSwp08RouteCrosspointsRequest,
+    options?: { readonly inOrder?: boolean },
   ): Promise<RossSwp08RouteCrosspointsResult>
   interrogateRouteTargets(
     request: RossSwp08InterrogateRequest,

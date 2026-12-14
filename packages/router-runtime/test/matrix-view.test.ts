@@ -18,6 +18,7 @@ import {
   matrixAddressOf,
   matrixColumnId,
   matrixColumnsMatching,
+  matrixDragPress,
   matrixMark,
   matrixPress,
   matrixRangePress,
@@ -237,6 +238,71 @@ describe("matrixPress", () => {
     expect(
       press(5, 9, { staged: staged(5, 3, ALL, "sending") }).replaces,
     ).toEqual([]);
+  });
+});
+
+describe("matrixDragPress (a crosspoint a drag crossed)", () => {
+  const cross = (
+    destination: number,
+    source: number,
+    extra: {
+      levels?: readonly number[];
+      staged?: ReadonlyMap<string, RouteCellOverlay>;
+      ownStaging?: boolean;
+    } = {},
+  ) =>
+    matrixDragPress({
+      destination,
+      source,
+      levels: extra.levels ?? ALL,
+      routes,
+      staged: extra.staged ?? none,
+      failed: none,
+      ownStaging: extra.ownStaging ?? false,
+    });
+
+  it("stages the source as a press does", () => {
+    expect(cross(5, 3, { levels: [1, 2] })).toMatchObject({
+      action: "stage",
+      changes: [{ destination: 5, levels: [1, 2], source: 3 }],
+      replaces: [],
+    });
+  });
+
+  it("takes nothing back: a crosspoint this source is staged on is left as it is", () => {
+    expect(cross(5, 3, { staged: staged(5, 3) })).toMatchObject({
+      action: "none",
+      changes: [],
+    });
+  });
+
+  it("leaves a source already routed alone", () => {
+    expect(cross(5, 7).action).toBe("none");
+  });
+
+  it("moves a route this drag staged along the row, without the question", () => {
+    expect(
+      cross(5, 3, { staged: staged(5, 9, [1, 2]), ownStaging: true }),
+    ).toMatchObject({
+      action: "stage",
+      changes: [{ destination: 5, levels: ALL, source: 3 }],
+      replaces: [],
+    });
+  });
+
+  it("keeps the levels staged from another source before the drag", () => {
+    expect(cross(5, 3, { staged: staged(5, 9, [1, 2]) })).toMatchObject({
+      action: "stage",
+      changes: [{ destination: 5, levels: ALL.slice(2), source: 3 }],
+      replaces: [],
+    });
+    expect(cross(5, 3, { staged: staged(5, 9) }).action).toBe("none");
+  });
+
+  it("replaces a route on its way without asking, as a press does", () => {
+    expect(
+      cross(5, 3, { staged: staged(5, 9, ALL, "sending") }),
+    ).toMatchObject({ action: "stage", replaces: [] });
   });
 });
 

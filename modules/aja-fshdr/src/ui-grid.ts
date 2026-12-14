@@ -482,7 +482,14 @@ export async function createGrid(options: GridOptions) {
     // empty, so going from one to the other is a change too.
     const add = (rowId: string, columnId: string, value: string, from?: string, blank = false) => {
       const key = rowId + '/' + columnId, before = from ?? valueOf(store.shown, rowId, columnId);
-      if (claimed.has(key) || (value === before && blank === isBlank(store.shown, rowId, columnId))) return;
+      if (claimed.has(key)) return;
+      if (value === before && blank === isBlank(store.shown, rowId, columnId)) {
+        // Putting back what the plan holds is no change to save, but it settles a refused draft the cell shows: a fill, a
+        // paste or a pick that lands there replaces what was refused, as typing over it does. Before, it was dropped and the
+        // refused value stayed with its red outline.
+        if (store.invalid.has(key)) store.discard(rowId, columnId);
+        return;
+      }
       claimed.add(key); changes.push({ rowId, columnId, value, expected: before, ...(blank ? { blank } : {}) });
     };
     // Decision 39: a name cleared now keeps the unit's own name beside it, so a later rename at the unit can be told from it. A

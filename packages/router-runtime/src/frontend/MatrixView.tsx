@@ -34,7 +34,10 @@
  *   presses that source for every selected destination (`matrixRangePress`); without it a
  *   Shift-press only selects. For routes, a press that would replace a route staged from another
  *   source asks "Replace the staged route to …?" in Hubble's dialog first, and `onPress` hears of
- *   it only on Replace route.
+ *   it only on Replace route. A drag across crosspoints presses each one it crosses, on both
+ *   subjects (`matrixDragPress`): it routes or stages as a press does, takes nothing back, asks
+ *   nothing, and replaces a staged route only where the same drag staged it. Shift and a drag
+ *   selects a range.
  * - `onError`: a kit piece could not load; show it as the page shows failures.
  * - `onRefusal`: Hubble's sheet did not take a gesture. Nothing failed: the page says it on its
  *   last line, never in a toast.
@@ -100,6 +103,7 @@ import {
   matrixAddressOf,
   matrixColumnId,
   matrixColumnsMatching,
+  matrixDragPress,
   matrixMark,
   matrixPress,
   matrixRangePress,
@@ -463,6 +467,9 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
     subject,
   };
 
+  // The destinations the drag in hand has staged, so it may move a row's route along with it.
+  const dragStaged = useRef(new Set<number>());
+
   // A press that would replace a route staged from another source, waiting on the question.
   const [asking, setAsking] = useState<MatrixPress | null>(null);
 
@@ -470,6 +477,24 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
     (destination: number, source: number, how?: MatrixCrosspointPress) => {
       const current = latest.current;
       if (!current.editable) return;
+      // A drag across the sheet: each crosspoint it crosses is routed (or staged, or added to
+      // the salvo) as a press would, and none is taken back. It asks nothing: it replaces only
+      // what this same drag staged.
+      if (how?.drag === true) {
+        const crossed = matrixDragPress({
+          destination,
+          source,
+          levels: current.ticked,
+          routes: current.routes,
+          staged: current.staged,
+          failed: current.failed,
+          ownStaging: dragStaged.current.has(destination),
+        });
+        if (crossed.action === "stage") dragStaged.current.add(destination);
+        current.onPress(crossed);
+        return;
+      }
+      dragStaged.current.clear();
       // Without ranges, a Shift-press only selects.
       if (!matrixTakesPress(current.rangePress, how)) return;
       // A selection in this source's column with this crosspoint in it (Enter or Space), or a
@@ -578,6 +603,11 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
     if (root === null || viewport === null) return;
     let cancelled = false;
     let mounted: SpreadsheetControls | null = null;
+    // Each press of the pointer starts a drag of its own.
+    const startDrag = (): void => {
+      dragStaged.current.clear();
+    };
+    root.addEventListener("pointerdown", startDrag, true);
     void mountSpreadsheetControls({
       root,
       viewport,
@@ -614,18 +644,25 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
         reveal: (destination, source) => revealRef.current(destination, source),
       }),
       // Nothing is typed into a crosspoint: a press is its only change. Hubble calls this for a
-      // pointer press released on the same crosspoint, or Enter or Space on the active one; a
-      // press dragged into a range is a selection and presses nothing. A Shift-press selects the
+      // pointer press released on the same crosspoint, or Enter or Space on the active one, and
+      // for each crosspoint a drag crosses. A Shift-press selects the
       // range from the active crosspoint to it and then comes here with { range: true }; without
       // rangePress (Salvos as Matrix) that presses nothing.
       onEdit: () => undefined,
+      // A drag presses each crosspoint it crosses (`{ drag: true }`), and selects no range. A
+      // Hubble from before that option selects on a drag, as it did, and presses nothing.
+      crosspointDrag: "press",
       onCellAction: ({ rowId, columnId }, how) => {
         const address = matrixAddressOf(rowId, columnId);
         if (address !== null)
           press(
             address.destination,
             address.source,
-            how?.range === true ? { range: true } : undefined,
+            how?.drag === true
+              ? { drag: true }
+              : how?.range === true
+                ? { range: true }
+                : undefined,
           );
       },
       onError: (error) => {
@@ -649,6 +686,7 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
     );
     return () => {
       cancelled = true;
+      root.removeEventListener("pointerdown", startDrag, true);
       mounted?.dispose();
       controlsRef.current = null;
     };
