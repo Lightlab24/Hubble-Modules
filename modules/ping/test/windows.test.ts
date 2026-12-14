@@ -384,18 +384,19 @@ describe("the Ping page in several windows", () => {
     expect(two.errors).toHaveLength(1);
   });
 
-  it("doesn't report a clash for an edit made over a value that was refused here", async () => {
+  it("keeps a name another window gave a device too, with no message", async () => {
     const module = await runModule([device("a", "Router", "10.0.0.1"), device("b", "Switch", "10.0.0.2")]);
     const [one, two] = [await openWindow(module), await openWindow(module)];
     two.hold();
     one.type([{ rowId: "b", columnId: "name", value: "Core" }]);
     await settled(module, [one]);
-    // The second window hasn't heard: "Core" looks free to it, and its next name is typed over that.
+    // The second window hasn't heard, gives another device the same name, then types over it.
     expect(two.type([{ rowId: "a", columnId: "name", value: "Core" }])).toBe(true);
+    expect(module.saved().devices.map((row) => valueOf(row, "name"))).toEqual(["Router", "Core"]);
     expect(two.type([{ rowId: "a", columnId: "name", value: "Core 2" }])).toBe(true);
     two.release();
     await settled(module, [one, two]);
-    expect(two.errors).toEqual(["Another device is already called Core. Buttons pick devices by name."]);
+    expect(two.errors).toEqual([]);
     expect(module.saved().devices.map((row) => valueOf(row, "name"))).toEqual(["Core 2", "Core"]);
     expect(two.clashes).toEqual([]);
   });
