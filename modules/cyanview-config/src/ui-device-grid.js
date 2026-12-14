@@ -40,6 +40,51 @@
     const waiting = blankDeviceList().length, offline = devices.filter(d => d.online === false).length;
     return { ...group, footer: { text: plural(devices.length, 'managed device') + (waiting ? ' · ' + waiting + ' planned' : ''), ...(offline ? { warning: offline + ' offline' } : {}) } };
   }
+  // ── The Columns list ──
+  // Devices has Hubble's Columns editor on its toolbar, as the camera sheets have (asked Dec 14, 2026: "where are the
+  // ocllumn editors from devices?"): a Show tick for each column, each lane's Expanded / Collapsed word, and its When
+  // collapsed ticks. The number, the name and the bin always stay and are not listed.
+  const deviceLaneIds = ['device', 'lan', 'wan', 'state'];
+  const deviceColumnLane = column => deviceLaneIds.find(lane => deviceLaneGroup(lane).columns.some(item => item.id === column));
+  function deviceColumnItems() {
+    return deviceLaneIds.map(lane => {
+      const group = deviceLaneGroup(lane);
+      return { id: 'section:' + lane, label: group.label, expanded: group.expanded,
+        fields: group.columns.map(column => ({ id: column.id, label: lane === 'wan' && column.id === 'wan' ? 'WAN summary' : column.label, visible: !deviceColumnHidden(column.id), shownWhenCollapsed: group.collapsedColumnIds.includes(column.id) })) };
+    });
+  }
+  function redrawDeviceColumns() { renderDeviceSheet(); deviceColumnsEditor?.refresh?.(); remember(); }
+  function changeDeviceVisibility(changes) {
+    const hidden = new Set(deviceSheet.hidden ?? []);
+    for (const { id, visible } of changes) {
+      const lane = String(id).startsWith('section:') ? id.slice(8) : '';
+      for (const column of lane ? deviceLaneGroup(lane).columns.map(item => item.id) : [id]) { if (visible) hidden.delete(column); else hidden.add(column); }
+    }
+    deviceSheet.hidden = [...hidden];
+    redrawDeviceColumns();
+  }
+  function changeDeviceShownWhenCollapsed(changes) {
+    const kept = { ...deviceSheet.kept };
+    for (const { id, shownWhenCollapsed } of changes) {
+      const lane = deviceColumnLane(id);
+      if (!lane) continue;
+      const now = kept[lane] ?? deviceLaneGroup(lane).collapsedColumnIds;
+      kept[lane] = shownWhenCollapsed ? [...new Set([...now, id])] : now.filter(column => column !== id);
+    }
+    deviceSheet.kept = kept;
+    redrawDeviceColumns();
+  }
+  let deviceColumnsEditor = null;
+  function mountDeviceColumns() {
+    const place = root.querySelector('[data-device-columns]');
+    if (!place || deviceColumnsEditor) return;
+    deviceColumnsEditor = {};
+    void mountSpreadsheetColumnEditor({ root: place, getItems: deviceColumnItems,
+      onVisibilityChange: (id, visible) => changeDeviceVisibility([{ id, visible }]), onVisibilityChanges: changeDeviceVisibility,
+      onExpandedChange(item, expanded) { const lane = String(item).slice(8); if (deviceLaneIds.includes(lane)) { deviceSheet[lane + 'Open'] = expanded; redrawDeviceColumns(); } },
+      onShownWhenCollapsedChanges: changeDeviceShownWhenCollapsed,
+    }).then(controls => { deviceColumnsEditor = controls; }, error => { deviceColumnsEditor = null; sheetProblem(error, sheetNotSetUp('Devices')); });
+  }
   /** A fold, or a choice of what stays, from a lane's header. */
   function changeDeviceLane(id, next) {
     const before = deviceLaneGroup(id), kept = [...next.collapsedColumnIds];
@@ -104,6 +149,8 @@
       if (seen.has(key)) part.controls?.refresh();
       else { part.gone = true; part.controls?.dispose(); part.slot.remove(); deviceLaneParts.delete(key); }
     }    mountDeviceResize(table);
+    mountDeviceColumns();
+    deviceColumnsEditor?.refresh?.();
     deviceResize?.controls?.refresh();
   }
   // A column's edge drags to a width, as on the camera sheets, and the width is kept (deviceSheet.widths). Until

@@ -187,11 +187,14 @@ the colluumn width").
 - **Devices' lanes** each say what they keep, from the header's menu (secondary press › Shown when collapsed): LAN IP
   settings and WAN settings kept a fixed column each, and Device and State did not fold at all. Collapsed, Device
   keeps Serial and Status beside the number and name, which always stay, and State keeps Cameras and Sync, until
-  chosen otherwise. A lane told to keep nothing keeps its usual column, so its header stays. Devices has no Columns
-  list of its own.
+  chosen otherwise. A lane told to keep nothing keeps its usual column, so its header stays.
+- **Devices has a Columns list** on its toolbar, beside LAN address ("where are the ocllumn editors from devices?"):
+  a Show tick for each column, each lane's Expanded / Collapsed word, and its When collapsed ticks. The number, the
+  name and the bin always stay and are not listed. The found rows and the New device row follow whichever Device
+  columns show; with Base IP not shown, the address to add leads the rest of that row.
 - **A Devices column's edge drags to a width**, or takes the arrow keys with the edge focused, as on the camera sheets.
   The number and the bin keep their width.
-- Kept on this Mac with the page's place (`remiView.devices.widths`, `.kept`, `.deviceOpen`, `.stateOpen`), as the LAN
+- Kept on this Mac with the page's place (`remiView.devices.widths`, `.kept`, `.hidden`, `.deviceOpen`, `.stateOpen`), as the LAN
   and WAN folds are: not in the project, so nothing new is exported. Configuration's kept columns are in the project's
   layout as before (`cameraLayouts.__camera-setup__.groups`), now with `controller`.
 - Not done: Panel settings, Defaults, Firmware and Projects have no lanes that fold, so there is nothing to keep there.
