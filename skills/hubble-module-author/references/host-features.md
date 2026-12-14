@@ -133,6 +133,7 @@ The same list is in the SDK as `MODULE_HOST_FEATURE_CATALOG`.
 - `module-spreadsheet-search-v1` (Hubble 2.4.0-beta.1): The Button Matrix's search field: find cells, or keep only matching rows or columns. See [spreadsheet controls](spreadsheet-controls.md).
 - `module-spreadsheet-cell-states-v1` (Hubble 2.4.0-beta.14): cellStates: true has Hubble draw each cell's state: read-only, not sent, stale, needs attention, not valid and a reported status. See [spreadsheet controls](spreadsheet-controls.md).
 - `module-spreadsheet-lanes-v1` (Hubble 2.4.0-beta.14): A grid marked data-hubble-lanes is drawn as lanes: planes, gaps, a header with a status and a switch, a footer and row headings. See [spreadsheet controls](spreadsheet-controls.md).
+- `module-spreadsheet-empty-lanes-v1` (Hubble 2.4.0-beta.14): A lane that shows no column is its header alone, with the switch under the name, and its controls say how wide that is. See [spreadsheet controls](spreadsheet-controls.md).
 - `module-spreadsheet-history-v1` (Hubble 2.4.0-beta.1): history: true has Hubble keep undo and redo for the grid. See [spreadsheet controls](spreadsheet-controls.md).
 
 ## Tables Hubble draws

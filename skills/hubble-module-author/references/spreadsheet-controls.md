@@ -581,10 +581,30 @@ await mountSpreadsheetColumnGroup({
 | `swatch`   | The lane's identity colour, a 3px bar right before the name (a CSS colour of yours)             |
 | `footer`   | The strip under the lane: `text` in field-name grey, `warning` in the warning colour            |
 | `toggle`   | An on/off switch alone at the far right. A press calls `onChange` with `checked` flipped        |
+| `empty`    | The lane shows none of its columns (`module-spreadsheet-empty-lanes-v1`): its header alone      |
 
 Hubble draws the header in one order: collapse box, dot, name, sub-label, state words, the
 `+N columns` chip while collapsed, then space, then the switch. A group whose
 `collapsedColumnIds` holds every column has nothing to hide, so it gets no collapse box.
+
+**A lane that shows no column is its header alone** (`module-spreadsheet-empty-lanes-v1`).
+That is a lane collapsed with no column kept, or one whose every column the operator hid,
+which only the page knows: say it with `empty: true`. Hubble draws such a header on two
+lines, the collapse box, dot, name, state words and `+N` on the first and the switch under
+the name on the second, and leaves out the sub-label and the chip's word. Keep one empty
+column under the header, as for any group, and give its track the header's width:
+
+```ts
+const width = header.emptyWidth?.() || ownWidth; // Hubble's measure, in the grid's pixels
+placeholderTrack.style.width = `${width}px`;
+```
+
+Call `emptyWidth()` while laying the grid out, once the header cell is in the grid. It draws
+the header from `getGroup()` first, answers in the grid's own pixels at any zoom, includes the
+padding of the cell that holds the header, and answers 0 for a lane that shows columns. A
+Hubble without the feature has no `emptyWidth`, so keep a width of your own for it. Do not
+size an empty lane from its label: every module's empty lane is then the same, and no wider
+than its header. The lane's footer gets the same width, so its words are cut short there.
 
 **Mark the cells.** `spreadsheetLaneCell` writes the words for `data-hubble-lane`:
 

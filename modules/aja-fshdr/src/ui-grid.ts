@@ -387,7 +387,9 @@ export async function createGrid(options: GridOptions) {
     const group = groupById.get(id)!;
     // The first settings section stands apart from the columns that name the row; the rest join it. Its footer counts what waits.
     const first = shownGroups()[0] === id;
-    return { id, label: group.label, columns: fieldsOfGroup(id).map(f => ({ id: f.id, label: f.label, fill: 'copy' })), expanded: !!view().expanded[id], collapsedColumnIds: view().collapsed[id] ?? group.collapsed, ...(laned() ? { separate: first, ...(first ? { footer: waitingFooter() } : {}) } : {}) };
+    // A section whose every column is hidden shows none, open or not: Hubble draws it as its header alone (module-spreadsheet-empty-lanes-v1).
+    const empty = !shownFields().some(f => f.group === id);
+    return { id, label: group.label, columns: fieldsOfGroup(id).map(f => ({ id: f.id, label: f.label, fill: 'copy' })), expanded: !!view().expanded[id], collapsedColumnIds: view().collapsed[id] ?? group.collapsed, ...(laned() ? { separate: first, ...(empty ? { empty } : {}), ...(first ? { footer: waitingFooter() } : {}) } : {}) };
   }
   /** The lane over the columns that name each row. It has nothing to hide, so Hubble gives it no collapse box. */
   function identityDescriptor(): SpreadsheetColumnGroup {
@@ -759,7 +761,9 @@ export async function createGrid(options: GridOptions) {
     for (const id of groupOrder) {
       const th = groupHeaders.get(id)!, placeholder = placeholders.get(id)!, group = groupById.get(id)!;
       th.scope = 'colgroup'; th.hidden = false; th.colSpan = Math.max(1, inGroup(id).length);
-      if (isEmpty(id)) { const w = Math.max(180, group.label.length * 8 + 50); placeholder.track.style.width = w + 'px'; width += w; }
+      // A section that shows no column is as wide as Hubble's header for it, and nothing wider (module-spreadsheet-empty-lanes-v1).
+      // A Hubble without the feature has no emptyWidth, and the section keeps the strip it had there.
+      if (isEmpty(id)) { const w = groupControls.get(id)?.emptyWidth?.() || Math.max(180, group.label.length * 8 + 50); placeholder.track.style.width = w + 'px'; width += w; }
       groupControls.get(id)?.refresh();
     }
     table.style.width = width + 'px';
