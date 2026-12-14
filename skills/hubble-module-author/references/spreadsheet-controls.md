@@ -697,7 +697,10 @@ cell.setAttribute(
   for an operator who asked for reduced motion. The picture is of the element the grid
   scrolls in and lies over the page while it moves, so anything the page floats over its
   grid, such as an empty-state card, is not seen for those 140 ms: put such a thing inside
-  the element that scrolls.
+  the element that scrolls. Hubble finds that element from the lane's header, as the nearest
+  box around it that does not show what overflows it sideways, and cuts the picture to the
+  grid's rows, so your toolbar above the grid does not move with a lane wherever you wrote
+  `data-hubble-lanes`.
 - **These rules are important.** A page's stylesheet from before lanes may be heavier than
   Hubble's, so what makes a lane a lane (the plane, the gap, no grid lines, the row tints,
   the selection outline) is marked `!important`. Text colour, padding and sizes stay yours.
