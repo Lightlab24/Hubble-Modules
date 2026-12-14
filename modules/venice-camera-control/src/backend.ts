@@ -1,7 +1,7 @@
 import { createModuleDocumentClient, ModuleDocumentConflictError, ModuleDocumentValueSchema, type HubbleModule, type ModuleJsonValue } from '@hubble/module-sdk';
 import { CameraClient, CameraOfflineError } from './camera-client.js';
 import { pingCamera } from './camera-ping.js';
-import { alertChoices, applyMutation, fieldById, fields, liveOn, readFieldIds, same, sameValue, validateDocument, type CameraDocument, type Mutation, type Camera, type Field } from './model.js';
+import { alertChoices, applyMutation, cameraLabel, fieldById, fields, liveOn, readFieldIds, same, sameValue, validateDocument, type CameraDocument, type Mutation, type Camera, type Field } from './model.js';
 import { readFields, decodeField, writeField, fieldProperties, baseIsoChoices, ndChoices, recordingProperties, recordingState, recordingSignals, clipNameProperty } from './protocol.js';
 import { presetLabel, applyPresetMutation, defaultPresetDocument, modeFieldIds, planSend, presetById, presetFields, resolvedValues, validatePresetDocument, type PresetDocument, type PresetMutation } from './presets-model.js';
 export interface Observation { state:'offline'|'online'|'error'; host:string; values:Record<string,string>; choices:Record<string,{value:string;label:string}[]>; updatedAt?:string; errors:Record<string,string>; sending:string[]; queued:string[]; live?:boolean; recording?:string }
@@ -18,7 +18,9 @@ export function createBackend(context:Parameters<HubbleModule['createInstance']>
   let latestRevision:string|null=null,sequence=0,plan:CameraDocument|undefined;
   let presetsRevision:string|null=null,presetDoc:PresetDocument|undefined;
   const presetSends:PresetSends={},presetJobs=new Map<string,AbortController>(),sendingRows=new Set<string>();
-  const cameraSummary=():CameraSummary[]=>plan?.cameras.map(row=>({id:row.id,name:row.values['camera-name']??'',host:row.values['camera-host']??'',login:!!(row.values['camera-username']&&row.values['camera-password'])}))??[];
+  // A camera is named in the Presets page's menus and lines by what it is called (cameraLabel): its name may be blank,
+  // and a menu item with no words is refused by Hubble, which stops the Presets tab from opening.
+  const cameraSummary=():CameraSummary[]=>plan?.cameras.map(row=>({id:row.id,name:cameraLabel(row),host:row.values['camera-host']??'',login:!!(row.values['camera-username']&&row.values['camera-password'])}))??[];
   // Clock-based so it keeps rising across a worker restart. The page uses it to ignore state that arrives late.
   const waiters=new Set<()=>void>();
   const publish=()=>{sequence=Math.max(sequence+1,Date.now());context.publishState({phase:'ready',message:null,observedAt:new Date().toISOString(),values:{revision:latestRevision,presetsRevision,sequence,observations:ModuleDocumentValueSchema.parse(observations),cameras:ModuleDocumentValueSchema.parse(cameraSummary()),presetSends:ModuleDocumentValueSchema.parse(presetSends)}});for(const wake of [...waiters])wake();};
