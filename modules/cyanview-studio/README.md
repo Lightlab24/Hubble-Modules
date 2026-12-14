@@ -1,6 +1,6 @@
 # CyanView Studio
 
-Official module `hubble-cyanview-studio`, version **1.0.0**, using stable Hubble module API **1**.
+Official module `hubble-cyanview-studio`, version **1.1.5**, using stable Hubble module API **1**.
 CyanView Studio HTTP feed discovery and selection.
 
 ## Source ownership
