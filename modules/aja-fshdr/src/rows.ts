@@ -82,7 +82,7 @@ export function restoredName(observed: Observed, unit: Unit, fieldId: string, as
  * Owner decision 43 ("It should just stay pending. The router, when it gets back online, that's when you can send it."): a
  * name cleared while its unit is not live keeps nothing beside it, and takes effect when the unit is back: the first name it
  * reports is kept (reportedEdits), so the blank stays, and a rename made while it was away is not followed. Until then the
- * blank waits as any setting staged for a unit that is not live does: Hubble's Waiting state (ui-grid.ts, stated), and a
+ * blank waits as any setting staged for a unit that is not live does: Hubble's Pending state (ui-grid.ts, stated), and a
  * change Not sent counts and lists, which its Discard takes back (waitingClears, clearTakenBack; frontend.ts). A blank
  * marked to follow a new unit's first name (decision 45) is not waiting: it is no clear of the unit's name.
  */

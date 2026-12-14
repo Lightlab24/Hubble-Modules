@@ -1099,7 +1099,7 @@ test('a name cleared while its unit is offline waits for the unit, and takes eff
     assert.ok(store.submit(clearing(store.document, h.observed(), 'unit-name')), store.error);
     assert.ok(store.submit(clearing(store.document, h.observed(), 'ChannelName2')), store.error); await store.whenSaved();
     assert.equal(h.plan().units[0]!.values['unit-name'], ''); assert.equal(h.plan().units[0]!.values.ChannelName2, ''); assert.equal(h.plan().units[0]!.cleared, undefined);
-    // Each waits for the unit, as a setting staged for a unit that is not live does (the page's Waiting state); nothing else does.
+    // Each waits for the unit, as a setting staged for a unit that is not live does (the page's Pending state); nothing else does.
     assert.equal(rows.clearPending(h.observed(), unit(), 'unit-name'), true); assert.equal(rows.clearPending(h.observed(), unit(), 'ChannelName2'), true);
     assert.equal(rows.clearPending(h.observed(), unit(), 'ChannelName3'), false, 'a name that is not blank does not wait');
     assert.equal(shownName(h.observed(), unit()), ''); assert.equal(shownLabel(h.observed(), unit(), 2), '');
@@ -1269,7 +1269,7 @@ function clearingOf(doc: FsDocument, observed: Observed, unitId: string, fieldId
   ] };
 }
 test('a name cleared on a row with no unit yet, with no address or one an earlier row has, waits for the first unit the row reaches: its name is kept and the blank stays, and Undo and Redo of the address keep it so', async () => {
-  // Review of decisions 43 and 45: the Waiting tag on such a row promised a clear that the first address then threw away, as if
+  // Review of decisions 43 and 45: the Pending tag on such a row promised a clear that the first address then threw away, as if
   // the unit it reached were another one.
   const a = await fakeUnit({ name: 'Truck A' }), b = await fakeUnit({ name: 'Bench Two' }), c = await fakeUnit({ name: 'Desk C' });
   b.change('eParamID_Vid2_ChannelName', 'CAM B');
@@ -1310,7 +1310,7 @@ test('a name cleared on a row with no unit yet, with no address or one an earlie
   } finally { await h.stop(); await a.close(); await b.close(); await c.close(); }
 });
 test('names waiting for their unit are changes not sent: they are listed and counted with the settings staged for it, and Discard takes them back, so the names are the unit’s again', async () => {
-  // Review of decision 43: the cells showed Waiting as a staged setting does, but Not sent did not list them and Discard all
+  // Review of decision 43: the cells showed Pending as a staged setting does, but Not sent did not list them and Discard all
   // left them waiting.
   const first = await fakeUnit({ name: 'Truck A' }), port = Number(first.host.split(':')[1]), h = host(planFor(first));
   let back: FakeUnit | undefined;

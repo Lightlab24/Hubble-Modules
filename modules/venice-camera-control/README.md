@@ -34,7 +34,7 @@ it cannot. Each part is checked when the page opens, and none is required:
   says what it holds and any value to pick again.
 - **Cell states** (`module-spreadsheet-cell-states-v1`). A change a camera does not have yet
   says **Not sent**. A change staged for a camera that is not connected now shows in its
-  cell, dimmed, and says **Waiting**; before, that cell was blank and the change showed only
+  cell, dimmed, and says **Pending**; before, that cell was blank and the change showed only
   in the list. Connection is a dot and a word. Recording keeps the tally's own red. A value
   that was refused keeps what was typed, with the reason. On Presets, each setting the
   chosen preset would change on the camera says **Not sent**, and a value a setting does not
@@ -166,7 +166,7 @@ header has the earlier column search, which only filters by setting name.
 
 While the page is open, each camera with an address gets a 4-byte ping about every 3
 seconds, with no login. A camera that stops answering shows Offline and blank, and can't be
-edited; a change already staged for it stays in its cell, marked Waiting, where Hubble draws
+edited; a change already staged for it stays in its cell, marked Pending, where Hubble draws
 cell states. When it answers again it is read once and goes back to Ready. Nothing staged is
 sent when a camera returns.
 
