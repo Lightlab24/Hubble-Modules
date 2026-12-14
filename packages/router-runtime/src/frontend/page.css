@@ -113,11 +113,6 @@ html[data-view="settings"] body {
 .router-group-name input {
   width: 100%;
 }
-/* Reserved whether or not there is a reason, so one appearing never moves the next group. */
-.router-group-name [data-hubble-field-error] {
-  display: block;
-  min-height: 1lh;
-}
 /* A mounted Hubble control sits in line with what is beside it. */
 .setting-switch,
 .router-kit-control {
