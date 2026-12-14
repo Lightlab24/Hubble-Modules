@@ -42,6 +42,12 @@ export class DraftStore {
   undo: Mutation[] = [];
   redo: Mutation[] = [];
   error = "";
+  /**
+   * Where `error` comes from. `cell`: a value this copy would not take, so its cell is marked and nothing was sent to
+   * be saved. `change`: another change this copy would not make, with nothing sent either. `save`: the workspace
+   * refused a save.
+   */
+  errorFrom: "" | "cell" | "change" | "save" = "";
   private next = 0;
   private running = false;
   private listeners = new Set<() => void>();
@@ -102,12 +108,14 @@ export class DraftStore {
       }
       this.pending.push({ id, operation, ...(entry ? { entry } : {}) });
       this.error = "";
+      this.errorFrom = "";
       this.emit();
       void this.drain();
       return true;
     } catch (error) {
       this.failure = error;
       this.error = error instanceof Error ? error.message : String(error);
+      this.errorFrom = operation.kind === "edit" && !operation.strict ? "cell" : "change";
       if (operation.kind === "edit" && !operation.strict)
         for (const edit of operation.edits) this.invalid.set(`${edit.rowId}/${edit.columnId}`, { edit, message: this.error });
       this.emit();
@@ -188,6 +196,7 @@ export class DraftStore {
   discard(rowId: string, columnId: string) {
     this.invalid.delete(`${rowId}/${columnId}`);
     this.error = "";
+    this.errorFrom = "";
     this.emit();
   }
 
@@ -202,6 +211,7 @@ export class DraftStore {
   private reject(item: Pending, error: unknown, refused = false) {
     const message = error instanceof Error ? error.message : String(error);
     this.error = message;
+    this.errorFrom = "save";
     if (item.entry) {
       this.undo = this.undo.filter((entry) => entry !== item.entry);
       this.redo = this.redo.filter((entry) => entry !== item.entry);

@@ -9,6 +9,11 @@ interface Pending { id:number; operation:Mutation; undoEntry?:Mutation; quiet?:b
 export class DraftStore {
   document:FsDocument; base:FsDocument; revision:string|null;
   pending:Pending[]=[]; invalid=new Map<string,InvalidDraft>(); undo:Mutation[]=[]; redo:Mutation[]=[]; error='';
+  /**
+   * Where `error` comes from. `cell`: a value this copy would not take, so its cells are marked and nothing was sent to be
+   * saved. `change`: another change this copy would not make, with nothing sent either. `save`: the workspace refused a save.
+   */
+  errorFrom:''|'cell'|'change'|'save'='';
   epoch=0;
   /** A save of this copy's was refused and it hasn't heard the plan since, so it may be showing an older one. */
   behind=false;
@@ -40,9 +45,9 @@ export class DraftStore {
       if(operation.kind==='edit')for(const edit of operation.edits){const key=edit.rowId+'/'+edit.columnId;this.invalid.delete(key);this.lastEdit.set(key,id);}
       let undoEntry:Mutation|undefined;
       if(remember){undoEntry=inverse(before,operation);this.undo.push(undoEntry);this.undo=this.undo.slice(-200);this.redo=[];}
-      this.pending.push({id,operation,undoEntry,...(quiet?{quiet}:{})});if(!quiet)this.error='';this.emit();void this.drain();return true;
+      this.pending.push({id,operation,undoEntry,...(quiet?{quiet}:{})});if(!quiet){this.error='';this.errorFrom='';}this.emit();void this.drain();return true;
     } catch(error) {
-      this.error=error instanceof Error?error.message:String(error);
+      this.error=error instanceof Error?error.message:String(error);this.errorFrom=operation.kind==='edit'?'cell':'change';
       if(operation.kind==='edit')for(const edit of operation.edits)this.invalid.set(edit.rowId+'/'+edit.columnId,{edit,message:this.error});
       this.emit();return false;
     }
@@ -108,9 +113,9 @@ export class DraftStore {
     return {...operation,edits};
   }
   /** A value the unit wouldn't take, caught before it is staged. The typed draft stays in the cell, marked, until it is corrected or discarded. */
-  refuse(edit:CellEdit,message:string){this.invalid.set(edit.rowId+'/'+edit.columnId,{edit,message});this.error=message;this.emit();}
-  discard(rowId:string,columnId:string){this.invalid.delete(rowId+'/'+columnId);this.error='';this.emit();}
-  private reject(item:Pending,error:unknown){if(item.quiet)return;const message=error instanceof Error?error.message:String(error);this.error=message;if(item.undoEntry)this.undo=this.undo.filter(entry=>entry!==item.undoEntry);if(item.operation.kind==='edit')for(const edit of item.operation.edits){if(!edit.value)continue;const key=edit.rowId+'/'+edit.columnId;if(this.lastEdit.get(key)===item.id)this.invalid.set(key,{edit,message,refused:true});}}
+  refuse(edit:CellEdit,message:string){this.invalid.set(edit.rowId+'/'+edit.columnId,{edit,message});this.error=message;this.errorFrom='cell';this.emit();}
+  discard(rowId:string,columnId:string){this.invalid.delete(rowId+'/'+columnId);this.error='';this.errorFrom='';this.emit();}
+  private reject(item:Pending,error:unknown){if(item.quiet)return;const message=error instanceof Error?error.message:String(error);this.error=message;this.errorFrom='save';if(item.undoEntry)this.undo=this.undo.filter(entry=>entry!==item.undoEntry);if(item.operation.kind==='edit')for(const edit of item.operation.edits){if(!edit.value)continue;const key=edit.rowId+'/'+edit.columnId;if(this.lastEdit.get(key)===item.id)this.invalid.set(key,{edit,message,refused:true});}}
   private async drain(){
     if(this.running)return;this.running=true;let refused=false;
     try {

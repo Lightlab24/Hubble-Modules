@@ -23,6 +23,12 @@ let statuses: Statuses = {};
 // Hubble delivers state on its own cycle, so an older copy can arrive after a newer reply.
 let newest = 0;
 let lastSaveError = "";
+/**
+ * Whether the store's newest refusal is only a value a cell would not take. The cell, red with the reason under it,
+ * and the status line say that, and no toast does: nothing failed. A device or monitor another window removed
+ * first is told, since what the operator sees changed under them.
+ */
+const cellRefusal = (store: { errorFrom: string; error: string }) => store.errorFrom === "cell" && !/ before /u.test(store.error);
 
 function adopt(next: StatusReply) {
   if (!next.statuses) return;
@@ -114,7 +120,7 @@ try {
       lastSaveError = store.error;
       // A save that failed keeps its value in the cell; the bar below offers Try again until it is settled.
       if (lastSaveError && refused.some((draft) => draft.message === lastSaveError)) report("Not saved", "error", `${lastSaveError} The value is kept in its cell: choose Try again below, or press ⌘Z to take it back.`);
-      else if (lastSaveError) report(lastSaveError);
+      else if (lastSaveError && !cellRefusal(store)) report(lastSaveError);
     }
     const monitors = store.document.monitors;
     const count = monitors.length;

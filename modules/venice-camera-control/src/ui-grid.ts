@@ -192,6 +192,8 @@ export async function createCameraGrid(options:GridOptions){
     const value=cellValue({rowId,columnId})?.value??'',list=field.choices.length?field.choices:observation(row)?.choices[field.id]??[];
     return list.find(c=>c.value===value)?.label??value;
   }
+  /** A camera with an address and no login cannot be read. Its empty Username and Password say so, and no toast does. */
+  const noLogin=(row:Camera,id:string)=>(id==='camera-username'||id==='camera-password')&&!valueOf(row,id)&&valueOf(row,'camera-host')?(id==='camera-username'?'No username':'No password')+', so this camera can’t be read':'';
   /** A setting this camera has been given here that it does not have yet. */
   const waiting=(row:Camera,field:Field)=>!!row.values[field.id]&&!sameValue(field,row.values[field.id],observation(row)?.values[field.id]);
   /** A staged setting the camera turned down the last time it was sent, and that is not on its way again. */
@@ -209,6 +211,7 @@ export async function createCameraGrid(options:GridOptions){
     const id=address.columnId,invalid=store.invalid.get(addressKey(address));
     // A refused value stays as typed, marked, with the reason, until it is corrected.
     if(invalid)return {...cell,value:invalid.edit.value,invalid:invalid.message};
+    const login=noLogin(row,id);if(login)return {...cell,invalid:login};
     if(id==='connection-status'){
       const state=observation(row)?.state;
       return {...cell,status:{tone:state==='online'?'healthy':state==='error'?'attention':'off',text:cell.value}};
@@ -703,8 +706,9 @@ export async function createCameraGrid(options:GridOptions){
     // The pointer is told the page's own words. A cell whose state Hubble draws is left to Hubble, which says the reason,
     // unless the page has a message of its own for it; the setting's note stays on its column's name.
     const told=!!definition&&(!isOnline(row)||waiting(row,definition));
-    say(cell,invalid?.message??obs?.errors[id]??(told?'':definition?definition.note:''));
-    setAttr(cell,'aria-label',(settingLabel(id)??id)+(flip?' for '+cameraLabel(row):'')+(invalid?': '+invalid.message:''));
+    const reason=invalid?.message??noLogin(row,id);
+    say(cell,reason||(obs?.errors[id]??(told?'':definition?definition.note:'')));
+    setAttr(cell,'aria-label',(settingLabel(id)??id)+(flip?' for '+cameraLabel(row):'')+(reason?': '+reason:''));
     const pending=!!definition&&isOnline(row)&&!!row.values[id]&&!sameValue(definition,row.values[id],obs?.values[id]);
     // `data-pending` and `data-failed` say to a check which cells wait and which were turned down; Hubble draws the states from getCell.
     setMark(cell,'pending',String(pending));setMark(cell,'failed',String(!!definition&&refused(row,definition)));
