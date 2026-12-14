@@ -290,8 +290,9 @@ feature for the following controls. Set `extendedEditing: true` on the grid
 adapter to enable clear and separate selections.
 
 - Delete and Backspace clear all selected editable cells in one `clear` batch.
-  A menu command can call `controls.clear()` for the same behavior. The empty
-  value lets the module decide how to clear a field and discard rejected drafts.
+  A menu command can call `controls.clear()` for the same behavior. Each cell
+  gets an empty value, also one that is already empty, so the module can discard
+  a rejected draft. See [a blank cell](#a-blank-cell) for what to do with it.
 - Hold Command on Mac or Ctrl elsewhere while clicking or dragging to add
   another selection. Copy writes quoted TSV with blank gaps and a Hubble
   clipboard format that preserves which cells were selected. With that format,
@@ -318,6 +319,33 @@ table. Expanding a group adds width to the grid, preserving earlier column
 positions and widths. The example styles its viewport's native scrollbar
 with a thin thumb and the dark grid palette. Patch Sheet's custom column widths and row heights are
 view state for the current page. Its native workbook has separate saved layout.
+
+### A blank cell
+
+Take the empty value and save it: Delete leaves a cell blank, and a blank is not a wrong
+value ([names and wording](naming.md#delete-leaves-a-cell-blank)). No feature is needed
+for it. What `getCell` returns for a blank cell says how it is drawn:
+
+```ts
+getCell({ rowId, columnId }) {
+  const row = rows.get(rowId);
+  const refused = drafts.get(`${rowId}/${columnId}`);
+  // A value typed wrong: kept as typed, with why it was refused.
+  if (refused) return { value: refused.value, invalid: refused.reason };
+  // Saved blank, and the row cannot work without it: still blank, with what the blank costs.
+  if (columnId === "output" && row.output === null)
+    return { value: "", invalid: "Output is not set, so this camera is not routed" };
+  // Saved blank, and nothing depends on it.
+  if (columnId === "name") return { value: row.name, blank: true };
+  return { value: String(row[columnId] ?? "") };
+}
+```
+
+- Keep a blank apart in what you save, as `null`, and never as `0` or the default. The
+  backend leaves undone what needs the cell, and only that.
+- `invalid` on a blank cell is the failure outline and the reason, as on a refused value.
+  The edit was not refused: the camera holds the blank, and Undo puts back what was there.
+- An emptied editor, a pasted blank and a Cut send the same empty value. Treat them alike.
 
 ## Undo kept by Hubble
 
