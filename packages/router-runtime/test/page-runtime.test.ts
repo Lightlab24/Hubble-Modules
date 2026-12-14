@@ -179,10 +179,39 @@ it("delivers sequenced feedback, acknowledges it, preserves another page, and ca
   ).rejects.toThrow("unavailable");
 });
 
+it("keeps a burst of a thousand events for a page and hands them over in order, a reply at a time", async () => {
+  const f = fixture(),
+    boot = await f.open();
+  // A salvo confirmed one crosspoint at a time: far more events than one reply holds.
+  for (let index = 0; index < 1100; index++)
+    f.state.observe({ matrix: 1, destination: 1, level: 1, source: 1 });
+  const sequences: number[] = [];
+  let after = boot.lastEventSequence;
+  let replies = 0;
+  while (sequences.length < 1100) {
+    const reply = (await f.runtime.call(
+      "poll",
+      { sessionId: boot.listenerId, afterSequence: after },
+      f.signal,
+    )) as { events: { sequence: number; event: { type: string } }[] };
+    replies += 1;
+    expect(reply.events.length).toBeGreaterThan(0);
+    expect(reply.events.length).toBeLessThanOrEqual(512);
+    expect(JSON.stringify(reply.events).length).toBeLessThanOrEqual(196608);
+    expect(reply.events.every(({ event }) => event.type === "observation")).toBe(true);
+    sequences.push(...reply.events.map(({ sequence }) => sequence));
+    after = sequences.at(-1)!;
+  }
+  expect(replies).toBeGreaterThan(1);
+  expect(sequences).toEqual(
+    Array.from({ length: 1100 }, (_, index) => boot.lastEventSequence + 1 + index),
+  );
+});
+
 it("restarts an overflowed stream, bounds sessions, and rejects foreign commands before dispatch", async () => {
   const f = fixture(),
     boot = await f.open();
-  for (let index = 0; index < 130; index++)
+  for (let index = 0; index < 8200; index++)
     f.state.observe({ matrix: 1, destination: 1, level: 1, source: 1 });
   const reply = (await f.runtime.call(
     "poll",
