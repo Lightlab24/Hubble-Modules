@@ -17,6 +17,7 @@ import {
   type RefObject,
 } from "react";
 import { useSheetRowHeight } from "./drawn-row-height.js";
+import { useSheetRowFollow } from "./sheet-row-follow.js";
 import { useSheetViewport } from "./sheet-viewport.js";
 
 import type { Salvo, SalvoEdit, SalvoRow } from "../salvos.js";
@@ -275,6 +276,9 @@ export function SalvoSheet({
   }, [destinationNames, destinations, mode, salvo, search]);
 
   const rowIds = useMemo(() => rows.map(({ id }) => id), [rows]);
+  // A key on a row scrolled out of the drawn rows: scroll so it is drawn (revealCell), and follow
+  // the cell an arrow key moves to (onSelection).
+  const follow = useSheetRowFollow({ viewport: viewportRef, grid: gridRef, rowIds, rowSize: rowHeight * laid });
   // As on the Routes sheet, + counts up through the numbers and − counts down, here for
   // destinations as well as sources; C copies.
   const hostColumns = useMemo<readonly SpreadsheetColumn[]>(
@@ -345,6 +349,8 @@ export function SalvoSheet({
       // Hubble writes "Mixed" where a salvo's levels differ, and a failed route's reason.
       cellStates: true,
       getRows: () => latest.current.rowIds,
+      revealCell: follow.revealCell,
+      onSelection: follow.onSelection,
       getColumns: () => latest.current.hostColumns,
       getCell: ({ rowId, columnId }): SpreadsheetCell | null => {
         const current = latest.current;
@@ -414,7 +420,7 @@ export function SalvoSheet({
       mounted?.dispose();
       controlsRef.current = null;
     };
-  }, []);
+  }, [follow]);
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current;

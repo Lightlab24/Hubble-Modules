@@ -17,6 +17,7 @@ import {
   type RefObject,
 } from "react";
 import { useSheetRowHeight } from "./drawn-row-height.js";
+import { useSheetRowFollow } from "./sheet-row-follow.js";
 import { useSheetViewport } from "./sheet-viewport.js";
 
 import type { RouterDestinationRow, RouterState } from "./router-state.js";
@@ -206,6 +207,14 @@ export function RoutesSheet({
     () => rows.map(({ address }) => String(address)),
     [rows],
   );
+  // A key on a row scrolled out of the drawn rows: scroll so it is drawn (revealCell), and follow
+  // the cell an arrow key moves to (onSelection).
+  const follow = useSheetRowFollow({
+    viewport: viewportRef,
+    grid: gridRef,
+    rowIds,
+    rowSize: rowHeight * laid,
+  });
   // Source numbers count: + steps to the next source and − to the one before, C copies.
   // A Hubble without module-spreadsheet-choice-series-v1 copies under every handle.
   const hostColumns = useMemo<readonly SpreadsheetColumn[]>(
@@ -253,6 +262,8 @@ export function RoutesSheet({
       // Hubble draws a route that has not reached the router, in words and not colour alone.
       cellStates: true,
       getRows: () => latest.current.rowIds,
+      revealCell: follow.revealCell,
+      onSelection: follow.onSelection,
       getColumns: () => latest.current.hostColumns,
       getCell: ({ rowId, columnId }): SpreadsheetCell | null => {
         const current = latest.current;
@@ -323,7 +334,7 @@ export function RoutesSheet({
       mounted?.dispose();
       controlsRef.current = null;
     };
-  }, []);
+  }, [follow]);
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
