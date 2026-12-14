@@ -148,8 +148,12 @@ test('with Auto add on, a camera on a RIO is sent on to the master and a new cam
   await expect(cell(camera, 'source')).toHaveText('Downstream RCP');
   // On the master itself, its Master RCP names the master too (it read None: "if it is the source it should show up").
   await expect(cell(camera, 'remiMaster')).toHaveText('Downstream RCP');
+  // Not on the RCP yet, so it is Not sent, in yellow ("if its not on the RCP yet we have to make it yellow").
+  await expect(cell(camera, 'remiMaster')).toHaveClass(/hc-changed/);
   await sendAll(f);
   await expect.poll(() => camerasOn(request, SECOND)).toEqual([name, 'Wide'].sort());
+  await expect(cell(camera, 'remiMaster')).toHaveText('Downstream RCP');
+  await expect(cell(camera, 'remiMaster')).not.toHaveClass(/hc-changed/);
   // Kept across a reload.
   await page.reload();
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
