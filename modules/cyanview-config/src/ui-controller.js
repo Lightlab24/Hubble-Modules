@@ -12072,7 +12072,8 @@ prepareSpreadsheetRuntime();
   // with a grip, as the Button Matrix's Advanced action panel has, dragged up or down. Up gives the devices more room,
   // down gives it to the cameras. Arrow Up and Down move it 24px, as the panel's do, Home and End to its ends, and a
   // double-click puts it back where the page puts it (the devices taking what their rows need, up to under half).
-  // Where it is left is kept with the folds, so the page opens with it there. It shows while both parts are open.
+  // Where it is left is kept with the folds, so the page opens with it there. It shows while Cameras is open; folding
+  // Devices leaves it where it is.
   const DIVIDER_STEP = 24, DEVICES_MIN = 96, CAMERAS_MIN = 132;
   const partsDivider = () => root.querySelector('.cv-parts-divider');
   /** The tallest the devices can be: the work area less the line, the cameras' least and anything else in between. */
@@ -12083,16 +12084,26 @@ prepareSpreadsheetRuntime();
     for (const child of list.children) if (child !== divider && child !== partGroup('devices') && child !== partGroup('cameras') && !child.hidden) taken += child.offsetHeight;
     return Math.max(DEVICES_MIN, list.clientHeight - taken);
   }
+  // Folding Devices hides its rows and leaves its line and this bar where they were (asked Dec 14, 2026: "when i
+  // collapse the devices the divider moves up, it shouldn't it should stay in the same spot"). Folded, the part keeps the
+  // height it had: the one the bar was left at, or, if it was never moved, the height it had as it folded (not saved).
+  let devicesFoldHeight = null;
+  function foldedDevicesHeight() {
+    const list = partGroup('devices').parentElement, box = list.getBoundingClientRect(), style = getComputedStyle(list);
+    const end = box.bottom - parseFloat(style.borderBottomWidth) - parseFloat(style.paddingBottom);
+    return Math.round(end - partGroup('devices').getBoundingClientRect().top);
+  }
   const clampDevicesHeight = height => Math.round(Math.min(devicesMaxHeight(), Math.max(DEVICES_MIN, height)));
   function paintPartsDivider() {
     const divider = partsDivider(), group = partGroup('devices');
     if (!divider || !group) return;
-    const shown = configurationParts.cameras !== false && configurationParts.devices !== false, sized = shown && devicesPartHeight !== null;
+    const shown = configurationParts.cameras !== false, folded = configurationParts.devices === false;
+    const kept = devicesPartHeight ?? (folded ? devicesFoldHeight : null), sized = shown && kept !== null;
     if (divider.hidden === shown) divider.hidden = !shown;
     divider.parentElement.toggleAttribute('data-devices-sized', sized);
-    const height = sized ? devicesPartHeight + 'px' : '';
+    const height = sized ? kept + 'px' : '';
     if (group.style.height !== height) group.style.height = height;
-    const now = Math.round(sized ? devicesPartHeight : group.getBoundingClientRect().height);
+    const now = Math.round(sized ? kept : group.getBoundingClientRect().height);
     setAttr(divider, 'aria-valuenow', String(now));
     setAttr(divider, 'aria-valuemin', String(DEVICES_MIN));
     setAttr(divider, 'aria-valuemax', String(Math.round(devicesMaxHeight())));
@@ -12245,6 +12256,10 @@ prepareSpreadsheetRuntime();
     const button = event.target.closest?.('button[data-action="toggle-part"]');
     if (!button) return;
     const part = button.dataset.part;
+    // Devices folding keeps the height it has now, so its line stays where it is (see devicesFoldHeight).
+    // It is measured to the end of the parts' box, not its own end: with the bar never moved the cameras take only what their
+    // rows need, and folded, the cameras take the rest, which would move the line by the room left under the devices.
+    if (part === 'devices') devicesFoldHeight = configurationParts.devices !== false ? foldedDevicesHeight() : null;
     configurationParts[part] = configurationParts[part] === false;
     paintConfigurationParts();
     // A sheet shown again is measured again: its pinned headings and frozen columns are laid out for its box.

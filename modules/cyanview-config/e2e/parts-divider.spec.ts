@@ -66,10 +66,24 @@ test('the line between Cameras and Devices drags, steps with the keys, is kept, 
   await settled(request);
   await expect.poll(async () => (await savedPlan(request))?.uiState?.privateContent?.remiView?.devicesHeight).toBeUndefined();
 
-  // With a part folded there is nothing to share, so the line goes.
-  await g.locator('button[data-action="toggle-part"][data-part="devices"]').click();
+  // Folding Devices leaves its line and the bar where they were, whether the bar was moved or not; showing it again too.
+  const head = g.locator('[data-part-head="devices"]');
+  const at = async () => [Math.round((await divider(g).boundingBox())!.y), Math.round((await head.boundingBox())!.y)];
+  for (const moved of [false, true]) {
+    if (moved) { await divider(g).focus(); await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp'); }
+    const before = await at();
+    await g.locator('button[data-action="toggle-part"][data-part="devices"]').click();
+    await expect(g.locator('[data-role="device-sheet-group"]')).toHaveAttribute('data-part-folded', '');
+    await expect(divider(g)).toBeVisible();
+    expect(await at(), 'folded, moved ' + moved).toEqual(before);
+    await g.locator('button[data-action="toggle-part"][data-part="devices"]').click();
+    await expect(g.locator('[data-role="device-sheet-group"]')).not.toHaveAttribute('data-part-folded', '');
+    expect(await at(), 'shown again, moved ' + moved).toEqual(before);
+  }
+  // With Cameras folded there is nothing to share, so the bar goes.
+  await g.locator('button[data-action="toggle-part"][data-part="cameras"]').click();
   await expect(divider(g)).toBeHidden();
-  await g.locator('button[data-action="toggle-part"][data-part="devices"]').click();
+  await g.locator('button[data-action="toggle-part"][data-part="cameras"]').click();
   await expect(divider(g)).toBeVisible();
 });
 
@@ -99,3 +113,42 @@ test('a camera not sent is highlighted yellow with no tag, and Saved devices sta
   await expect.poll(async () => { const box = await popover.evaluate(element => element.getBoundingClientRect().bottom); return box <= inner; }).toBe(true);
   expect(await popover.evaluate(element => getComputedStyle(element).overflowY)).toBe('auto');
 });
+
+test('while dragged, the bar is under the pointer in every frame, and the Devices headings stay on top of their sheet', async ({ page, request }) => {
+  const f = await open(page, request);
+  const bar = (await divider(f).boundingBox())!;
+  const frame = page.frames().find(item => item !== page.mainFrame())!;
+  const frameTop = (await page.locator('iframe').boundingBox())!.y;
+  // Each frame the page draws, where the bar's middle and the Devices sheet's heading row are.
+  await frame.evaluate(() => {
+    const w = window as unknown as { samples: number[][] };
+    w.samples = [];
+    const tick = () => {
+      const line = document.querySelector('.cv-parts-divider')!.getBoundingClientRect();
+      const scroller = document.querySelector('[data-role="device-sheet"] [data-hubble-sheet-scroll]')!.getBoundingClientRect();
+      const heading = document.querySelector('[data-role="device-sheet"] thead tr:last-child th')!.getBoundingClientRect();
+      w.samples.push([performance.now(), line.top + line.height / 2, heading.top - scroller.top]);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  const x = bar.x + bar.width / 2, y0 = bar.y + bar.height / 2;
+  await page.mouse.move(x, y0);
+  await page.mouse.down();
+  const offsets: number[] = [];
+  const headingAtRest = (await frame.evaluate(() => (window as unknown as { samples: number[][] }).samples.at(-1)!))[2];
+  for (let step = 1; step <= 20; step++) {
+    const y = y0 - step * 8;
+    await page.mouse.move(x, y);
+    await frame.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const [, middle, heading] = await frame.evaluate(() => (window as unknown as { samples: number[][] }).samples.at(-1)!);
+    // The bar follows the pointer one for one from the first step: the same offset from where it was grabbed, every frame.
+    offsets.push(middle! - (y - frameTop));
+    expect(Math.abs(offsets.at(-1)! - offsets[0]!), 'step ' + step).toBeLessThan(0.5);
+    expect(Math.abs(offsets[0]!), 'grabbed within the bar').toBeLessThan(7);
+    // The heading row stays where it is in its sheet's box.
+    expect(heading!, 'heading at step ' + step).toBe(headingAtRest);
+  }
+  await page.mouse.up();
+});
+

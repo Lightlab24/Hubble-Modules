@@ -166,5 +166,8 @@
 #cyanview-design .cv-parts-divider:focus-visible { outline: 2px solid var(--hubble-focus); outline-offset: -2px; }
 #cyanview-design .cv-sheet-work .cv-config-parts[data-devices-sized] > [data-role="setup-group"]:not([data-part-folded]) { flex: 1 1 0; }
 #cyanview-design .cv-sheet-work .cv-config-parts[data-devices-sized] > [data-role="device-sheet-group"]:not([data-part-folded]) { flex: 0 1 auto; max-height: none; min-height: 96px; }
+/* Folded, Devices keeps the height written on it, so its line and the bar above it stay where they were; its rows are
+   hidden and the rest of its box is empty. */
+#cyanview-design .cv-sheet-work .cv-config-parts[data-devices-sized] > [data-role="device-sheet-group"][data-part-folded] { flex: 0 0 auto; max-height: none; }
 /* The part's name is a heading in the strip's title: the heading's own margins and size are the browser's, not the strip's. */
 #cyanview-design .cv-part-head > .cv-part-name { margin: 0; font: inherit; }
