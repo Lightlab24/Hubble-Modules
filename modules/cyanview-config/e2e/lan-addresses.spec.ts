@@ -84,6 +84,27 @@ test('typing over a LAN IP changes that address on the device, which never holds
   await expect(cell(f, DOWNSTREAM, 'lan2')).toHaveText('');
 });
 
+// Owner decision 61: a change waiting for a device that is offline says Pending, in the device's Sync column as in Hubble's
+// tag on the changed cell, and the tag's tip still names the device. The result Pending reads Not sent, so a wrong mapping
+// would still show a plausible tag: the word is read, not only that there is a tag.
+test('a LAN IP change waiting for an RCP that is switched off says Pending in Sync, as Hubble’s tag on its cell does', async ({ page, request }) => {
+  const f = await open(page, request);
+  await typeOver(cell(f, DOWNSTREAM, 'lan1'), '10.20.101.222');
+  await expect(column(f, DOWNSTREAM, 'sync')).toHaveText('Not sent');
+  await expect(cell(f, DOWNSTREAM, 'lan1')).toHaveAttribute('data-hubble-cell-not-sent', 'Not sent');
+
+  await request.post('/__simulate', { data: { power: { device: 2, on: false } } });
+  await expect(column(f, DOWNSTREAM, 'sync')).toHaveText('Pending', { timeout: 15000 });
+  await expect(column(f, DOWNSTREAM, 'sync').locator('[data-hubble-tag]')).toHaveAttribute('data-hubble-tip', /^Not sent\. Waiting for \S/);
+  await expect(cell(f, DOWNSTREAM, 'lan1')).toHaveAttribute('data-hubble-cell-not-sent', 'Pending');
+
+  // Back on, it is Not sent again, and nothing went to the RCP without Send.
+  await request.post('/__simulate', { data: { power: { device: 2, on: true } } });
+  await expect(column(f, DOWNSTREAM, 'sync')).toHaveText('Not sent', { timeout: 15000 });
+  await expect(cell(f, DOWNSTREAM, 'lan1')).toHaveAttribute('data-hubble-cell-not-sent', 'Not sent');
+  expect((await fleet(request))[2]!.actions).toHaveLength(0);
+});
+
 test('an address another controller has is refused before anything is written', async ({ page, request }) => {
   const f = await open(page, request);
   // Master RCP has 10.20.101.201. This is what left two addresses behind before.

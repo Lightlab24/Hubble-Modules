@@ -242,8 +242,10 @@
     if (unassigned(camera)) return cameraWaits(camera) ? 'Waiting' : camera.followMaster === true ? 'No Master RCP' : 'No controller';
     if (removalStaged(camera) && !camera.jobs && !camera.deleting) return 'Delete';
     if (queuedSends.has(camera) && !camera.jobs) return 'Queued';
-    // A send that couldn't reach its controller: the narrow Sync column says Waiting, Not sent says what for.
-    if (!camera.jobs && waitingFields(camera).length) return 'Waiting';
+    // A send that couldn't reach its controller: the narrow Sync column says Pending, as Hubble's tag in the row's cells does
+    // (owner decision 61), and Not sent says what for. Offline · waiting, which resultWords reads as Pending: the result
+    // Pending would read Not sent.
+    if (!camera.jobs && waitingFields(camera).length) return 'Offline · waiting';
     return !camera.jobs && routeHasChanges(camera) && ['In sync', 'Verified'].includes(camera.result) ? 'Pending' : camera.result;
   }
   function setRouteDraft(camera, wanted) {

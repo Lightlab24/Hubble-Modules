@@ -71,7 +71,10 @@ prepareSpreadsheetRuntime();
   // and grey with no tone when nothing has answered yet. Hubble's dot is still when healthy, breathing only while busy
   // (decision 31).
   const status=online=>'<span class="hc-status '+(online==null?'hc-unchecked':online?'hc-online':'hc-offline')+'" data-hubble-status'+(online==null?' data-hubble-tip="Nothing has reported this yet."':' data-tone="'+(online?'healthy':'off')+'"')+'>'+connectionText(online)+'</span>';
-  const resultWords=result=>result==='Pending'?'Not sent':result==='Queued'?'Sends next':result==='Offline · unsent'?'Waiting':result;
+  // The result Pending is a change not sent, so it reads Not sent. A change that waits for its controller to come back reads
+  // Pending, the word of Hubble's tag in the row's cells for it (owner decision 61): the saved result Offline · unsent, and
+  // Offline · waiting, which the camera's Sync column gives it (syncResult). Neither is the result Pending.
+  const resultWords=result=>result==='Pending'?'Not sent':result==='Queued'?'Sends next':result==='Offline · unsent'||result==='Offline · waiting'?'Pending':result;
   // What became of a change, as Hubble's tag: Not sent while it waits, a tick's green once the device has it, red when it can't go.
   const resultTone=result=>result==='Verified'?'healthy':['No controller','No Master RCP'].includes(result)?'attention':['Sending','Verifying','Queued','Pending'].includes(result)?'not-sent':['Invalid IP','Incomplete','Offline · unsent'].includes(result)?'failure':'';
   // A result in a tone is Hubble's tag straight in the cell, centred in the row at every text size. One with no tone ("In
@@ -2658,7 +2661,7 @@ prepareSpreadsheetRuntime();
   const seriesFields = ['number', 'name', 'ip'];
   // ── Hubble's design on the camera sheets (Camera Configuration, REMI Matrix and each controller's sheet) ──
   // Hubble draws each cell's state (module-spreadsheet-cell-states-v1): a change its controller does not
-  // have yet carries Not sent, or Waiting while that controller is offline, and what an offline controller last reported
+  // have yet carries Not sent, or Pending while that controller is offline, and what an offline controller last reported
   // is dimmed. It also draws the sheet as one lane of joined groups (module-spreadsheet-lanes-v1): a plane with no grid
   // lines and a divider between Camera, Lens, Iris, Zoom, Focus, Source, REMI and Sync. A sheet is one row per camera with
   // its columns grouped by topic, so it is one table, not a lane per group (DESIGN.md, Lanes).
@@ -3450,8 +3453,10 @@ prepareSpreadsheetRuntime();
     if (unassigned(camera)) return cameraWaits(camera) ? 'Waiting' : camera.followMaster === true ? 'No Master RCP' : 'No controller';
     if (removalStaged(camera) && !camera.jobs && !camera.deleting) return 'Delete';
     if (queuedSends.has(camera) && !camera.jobs) return 'Queued';
-    // A send that couldn't reach its controller: the narrow Sync column says Waiting, Not sent says what for.
-    if (!camera.jobs && waitingFields(camera).length) return 'Waiting';
+    // A send that couldn't reach its controller: the narrow Sync column says Pending, as Hubble's tag in the row's cells does
+    // (owner decision 61), and Not sent says what for. Offline · waiting, which resultWords reads as Pending: the result
+    // Pending would read Not sent.
+    if (!camera.jobs && waitingFields(camera).length) return 'Offline · waiting';
     return !camera.jobs && routeHasChanges(camera) && ['In sync', 'Verified'].includes(camera.result) ? 'Pending' : camera.result;
   }
   function setRouteDraft(camera, wanted) {
@@ -5168,14 +5173,16 @@ prepareSpreadsheetRuntime();
     if (rows.some(row => row.jobs > 0)) return 'Sending';
     const failed = rows.find(row => row.pending && !['Pending', 'In sync', 'Verified', 'Sending', 'Verifying'].includes(row.result));
     if (failed) return failed.result;
-    // A change the device does not have yet is Not sent, and Waiting while the device itself is the reason.
-    return rows.some(row => row.pending) ? (d.online === false ? 'Waiting' : 'Not sent') : d.online ? 'In sync' : '—';
+    // A change the device does not have yet is Not sent, and Pending while the device itself is the reason, as Hubble's tag
+    // in its cells says (owner decision 61). These are the words shown: deviceSyncMarkup draws both itself and never passes
+    // them to resultMark, where the result Pending reads Not sent.
+    return rows.some(row => row.pending) ? (d.online === false ? 'Pending' : 'Not sent') : d.online ? 'In sync' : '—';
   }
   // A clear under way says how it is going here instead (ui-box-clear.js).
   function deviceSyncMarkup(d) {
     const text = deviceSyncText(d);
     if (text === 'Not sent') return '<span data-hubble-tag data-tone="attention">Not sent</span>';
-    if (text === 'Waiting') return '<span data-hubble-tag data-tone="attention" data-hubble-tip="' + esc('Not sent. Waiting for ' + d.name) + '">Waiting</span>';
+    if (text === 'Pending') return '<span data-hubble-tag data-tone="attention" data-hubble-tip="' + esc('Not sent. Waiting for ' + d.name) + '">Pending</span>';
     return resultMark(text);
   }
   const deviceCameraCount = d => cameras.filter(camera => camera.device === d.id).length;
@@ -5256,7 +5263,7 @@ prepareSpreadsheetRuntime();
     const held = field => heldDeviceEdits.get(d.id + ':' + field);
     const tip = words => ' data-hubble-tip="' + esc(words) + '"';
     // Every cell but the remove button's is a cell of Hubble's sheet (ui-device-grid.js): it holds its value as text, or an
-    // empty slot Hubble draws a control in, and Hubble draws its editor, its states (Not sent, Waiting, refused, read-only,
+    // empty slot Hubble draws a control in, and Hubble draws its editor, its states (Not sent, Pending, refused, read-only,
     // the status dot) and its controls. What a cell holds is what getCell says (deviceCellModel).
     const gridCell = column.id === 'remove' ? '' : ' data-hubble-row="' + id + '" data-hubble-column="' + esc(column.id) + '"';
     const cell = (content, changed = false, extra = '') => '<td data-device-column="' + column.id + '"' + gridCell + deviceFrozen(column) + (changed || held(column.id) !== undefined ? ' class="hc-changed"' : '') + extra + '>' + content + '</td>';
@@ -8486,7 +8493,7 @@ prepareSpreadsheetRuntime();
   // at once in Auto send, whether it was typed or undone.
   let deviceGrid = null, deviceGridReady = null, replayingDeviceStep = false;
   // Hubble draws each cell's state (module-spreadsheet-cell-states-v1): what a device reports is read-only, Status is a
-  // dot and a word, a change the device does not have yet carries Not sent (Waiting while the device is offline), an
+  // dot and a word, a change the device does not have yet carries Not sent (Pending while the device is offline), an
   // offline device's last known values are dimmed, and a value that was refused is outlined. It draws the sheet as lanes
   // too. `deviceGridDrawn` is true once Hubble's grid is mounted on the sheet. `var`, because the sheet is drawn before
   // this file is reached.
@@ -10971,7 +10978,7 @@ prepareSpreadsheetRuntime();
   let panelTabButton = null, panelSection = null, panelControls = null, panelViewport = null, panelCopySource = null, panelRedrawQueued = false;
   const panelSliders = new Map();
   // Hubble draws each cell's state (module-spreadsheet-cell-states-v1): what a panel reports about itself is read-only,
-  // Status is a dot and a word, a change the panel does not have yet carries Not sent (Waiting while its RCP is
+  // Status is a dot and a word, a change the panel does not have yet carries Not sent (Pending while its RCP is
   // offline), an offline RCP's last known values are dimmed, and a value the panel refused is outlined.
   // `panelGridDrawn` is true once Hubble's grid is mounted on the sheet.
   let panelGridDrawn = false;

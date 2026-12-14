@@ -13,7 +13,7 @@
   let panelTabButton = null, panelSection = null, panelControls = null, panelViewport = null, panelCopySource = null, panelRedrawQueued = false;
   const panelSliders = new Map();
   // Hubble draws each cell's state (module-spreadsheet-cell-states-v1): what a panel reports about itself is read-only,
-  // Status is a dot and a word, a change the panel does not have yet carries Not sent (Waiting while its RCP is
+  // Status is a dot and a word, a change the panel does not have yet carries Not sent (Pending while its RCP is
   // offline), an offline RCP's last known values are dimmed, and a value the panel refused is outlined.
   // `panelGridDrawn` is true once Hubble's grid is mounted on the sheet.
   let panelGridDrawn = false;

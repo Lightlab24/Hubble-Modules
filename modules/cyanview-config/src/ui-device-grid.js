@@ -7,7 +7,7 @@
   // at once in Auto send, whether it was typed or undone.
   let deviceGrid = null, deviceGridReady = null, replayingDeviceStep = false;
   // Hubble draws each cell's state (module-spreadsheet-cell-states-v1): what a device reports is read-only, Status is a
-  // dot and a word, a change the device does not have yet carries Not sent (Waiting while the device is offline), an
+  // dot and a word, a change the device does not have yet carries Not sent (Pending while the device is offline), an
   // offline device's last known values are dimmed, and a value that was refused is outlined. It draws the sheet as lanes
   // too. `deviceGridDrawn` is true once Hubble's grid is mounted on the sheet. `var`, because the sheet is drawn before
   // this file is reached.

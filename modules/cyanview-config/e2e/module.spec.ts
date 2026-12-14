@@ -405,12 +405,12 @@ test('live bridge discovers, explicitly adds, saves and sends to the simulated c
   await editCell(row.locator('[data-field="password"]'), 'edited-during-send', 'Enter');
   const passwordCell = row.locator('[data-column="password"]');
   // Typed during the send, it waits under Hubble's Not sent tag.
-  await expect(passwordCell).toHaveAttribute('data-hubble-cell-not-sent', /Not sent|Waiting/);
+  await expect(passwordCell).toHaveAttribute('data-hubble-cell-not-sent', /Not sent|Pending/);
   const dark = await passwordCell.evaluate(cell => getComputedStyle(cell).backgroundColor);
   await page.emulateMedia({ colorScheme: 'light' });
   // The page is drawn in Hubble's design, which is dark as HubDash is (0.8.0), whatever the system's light mode.
   await expect(passwordCell).toHaveCSS('background-color', dark);
-  await expect(passwordCell).toHaveAttribute('data-hubble-cell-not-sent', /Not sent|Waiting/);
+  await expect(passwordCell).toHaveAttribute('data-hubble-cell-not-sent', /Not sent|Pending/);
   await expect(row.locator('[data-column="sync"]')).toContainText('Not sent');
   await expect.poll(async () => Object.values((await inspect(request)).config.Camera)[0]).toMatchObject({ Name: 'Studio Camera', IP: '10.20.100.101', Login: 'operator', Password: 'preview-password' });
   await expect(group.locator('[data-action="send-controller"]')).toBeEnabled();

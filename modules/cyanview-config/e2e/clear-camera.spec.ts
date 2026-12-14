@@ -298,7 +298,7 @@ test('a camera whose changes are not sent keeps #, its name and the bin frozen s
   await oneMoreCamera(sheet);
   await expect(rows).toHaveCount(count + 1);
   const added = sheet.locator('tbody tr[data-id="' + await rows.nth(count).getAttribute('data-id') + '"]');
-  for (const column of ['number', 'name']) await expect(cell(added, column)).toHaveAttribute('data-hubble-cell-not-sent', /Not sent|Waiting/);
+  for (const column of ['number', 'name']) await expect(cell(added, column)).toHaveAttribute('data-hubble-cell-not-sent', /Not sent|Pending/);
 
   const expectStrip = async (strip: Awaited<ReturnType<typeof frozenStrip>>) => {
     expect(strip.frozen.map(cell => [cell.column, cell.position])).toEqual([['row', 'sticky'], ['number', 'sticky'], ['name', 'sticky'], ['bin', 'sticky']]);
@@ -340,7 +340,7 @@ test('a camera whose changes are not sent keeps #, its name and the bin frozen s
   await page.keyboard.type('Jib wide');
   await page.keyboard.press('Enter');
   await expect(cell(renamed, 'name').locator('[data-field]')).toHaveText('Jib wide');
-  await expect(cell(renamed, 'name')).toHaveAttribute('data-hubble-cell-not-sent', /Not sent|Waiting/);
+  await expect(cell(renamed, 'name')).toHaveAttribute('data-hubble-cell-not-sent', /Not sent|Pending/);
   await expectStrip(await frozenStrip(renamed));
   await bin(renamed).click();
   const dialog = deleteDialog(f, '7');

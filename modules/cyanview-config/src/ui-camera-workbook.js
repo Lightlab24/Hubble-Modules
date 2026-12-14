@@ -8,7 +8,7 @@
   const seriesFields = ['number', 'name', 'ip'];
   // ── Hubble's design on the camera sheets (Camera Configuration, REMI Matrix and each controller's sheet) ──
   // Hubble draws each cell's state (module-spreadsheet-cell-states-v1): a change its controller does not
-  // have yet carries Not sent, or Waiting while that controller is offline, and what an offline controller last reported
+  // have yet carries Not sent, or Pending while that controller is offline, and what an offline controller last reported
   // is dimmed. It also draws the sheet as one lane of joined groups (module-spreadsheet-lanes-v1): a plane with no grid
   // lines and a divider between Camera, Lens, Iris, Zoom, Focus, Source, REMI and Sync. A sheet is one row per camera with
   // its columns grouped by topic, so it is one table, not a lane per group (DESIGN.md, Lanes).

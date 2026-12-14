@@ -71,7 +71,10 @@ prepareSpreadsheetRuntime();
   // and grey with no tone when nothing has answered yet. Hubble's dot is still when healthy, breathing only while busy
   // (decision 31).
   const status=online=>'<span class="hc-status '+(online==null?'hc-unchecked':online?'hc-online':'hc-offline')+'" data-hubble-status'+(online==null?' data-hubble-tip="Nothing has reported this yet."':' data-tone="'+(online?'healthy':'off')+'"')+'>'+connectionText(online)+'</span>';
-  const resultWords=result=>result==='Pending'?'Not sent':result==='Queued'?'Sends next':result==='Offline · unsent'?'Waiting':result;
+  // The result Pending is a change not sent, so it reads Not sent. A change that waits for its controller to come back reads
+  // Pending, the word of Hubble's tag in the row's cells for it (owner decision 61): the saved result Offline · unsent, and
+  // Offline · waiting, which the camera's Sync column gives it (syncResult). Neither is the result Pending.
+  const resultWords=result=>result==='Pending'?'Not sent':result==='Queued'?'Sends next':result==='Offline · unsent'||result==='Offline · waiting'?'Pending':result;
   // What became of a change, as Hubble's tag: Not sent while it waits, a tick's green once the device has it, red when it can't go.
   const resultTone=result=>result==='Verified'?'healthy':['No controller','No Master RCP'].includes(result)?'attention':['Sending','Verifying','Queued','Pending'].includes(result)?'not-sent':['Invalid IP','Incomplete','Offline · unsent'].includes(result)?'failure':'';
   // A result in a tone is Hubble's tag straight in the cell, centred in the row at every text size. One with no tone ("In

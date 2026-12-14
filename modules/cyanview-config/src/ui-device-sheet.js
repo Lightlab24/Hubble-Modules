@@ -81,14 +81,16 @@
     if (rows.some(row => row.jobs > 0)) return 'Sending';
     const failed = rows.find(row => row.pending && !['Pending', 'In sync', 'Verified', 'Sending', 'Verifying'].includes(row.result));
     if (failed) return failed.result;
-    // A change the device does not have yet is Not sent, and Waiting while the device itself is the reason.
-    return rows.some(row => row.pending) ? (d.online === false ? 'Waiting' : 'Not sent') : d.online ? 'In sync' : '—';
+    // A change the device does not have yet is Not sent, and Pending while the device itself is the reason, as Hubble's tag
+    // in its cells says (owner decision 61). These are the words shown: deviceSyncMarkup draws both itself and never passes
+    // them to resultMark, where the result Pending reads Not sent.
+    return rows.some(row => row.pending) ? (d.online === false ? 'Pending' : 'Not sent') : d.online ? 'In sync' : '—';
   }
   // A clear under way says how it is going here instead (ui-box-clear.js).
   function deviceSyncMarkup(d) {
     const text = deviceSyncText(d);
     if (text === 'Not sent') return '<span data-hubble-tag data-tone="attention">Not sent</span>';
-    if (text === 'Waiting') return '<span data-hubble-tag data-tone="attention" data-hubble-tip="' + esc('Not sent. Waiting for ' + d.name) + '">Waiting</span>';
+    if (text === 'Pending') return '<span data-hubble-tag data-tone="attention" data-hubble-tip="' + esc('Not sent. Waiting for ' + d.name) + '">Pending</span>';
     return resultMark(text);
   }
   const deviceCameraCount = d => cameras.filter(camera => camera.device === d.id).length;
@@ -169,7 +171,7 @@
     const held = field => heldDeviceEdits.get(d.id + ':' + field);
     const tip = words => ' data-hubble-tip="' + esc(words) + '"';
     // Every cell but the remove button's is a cell of Hubble's sheet (ui-device-grid.js): it holds its value as text, or an
-    // empty slot Hubble draws a control in, and Hubble draws its editor, its states (Not sent, Waiting, refused, read-only,
+    // empty slot Hubble draws a control in, and Hubble draws its editor, its states (Not sent, Pending, refused, read-only,
     // the status dot) and its controls. What a cell holds is what getCell says (deviceCellModel).
     const gridCell = column.id === 'remove' ? '' : ' data-hubble-row="' + id + '" data-hubble-column="' + esc(column.id) + '"';
     const cell = (content, changed = false, extra = '') => '<td data-device-column="' + column.id + '"' + gridCell + deviceFrozen(column) + (changed || held(column.id) !== undefined ? ' class="hc-changed"' : '') + extra + '>' + content + '</td>';

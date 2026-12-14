@@ -53,6 +53,14 @@ we name an RCP that name how do we add the camera to the RCP, also, which one st
   by Hubble; the dialog says when one has the number of the camera going on, which the controller refuses twice. A
   found box says nothing of its cameras until it is added, so the question can't come before the add.
 
+Also in 0.9.0, a change waiting for a controller that is offline says **Pending** (owner decision 61, Dec 13, 2026:
+"instead of waiting, I want to say pending"). Hubble's tag in its cells says Pending on a Hubble with that decision, and
+the Sync column of a camera sheet and of Devices says Pending too, so one row never says both words (our reading of his
+words for Cyanview's own column). A screen reader
+still hears "Not sent. Waiting for RIO 2", a change not sent for another reason still says **Not sent**, and a camera
+with no controller yet that waits for a planned box or the Master RCP still says **Waiting**, which means something
+else. The result codes underneath are unchanged, so saved workspaces read as before.
+
 From 0.8.3 a camera's **#** and **Camera name** stay frozen at the left of a camera sheet when they wait under Not sent, with the
 row's eye and bin beside them (Dec 11, 2026, on 0.8.2: "the trash icon is going over EVERYTHING else"). A cell too narrow
 for Hubble's Not sent tag, # always and a Camera name narrowed below 130 px, is marked with the Not sent fill and a corner
@@ -93,7 +101,7 @@ still checked when the page opens, and on an older Hubble the page looks as it d
 
 - **Camera Configuration, REMI Matrix and each controller's sheet** are one lane of joined groups, as Devices is: no grid
   lines, a divider before each group of columns, column names in field-name grey, and Hubble's cell states: a change
-  carries **Not sent**, or **Waiting** while its controller is offline, and what an offline controller last reported is
+  carries **Not sent**, or **Pending** while its controller is offline, and what an offline controller last reported is
   dimmed. Defaults' two tables are lanes too, and Projects, Firmware and Support capture's lists are one plane each.
 - **Panel settings:** a section's heading (Panel, System › Settings) is a row of the lanes, so each RCP's lane runs on
   unbroken from its header to its footer.
@@ -121,15 +129,16 @@ part is checked when the page opens, and on an older Hubble the page looks as it
   between them (`module-spreadsheet-lanes-v1`). Each group has a header; LAN and WAN fold away from theirs. A line over
   each kind of device says how many there are and what Defaults makes for them, and a strip under the table counts the
   devices, how many are offline and what is not sent. What a device reports is read-only, Status is a dot and a word, a
-  changed address carries **Not sent**, or **Waiting** while its device is offline, and an offline device's last known
+  changed address carries **Not sent**, or **Pending** while its device is offline, and an offline device's last known
   values are dimmed (`module-spreadsheet-cell-states-v1`).
 - **Panel settings.** With RCPs in columns each RCP is a lane of its own, with a gap before it. Its header says its name,
   serial and whether it is offline; its footer says In sync, or how many changes it has not been sent. The first lane
-  names the settings and counts how many differ. A change carries Not sent or Waiting, an offline RCP's values are dimmed,
+  names the settings and counts how many differ. A change carries Not sent or Pending, an offline RCP's values are dimmed,
   and a value the panel refused is outlined with the reason under the pointer. With RCPs in rows the sheet stays one
   table, with the same cell states.
 - **Words.** The button that lists what has not gone to a controller is **Not sent** (it was Pending sends), and the
-  Devices sheet's Sync column says Not sent or Waiting (it said Pending). These two changed on every Hubble.
+  Devices sheet's Sync column says Not sent, or Pending while the device is offline (before 0.8.0 it said Pending).
+  These two changed on every Hubble.
 
 The approved stylesheet (`src/approved-ui.css`) stays as approved. `tools/adapt-ui.mjs` now writes the copy the page loads
 (`src/approved-ui-adapted.css`), in which the approved button and changed-cell rules stand aside for what Hubble draws.

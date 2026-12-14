@@ -129,8 +129,10 @@ test('an Auto send to a RIO that is off waits, still waits after a reload, and g
   expect(Date.now() - started).toBeLessThan(500);
   await dialog.getByRole('option', { name: 'Port 2', exact: true }).click();
   await expect(cell(row, 'connection')).toHaveText('Port 2');
-  // Auto send tried it, and it waits for the RIO.
-  await expect(cell(row, 'sync')).toHaveText('Waiting', { timeout: 10000 });
+  // Auto send tried it, and it waits for the RIO. The Sync column says Pending, the word of Hubble's tag in the changed
+  // cell (owner decision 61): not Not sent, which the result Pending reads as, and not Waiting.
+  await expect(cell(row, 'sync')).toHaveText('Pending', { timeout: 10000 });
+  await expect(cell(row, 'connection')).toHaveAttribute('data-hubble-cell-not-sent', 'Pending');
   await expect(toast(f).filter({ hasText: RIO + ' isn’t answering · its changes send when it connects' }).last()).toContainText(RIO + ' isn’t answering · its changes send when it connects');
   await showPending(f);
   await expect(panel(f)).toContainText('Lens connection');
@@ -145,7 +147,7 @@ test('an Auto send to a RIO that is off waits, still waits after a reload, and g
   await page.reload();
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await expandSheets(f);
-  await expect(cell(row, 'sync')).toHaveText('Waiting');
+  await expect(cell(row, 'sync')).toHaveText('Pending');
   await expect(cell(row, 'connection')).toHaveText('Port 2');
   expect((await inspect(request)).actions).toHaveLength(before);
 
@@ -190,7 +192,7 @@ test('two open copies of the page both see the RIO connect, and the change that 
   await request.post('/__simulate', { data: { unreachable: true } });
   await expect(group.locator('.hc-controller-header > .hc-status')).toHaveText('Offline', { timeout: 15000 });
   await pick(f, row, 'connection', grid, 'Port 2');
-  await expect(cell(row, 'sync')).toHaveText('Waiting', { timeout: 10000 });
+  await expect(cell(row, 'sync')).toHaveText('Pending', { timeout: 10000 });
   await expect.poll(() => savedText(request)).toContain('"waitingFields":["lensPort"]');
   await expect.poll(async () => (await inspect(request)).planSavePending).toBe(0);
   // A second HubDash window on the same Cyanview page.
@@ -202,7 +204,7 @@ test('two open copies of the page both see the RIO connect, and the change that 
   await pickChoice(g.locator('.hc-panel:not([hidden])'), 'View', 'By controller');
   await expandSheets(g);
   const other = g.locator('[data-controller="' + RIO + '"] tbody tr[data-id]').first();
-  await expect(cell(other, 'sync')).toHaveText('Waiting');
+  await expect(cell(other, 'sync')).toHaveText('Pending');
 
   await request.post('/__simulate', { data: { unreachable: false } });
   // Whichever copy sent it reads Verified; the other follows its save and the RIO's report, and reads In sync or Verified.
@@ -243,7 +245,7 @@ test('with no settings socket held, a Send the RIO can’t take waits and goes w
   await pick(f, row, 'connection', grid, 'Port 1');
   await expect(cell(row, 'sync')).toHaveText('Not sent');
   await group.locator('[data-action="send-controller"]').click();
-  await expect(cell(row, 'sync')).toHaveText('Waiting', { timeout: 10000 });
+  await expect(cell(row, 'sync')).toHaveText('Pending', { timeout: 10000 });
   await expect(toast(f).filter({ hasText: RIO + ' isn’t answering · its changes send when it connects' }).last()).toContainText(RIO + ' isn’t answering · its changes send when it connects');
   await request.post('/__simulate', { data: { unreachable: false } });
   await expect(group.locator('.hc-controller-header > .hc-status')).toHaveText('Online', { timeout: 15000 });
