@@ -150,11 +150,15 @@ function validatePresetValue(fieldId:string,value:string):void {
   if(typeof value!=='string'||!value)throw Error('A preset holds only settings with a value.');
   const issue=validateValue(fieldId,value);if(issue)throw Error(issue);
 }
+/** A preset's name may be blank: presets are told apart by their id, and a nameless one is called by its place (presetLabel). */
 function validateName(name:unknown):string {
-  const trimmed=typeof name==='string'?name.trim():'';
-  if(!trimmed||trimmed.length>40)throw Error('Give each preset a name of up to 40 characters.');
+  if(typeof name!=='string')throw Error('A preset name is at most 40 characters.');
+  const trimmed=name.trim();
+  if(trimmed.length>40)throw Error('A preset name is at most 40 characters.');
   return trimmed;
 }
+/** What a preset is called in a message, a menu and its lane's header: its name, or "Preset N" by its place on the sheet when its name is blank. */
+export const presetLabel=(doc:PresetDocument,preset:Preset):string=>preset.name.trim()||'Preset '+(doc.presets.findIndex(p=>p.id===preset.id)+1);
 /** The presets from version 1 to 2: their sheet's text size and saved widths, as the camera plan's (model.ts, migrateView). */
 export function migratePresetDocument(value:unknown):PresetDocument{
   const doc=value as PresetDocument;
@@ -170,7 +174,8 @@ export function validatePresetDocument(value:unknown):PresetDocument {
     if(!preset||typeof preset.id!=='string'||!preset.id||preset.id.length>64||ids.has(preset.id))throw Error('Invalid preset identity.');
     if(preset.id===baseId&&preset!==doc.presets[0])throw Error('There is only one Base.');
     const name=validateName(preset.name);
-    if(names.has(name.toLowerCase()))throw Error('Each preset needs its own name.');
+    // Two presets may both be nameless. Two with a name may not share it.
+    if(name&&names.has(name.toLowerCase()))throw Error('Each preset needs its own name.');
     ids.add(preset.id);names.add(name.toLowerCase());
     if(!preset.values||typeof preset.values!=='object'||Array.isArray(preset.values))throw Error('Invalid preset values.');
     for(const [id,v]of Object.entries(preset.values))validatePresetValue(id,v);

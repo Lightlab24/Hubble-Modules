@@ -2,7 +2,7 @@ import { ModuleFrontendValueSchema, type connectModuleFrontend } from '@hubble/m
 import { mountMenu,type MenuItem } from '@hubble/module-sdk/page-kit';
 import { mountSpreadsheetToolbar } from '@hubble/module-sdk/spreadsheet-controls';
 import { clone,groups,type Field } from './model.js';
-import { applyPresetMutation,basePreset,capturedOffers,capturedValues,inversePreset,isBase,knownValues,newRole,nameRowId,offeredChange,planSend,presetById,presetFields,resolvedValues,uniqueName,type PlannedSend,type PresetDocument,type PresetMutation,type SendChoice } from './presets-model.js';
+import { presetLabel, applyPresetMutation,basePreset,capturedOffers,capturedValues,inversePreset,isBase,knownValues,newRole,nameRowId,offeredChange,planSend,presetById,presetFields,resolvedValues,uniqueName,type PlannedSend,type PresetDocument,type PresetMutation,type SendChoice } from './presets-model.js';
 import { Drafts,followSaved,type Receipt } from './draft-store.js';
 import { createPresetGrid,type Chosen } from './presets-grid.js';
 import type { CameraSummary,Observations,PresetSends } from './backend.js';
@@ -65,7 +65,7 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
     onSelect:()=>{},zoomControl:el('preset-zoom'),shown:()=>shown,onError:report,
     onChoosePreset:presetId=>setSend({presetId}),
     onDuplicate(presetId){const source=presetById(doc(),presetId);if(!source)return;const id=crypto.randomUUID();
-      store.submit({kind:'add',preset:{id,name:uniqueName(doc(),source.name+' copy'),values:clone(source.values)},index:doc().presets.indexOf(source)+1});},
+      store.submit({kind:'add',preset:{id,name:uniqueName(doc(),presetLabel(doc(),source)+' copy'),values:clone(source.values)},index:doc().presets.indexOf(source)+1});},
     // Removed at once, with Undo in Hubble's toast, as removing a camera is.
     onRemove(presetId){const preset=presetById(doc(),presetId);if(preset&&!isBase(preset))submitWithUndo(store,{kind:'remove',preset:clone(preset),index:doc().presets.indexOf(preset)},'Removed '+preset.name);},
     onRefreshCamera:()=>{const camera=chosenCamera();if(camera)void readCamera(camera,'pressed');}
@@ -84,7 +84,7 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
     textControls.refresh();
     const preset=chosenPreset(),camera=chosenCamera(),obs=observationOf(camera),job=chosen().job,planned=plan();
     // The two choices in the Send box are Hubble's picker buttons: each shows what is chosen.
-    setText(el('pick-preset'),preset.name);
+    setText(el('pick-preset'),presetLabel(doc(),preset));
     setText(el('pick-camera'),camera?[camera.name,camera.host].filter(Boolean).join(' · '):'Choose camera');
     const send=el<HTMLButtonElement>('preset-send'),stop=el<HTMLButtonElement>('preset-stop'),count=planned?.send.length??0,rolling=obs?.recording==='recording';
     stop.hidden=!job?.running;
@@ -98,8 +98,8 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
     if(job?.running){status='Sending '+job.name+' to '+camera!.name+': '+job.settled+' of '+job.total+(job.failed.length?' · '+job.failed.length+' failed':'');kind='active';}
     else if(job?.finishedAt&&job.presetId===preset.id&&!job.error&&count===0&&!job.failed.length){status=job.name+' is on '+camera!.name+': '+plural(job.done,'setting')+' confirmed'+(job.skipped.length?' · '+job.skipped.length+' skipped':'');kind='done';}
     else if(job?.finishedAt&&(job.error||job.failed.length)){status=job.name+' → '+camera!.name+': '+job.done+' confirmed'+(job.failed.length?', '+job.failed.length+' failed':'')+(job.skipped.length?', '+job.skipped.length+' skipped':'')+(job.error?' · '+job.error:'');kind='failed';}
-    else if(!Object.keys(resolvedValues(doc(),preset.id)).length)status=preset.name+' holds no settings yet. Capture a camera into Base.';
-    else if(!camera)status='Choose a camera to compare with '+preset.name;
+    else if(!Object.keys(resolvedValues(doc(),preset.id)).length)status=presetLabel(doc(),preset)+' holds no settings yet. Capture a camera into Base.';
+    else if(!camera)status='Choose a camera to compare with '+presetLabel(doc(),preset);
     else if(obs?.state!=='online')status=camera.name+(obs?.state==='error'?' couldn’t be read':' isn’t answering');
     else if(rolling)status=camera.name+' is rolling. Send when it stops.';
     else if(planned){status=count?preset.name+' → '+camera.name+': '+plural(count,'setting')+' differ'+(planned.skipped.length?' · '+planned.skipped.length+' can’t be sent':''):camera.name+' matches '+preset.name+(planned.skipped.length?' · '+planned.skipped.length+' can’t be sent':'');kind=count?'pending':'done';}
@@ -173,7 +173,7 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
         ];
       }),onError:error=>report(error.message)}),
     mountMenu({anchor:el('pick-preset'),label:'Send which preset',
-      items:()=>doc().presets.map(preset=>({id:preset.id,label:preset.name,...(preset.id===chosenPreset().id?{note:'Chosen'}:{}),onSelect:()=>setSend({presetId:preset.id})})),onError:error=>report(error.message)}),
+      items:()=>doc().presets.map(preset=>({id:preset.id,label:presetLabel(doc(),preset),...(preset.id===chosenPreset().id?{note:'Chosen'}:{}),onSelect:()=>setSend({presetId:preset.id})})),onError:error=>report(error.message)}),
     mountMenu({anchor:el('pick-camera'),label:'Send to which camera',
       items:()=>!cameras.length?noCameras():cameras.map(camera=>({id:camera.id,label:camera.name,note:[camera.host,cameraState(camera),...(camera.id===chosenCamera()?.id?['Chosen']:[])].filter(Boolean).join(' · '),...(camera.host?{}:{disabledReason:'No address'}),onSelect:()=>{setSend({cameraId:camera.id});void readCamera(camera,'pressed');}})),onError:error=>report(error.message)}),
   ];

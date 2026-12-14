@@ -3,8 +3,8 @@
 //   PLAYWRIGHT=<path to @playwright/test/index.mjs> PREVIEW_ORIGIN=http://127.0.0.1:43975 node tools/clear-check.mjs
 // A camera's name may be blank, as its address may, so Delete on one is an edit like any other: it shows at once, saves,
 // undoes, and holds neither the plan's save nor Send. A value a cell refuses is said by the cell and the status line, and
-// by no toast; "The plan could not be saved" is said only when the workspace refused a save. A preset's name is not
-// cleared. Start the preview afresh for each run: the checks change the plan.
+// by no toast; "The plan could not be saved" is said only when the workspace refused a save. A preset's name may be blank
+// too, and a nameless preset is called by its place. Start the preview afresh for each run: the checks change the plan.
 const { chromium } = await import(process.env.PLAYWRIGHT ?? '@playwright/test');
 const origin = process.env.PREVIEW_ORIGIN ?? 'http://127.0.0.1:43975';
 const browser = await chromium.launch({ executablePath: process.env.CHROME, headless: true });
@@ -113,27 +113,34 @@ try {
   state = await until(said, value => value.toasts.length > 0);
   check('a refused save raises the failure toast', /The plan could not be saved/.test(state.toasts[0] ?? ''), state.toasts.join(' | '));
 
-  // ----- Presets: a preset's name is not cleared -----
+  // ----- Presets: a preset's name may be blank too -----
   await frame.locator('#tab-presets').click();
   const name = cell('preset-name', 'preset-a-cam', '#preset-area');
   await name.waitFor({ timeout: 15_000 });
+  const savedPresetName = async () => (await presets()).presets[1].name;
+  const marked = () => frame.evaluate(() => [...document.querySelectorAll('#preset-area td[aria-invalid="true"]')].map(td => td.textContent));
+  const presetToasts = () => frame.evaluate(() => [...document.querySelectorAll('[data-hubble-toast="card"]')].map(node => node.innerText).filter(words => /Presets could not be saved/.test(words)));
   await name.click();
   await page.keyboard.press('Delete');
-  await wait(400);
-  check('Delete leaves a preset its name', (await text(name)) === 'A Cam' && (await presets()).presets[1].name === 'A Cam', await text(name));
-  const marked = await frame.evaluate(() => [...document.querySelectorAll('#preset-area td[aria-invalid="true"]')].length);
-  check('and marks nothing', marked === 0);
-  // A name another preset has is refused; Delete lets go of the draft and keeps the name.
+  check('Delete empties a preset\'s name', (await until(() => text(name), value => value === '')) === '', await text(name));
+  check('and the blank is saved', (await until(savedPresetName, value => value === '')) === '', await savedPresetName());
+  check('nothing is marked and no toast says the presets could not be saved', (await marked()).length === 0 && (await presetToasts()).length === 0, [...(await marked()), ...(await presetToasts())].join(' | '));
+  const header = await frame.evaluate(() => document.querySelector('#preset-area')?.textContent ?? '');
+  check('the nameless preset is called by its place, Preset 2', /Preset 2/.test(header));
+  await page.keyboard.press('ControlOrMeta+z');
+  check('Undo puts the name back', (await until(savedPresetName, value => value === 'A Cam')) === 'A Cam', await savedPresetName());
+  // A name another preset has is still refused, on its cell and by no toast; Delete lets go of it and leaves the name blank.
+  await name.click();
   await page.keyboard.type('Base');
   await page.keyboard.press('Enter');
-  const refused = await until(() => frame.evaluate(() => [...document.querySelectorAll('#preset-area td[aria-invalid="true"]')].map(td => td.textContent)), value => value.length === 1);
+  const refused = await until(marked, value => value.length === 1);
   check('a name another preset has is refused on its cell', refused.length === 1 && refused[0] === 'Base', refused.join(', '));
-  const presetToasts = await frame.evaluate(() => [...document.querySelectorAll('[data-hubble-toast="card"]')].map(node => node.innerText).filter(words => /Presets could not be saved/.test(words)));
-  check('with no toast saying the presets could not be saved', presetToasts.length === 0, presetToasts.join(' | '));
+  check('with no toast saying the presets could not be saved', (await presetToasts()).length === 0, (await presetToasts()).join(' | '));
+  check('and the preset keeps the name it had', (await savedPresetName()) === 'A Cam', await savedPresetName());
   await name.click();
   await page.keyboard.press('Delete');
-  const after = await until(() => frame.evaluate(() => [...document.querySelectorAll('#preset-area td[aria-invalid="true"]')].length), value => value === 0);
-  check('Delete lets go of the refused name and keeps the one it has', after === 0 && (await text(name)) === 'A Cam', await text(name));
+  const after = await until(marked, value => value.length === 0);
+  check('Delete lets go of the refused name and leaves the name blank', after.length === 0 && (await until(savedPresetName, value => value === '')) === '', await savedPresetName());
 
   check('the page raised no error', errors.length === 0, errors.join(' | '));
 } finally {

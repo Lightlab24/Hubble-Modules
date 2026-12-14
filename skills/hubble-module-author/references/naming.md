@@ -82,8 +82,9 @@ draft, do not fail the save, and do not hold a Send or a Save for the other rows
   part undone until the cell is filled in, and the rest of the sheet works as before.
 - **Never read a blank as a number.** Keep it apart in what you save (`null`, not `0` and
   not the default), and have the backend skip what needs it. A blank output is no output.
-- A field that truly cannot be blank is rare, such as a name that tells two things apart.
-  Leave such a cell as it is on Delete, and raise nothing.
+- A name may be blank even where it tells things apart: call a nameless thing by its
+  place, such as `Preset 3`, wherever it is named. A field that truly cannot be blank is
+  rare. Leave such a cell as it is on Delete, and raise nothing.
 
 Raise no failure toast for any of it.
 
