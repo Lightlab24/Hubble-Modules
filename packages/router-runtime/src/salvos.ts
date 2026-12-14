@@ -151,7 +151,23 @@ export const PageSalvoEditsSchema = SalvoEditsSchema.refine(
   "Only the router's answer marks a salvo as kept on it",
 );
 
-export class SalvoEditError extends Error {}
+/**
+ * Why an edit can't apply.
+ * - `refused`: the value itself (a name another salvo has, a destination already in the salvo, one
+ *   more than a limit holds). Nothing is wrong: the page says it where the value was typed.
+ * - `gone`: the salvo or the row was deleted meanwhile, in another window.
+ * - `fault`: the page's own bookkeeping went wrong.
+ */
+export type SalvoEditErrorKind = "refused" | "gone" | "fault";
+
+export class SalvoEditError extends Error {
+  constructor(
+    message: string,
+    readonly kind: SalvoEditErrorKind = "refused",
+  ) {
+    super(message);
+  }
+}
 
 /** Apply edits in order. Throws `SalvoEditError` with words for the operator. */
 export function applySalvoEdits(
@@ -251,7 +267,7 @@ function applyOne(salvos: Salvo[], edit: SalvoEdit): Salvo[] {
       const ids = edit.rowIds.filter((id) => !used.has(id));
       const missing = edit.count - salvo.rows.length;
       if (ids.length < missing)
-        throw new SalvoEditError("Salvo rows need new identities");
+        throw new SalvoEditError("Salvo rows need new identities", "fault");
       for (const id of ids.slice(0, missing))
         salvo.rows.push({ id, destination: null, routes: [] });
       return salvos;
@@ -281,7 +297,7 @@ function applyOne(salvos: Salvo[], edit: SalvoEdit): Salvo[] {
     case "set-destination": {
       const salvo = requireSalvo(salvos, edit.salvoId);
       const row = salvo.rows.find(({ id }) => id === edit.rowId);
-      if (!row) throw new SalvoEditError("That salvo row is gone");
+      if (!row) throw new SalvoEditError("That salvo row is gone", "gone");
       if (
         edit.destination !== null &&
         salvo.rows.some(
@@ -336,7 +352,7 @@ function rowForTarget(
 ): SalvoRow | null {
   if ("rowId" in target) {
     const row = salvo.rows.find(({ id }) => id === target.rowId);
-    if (!row) throw new SalvoEditError("That salvo row is gone");
+    if (!row) throw new SalvoEditError("That salvo row is gone", "gone");
     return row;
   }
   const existing = salvo.rows.find(
@@ -356,7 +372,7 @@ function rowForTarget(
       `A salvo holds ${String(MAX_SALVO_ROWS)} destinations at most`,
     );
   if (salvo.rows.some(({ id }) => id === target.newRowId))
-    throw new SalvoEditError("Salvo rows need new identities");
+    throw new SalvoEditError("Salvo rows need new identities", "fault");
   const row: SalvoRow = {
     id: target.newRowId,
     destination: target.destination,
@@ -368,7 +384,7 @@ function rowForTarget(
 
 function requireSalvo(salvos: readonly Salvo[], id: string): Salvo {
   const salvo = salvos.find((item) => item.id === id);
-  if (!salvo) throw new SalvoEditError("That salvo is gone");
+  if (!salvo) throw new SalvoEditError("That salvo is gone", "gone");
   return salvo;
 }
 

@@ -37,6 +37,8 @@
  *   (`matrixDragPress`): it routes or stages as a press does and takes nothing back. Shift and a
  *   drag selects a range.
  * - `onError`: a kit piece could not load; show it as the page shows failures.
+ * - `onRefusal`: Hubble's sheet did not take a gesture. Nothing failed: the page says it on its
+ *   last line, never in a toast.
  * - `sourceSearch`, `fedOnly`: the toolbar's source search and Fed only (both on for routes).
  * - `toolbarStart`, `toolbarEnd`: groups of the page's own in the toolbar, such as a salvo's
  *   All | In salvo and Delete salvo.
@@ -150,6 +152,7 @@ export interface MatrixViewProps {
   readonly onTickedLevelsChange: (levels: readonly number[]) => void;
   readonly onLevelsPanelOpenChange: (open: boolean) => void;
   readonly onError: (message: string) => void;
+  readonly onRefusal?: ((reason: string) => void) | undefined;
   readonly sourceSearch?: boolean;
   readonly fedOnly?: boolean;
   readonly toolbarStart?: ReactNode;
@@ -343,6 +346,8 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
   }, []);
   const latestError = useRef(props.onError);
   latestError.current = props.onError;
+  const latestRefusal = useRef(props.onRefusal);
+  latestRefusal.current = props.onRefusal;
   useLayoutEffect(() => {
     const grid = gridRef.current;
     const viewport = viewportRef.current;
@@ -609,7 +614,7 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
           );
       },
       onError: (error) => {
-        latestError.current(error.message);
+        latestRefusal.current?.(`Matrix: ${error.message}`);
       },
     }).then(
       (controls) => {

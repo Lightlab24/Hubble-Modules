@@ -47,6 +47,8 @@ import {
 import type { MatrixFailure } from "./matrix-model.js";
 import { onRecall, onRecallWords, type OnAir } from "./salvo-model.js";
 import { uuid } from "./uuid.js";
+import type { SalvoEditOutcome } from "./salvo-client.js";
+import { refusedCell, sheetRefusal, type SheetRefusal } from "./sheet-refusal.js";
 
 const OVERSCAN_ROWS = 8;
 /** The destination column, typed like a source cell when the salvo has its own rows. */
@@ -112,9 +114,16 @@ export interface SalvoSheetProps {
     readonly address: number;
     readonly label: string | null;
   }[];
-  readonly edit: (edits: readonly SalvoEdit[]) => boolean;
+  /** Applies the edits, or gives back why a value was not taken (salvo-client.ts). */
+  readonly edit: (edits: readonly SalvoEdit[]) => SalvoEditOutcome;
   readonly mode: SalvoSheetMode;
+  /** A piece of Hubble's kit could not start: a failure. */
   readonly onError: (message: string) => void;
+  /**
+   * A gesture the sheet did not take, for the view's last line; null once a gesture is taken.
+   * Never a toast: the refused cells keep what was typed, red, with this reason.
+   */
+  readonly onRefusal: (reason: string | null) => void;
   readonly salvo: Salvo;
   readonly search: string | null;
   readonly sourceLabels: ReadonlyMap<number, string | null>;
@@ -150,6 +159,7 @@ export function SalvoSheet({
   edit,
   mode,
   onError,
+  onRefusal,
   salvo,
   search,
   sourceLabels,
@@ -176,6 +186,13 @@ export function SalvoSheet({
   const controlsRef = useRef<SpreadsheetControls | null>(null);
   const [firstVisible, setFirstVisible] = useState(0);
   const [viewportRows, setViewportRows] = useState(40);
+  // The last gesture, if it was not taken: its cells keep what was typed, red, with the reason.
+  // It belongs to the salvo it was typed into.
+  const [refusedIn, setRefused] = useState<{
+    readonly salvoId: string;
+    readonly refusal: SheetRefusal;
+  } | null>(null);
+  const refused = refusedIn?.salvoId === salvo.id ? refusedIn.refusal : null;
   // Hubble's pan and zoom: the rows in view are worked out at the zoom the grid is laid out at.
   const laid = useSheetViewport({
     root: gridRef,
@@ -317,6 +334,8 @@ export function SalvoSheet({
     failures,
     edit,
     onError,
+    onRefusal,
+    refused,
   });
   useLayoutEffect(() => {
     latest.current = {
@@ -333,6 +352,8 @@ export function SalvoSheet({
       failures,
       edit,
       onError,
+      onRefusal,
+      refused,
     };
   });
 
@@ -356,11 +377,14 @@ export function SalvoSheet({
         const current = latest.current;
         const row = current.rows.find(({ id }) => id === rowId);
         if (row === undefined) return null;
+        // A value the salvo did not take: what was typed stays, with why.
+        const refusedHere = refusedCell(current.refused, rowId, columnId);
         if (columnId === DESTINATION_COLUMN_ID)
           return {
             value: row.destination === null ? "" : String(row.destination),
             readOnly: false,
             choices: current.destinationChoices,
+            ...refusedHere,
           };
         const column = current.columns.find(({ id }) => id === columnId);
         if (column === undefined) return null;
@@ -371,8 +395,9 @@ export function SalvoSheet({
           // A salvo is saved data: it can be edited with the router away.
           readOnly: false,
           choices: current.choices,
-          ...(cell.kind === "mixed" ? { mixed: true } : {}),
+          ...(cell.kind === "mixed" && refusedHere?.value === undefined ? { mixed: true } : {}),
           ...(failure === null ? {} : failedCell(failure)),
+          ...refusedHere,
         };
       },
       onEdit: (batch) => {
@@ -383,8 +408,16 @@ export function SalvoSheet({
         const selected = selectedSheetCells(controlsRef.current, gridRef.current).filter(
           ({ columnId }) => (columnId === DESTINATION_COLUMN_ID) === (picked === DESTINATION_COLUMN_ID),
         );
+        const gesture =
+          picked === DESTINATION_COLUMN_ID ? batch : pickForSelection(batch, selected);
+        // Refused: nothing changed and nothing failed, so no toast. The cells say it.
+        const refuse = (reason: string): void => {
+          const refusal = sheetRefusal(reason, gesture);
+          setRefused({ salvoId: current.salvo.id, refusal });
+          current.onRefusal(refusal.reason);
+        };
         const result = salvoEditsFromSheet(
-          picked === DESTINATION_COLUMN_ID ? batch : pickForSelection(batch, selected),
+          gesture,
           {
             salvo: current.salvo,
             rows: current.rows,
@@ -393,11 +426,22 @@ export function SalvoSheet({
             isDestination: (destination) => current.destinationNames.has(destination),
           },
         );
-        if (typeof result === "string") current.onError(result);
-        else if (result.length > 0) current.edit(result);
+        if (typeof result === "string") {
+          refuse(result);
+          return;
+        }
+        const outcome: SalvoEditOutcome =
+          result.length > 0 ? current.edit(result) : { applied: true };
+        if (!outcome.applied && outcome.refused !== null) refuse(outcome.refused);
+        else {
+          setRefused(null);
+          current.onRefusal(null);
+        }
       },
+      // Hubble's sheet did not take a paste, a fill or a selection. It is said on the last line,
+      // with the sheet named, and is no failure of the salvo.
       onError: (error) => {
-        latest.current.onError(error.message);
+        latest.current.onRefusal(`Salvo sheet: ${error.message}`);
       },
     }).then(
       (controls) => {
@@ -445,7 +489,7 @@ export function SalvoSheet({
 
   useLayoutEffect(() => {
     controlsRef.current?.refresh();
-  }, [start, end, rowIds, hostColumns, salvo, failures]);
+  }, [start, end, rowIds, hostColumns, salvo, failures, refused]);
 
   const lane = SPREADSHEET_LANE_ATTRIBUTES.cell;
   const gap = { [SPREADSHEET_LANE_ATTRIBUTES.gap]: "" };
@@ -581,6 +625,7 @@ export function SalvoSheet({
                 )}
                 onRecallState={status}
                 failures={failures}
+                refused={refused}
                 liveRevision={liveRevision}
               />
             );
@@ -626,6 +671,7 @@ const SalvoSheetRow = memo(function SalvoSheetRow({
   onRecallText,
   onRecallState,
   failures,
+  refused,
 }: {
   readonly columns: readonly RoutesSheetColumn[];
   readonly mode: SalvoSheetMode;
@@ -638,6 +684,8 @@ const SalvoSheetRow = memo(function SalvoSheetRow({
   readonly onRecallText: string;
   readonly onRecallState: string | null;
   readonly failures: ReadonlyMap<string, MatrixFailure>;
+  /** The last gesture, if the salvo did not take it: its cells show what was typed. */
+  readonly refused: SheetRefusal | null;
   readonly liveRevision: unknown;
 }): React.JSX.Element {
   const lane = SPREADSHEET_LANE_ATTRIBUTES.cell;
@@ -645,6 +693,7 @@ const SalvoSheetRow = memo(function SalvoSheetRow({
   // Compact, the name's cell is the lane's both ends, and says what Recall does there.
   const nameEnds = compact ? `start end${bottom}` : `start${bottom}`;
   const nameFrozen = compact ? "edge" : "";
+  const typedDestination = refusedCell(refused, row.id, DESTINATION_COLUMN_ID);
   return (
     <tr role="row" aria-rowindex={rowIndex}>
       {/* The row number, and the name on All, stand for the row's first In salvo cell that is
@@ -670,12 +719,16 @@ const SalvoSheetRow = memo(function SalvoSheetRow({
           {...{ [lane]: nameEnds }}
           data-hubble-frozen={nameFrozen}
           data-hubble-tip={
-            row.destination === null
-              ? "Type a destination's number or name"
-              : withRecall(row.name, compact ? onRecallText : "")
+            typedDestination !== null
+              ? undefined
+              : row.destination === null
+                ? "Type a destination's number or name"
+                : withRecall(row.name, compact ? onRecallText : "")
           }
         >
-          {row.destination === null ? (
+          {typedDestination?.value !== undefined ? (
+            typedDestination.value
+          ) : row.destination === null ? (
             <span data-hubble-cell-empty />
           ) : (
             <>
@@ -713,6 +766,7 @@ const SalvoSheetRow = memo(function SalvoSheetRow({
       {columns.map((column, index) => {
         const cell = salvoCell(column, salvoRow);
         const failed = cellFailure(column, row.destination, failures) !== null;
+        const typed = refusedCell(refused, row.id, column.id)?.value;
         return (
           <td
             key={column.id}
@@ -724,7 +778,9 @@ const SalvoSheetRow = memo(function SalvoSheetRow({
             data-route-phase={failed ? "failed" : undefined}
             data-route-kind={cell.kind === "empty" ? undefined : cell.kind}
           >
-            {cell.kind === "mixed" ? null : cell.kind === "source" ? (
+            {typed !== undefined ? (
+              typed
+            ) : cell.kind === "mixed" ? null : cell.kind === "source" ? (
               <>
                 <span data-hubble-cell-number>{cell.source}</span>{" "}
                 {sourceLabels.get(cell.source) ?? ""}

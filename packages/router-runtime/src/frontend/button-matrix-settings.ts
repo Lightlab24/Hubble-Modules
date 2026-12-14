@@ -1,6 +1,7 @@
 import { GroupPageSchema, type GroupPage } from "../group-page.js";
 import { GroupEditQueue } from "./group-edit-queue.js";
 import type { PageBridge } from "./page-client.js";
+import { failureReason, sentence } from "./failure-toast.js";
 
 /** The routing document refuses more than this many groups per context. */
 export const MAX_ROUTING_GROUPS = 64;
@@ -18,6 +19,30 @@ export interface ButtonMatrixGroup {
   readonly name: string;
   /** This group's SRC keys route at once (true) or wait for its Take key (false). */
   readonly automaticTake: boolean;
+}
+
+/** A group's name is this long at most, as the routing document has it. */
+export const MAX_GROUP_NAME_LENGTH = 64;
+
+/**
+ * What is wrong with a group's name, in the operator's words, or null. The routing document has
+ * the same rules (group-document.ts); the page says them under the name box before it saves, so a
+ * name it would refuse is never sent and never a toast.
+ */
+export function groupNameProblem(
+  name: string,
+  others: readonly { readonly name: string }[],
+): string | null {
+  const value = name.trim();
+  if (value === "") return "A group needs a name";
+  if (/[\u0000-\u001F\u007F-\u009F\u2028\u2029]/u.test(value))
+    return "A group name is one line";
+  if (Array.from(value).length > MAX_GROUP_NAME_LENGTH || value.length > MAX_GROUP_NAME_LENGTH)
+    return `A group name is ${String(MAX_GROUP_NAME_LENGTH)} characters at most`;
+  const wanted = value.toLocaleLowerCase("en-US");
+  if (others.some((other) => other.name.trim().toLocaleLowerCase("en-US") === wanted))
+    return `Another group is already called ${value}`;
+  return null;
 }
 
 /** The first "Group N" name no group in this context already uses. */
@@ -90,7 +115,14 @@ export class ButtonMatrixSettingsModel {
           this.pages.set(id, next);
           this.changed(this.rows);
         },
-        this.failed,
+        // A rename that wasn't saved is said under its name box, which keeps what was typed
+        // (ButtonMatrixSettings.tsx). Every other change was put back, where only a card says so.
+        (reason, edit) => {
+          if (edit.operation === "rename") return;
+          this.failed(
+            `Button Matrix group wasn't saved: ${sentence(failureReason(reason))} The change was put back.`,
+          );
+        },
       ),
     );
   }
@@ -111,7 +143,7 @@ export class ButtonMatrixSettingsModel {
     this.changed(this.rows);
   }
 
-  // Each queue reports a failed save through failed() and rolls the edit back.
+  // Each queue rolls a failed save back and reports it through failed(), a rename excepted.
 
   setAutomaticTake(contextId: string, enabled: boolean): void {
     void this.queues
@@ -142,6 +174,10 @@ export class ButtonMatrixSettingsModel {
       .catch(() => {});
   }
 
+  /**
+   * Rejects when the name wasn't saved, for the name box to say why: this raises no card.
+   * Check the name with `groupNameProblem` first.
+   */
   renameGroup(contextId: string, id: string, name: string): Promise<void> {
     const queue = this.queues.get(contextId);
     if (!queue) return Promise.reject(new Error("Routing context changed"));

@@ -97,7 +97,10 @@ it("rolls back a failed addition and its dependent rename, preserves unrelated w
   queue.refresh(initial, epoch);
   expect(queue.snapshot).toMatchObject({ automaticTake: true, groups: [] });
   expect(save).toHaveBeenCalledTimes(2);
-  expect(failed).toHaveBeenCalledWith("Save failed");
+  expect(failed).toHaveBeenCalledWith(
+    "Save failed",
+    expect.objectContaining({ operation: "add" }),
+  );
 });
 
 it("removes a row immediately and restores it on rejection while keeping another group edit", async () => {
@@ -234,7 +237,10 @@ it("shows each group's Automatic Take at once, keeps a second group's while the 
   ]);
   first.reject(new Error("The workspace refused this save."));
   expect(await turnA).toBeInstanceOf(Error);
-  expect(failed).toHaveBeenCalledWith("The workspace refused this save.");
+  expect(failed).toHaveBeenCalledWith(
+    "The workspace refused this save.",
+    expect.objectContaining({ operation: "group-automatic-take" }),
+  );
   expect(queue.snapshot.groups.map((group) => group.automaticTake)).toEqual([
     false,
     true,
