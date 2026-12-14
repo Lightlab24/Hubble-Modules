@@ -19,8 +19,16 @@ import {
 
 const json = (value: unknown): ModuleJsonValue =>
   JSON.parse(JSON.stringify(value));
+// One poll's answer: what one bridge reply holds.
 const MAX_PAGE_BYTES = 196608;
-const MAX_PAGE_EVENTS = 128;
+const MAX_PAGE_EVENTS = 512;
+// What a page may have waiting between polls. A router confirms a salvo one crosspoint at a
+// time, each its own event, and since routes go out together a salvo of 60 destinations on 17
+// levels is over a thousand events in a second or two. With 128 kept, the page was told to start
+// again in the middle of a Take: it went blank for a moment and every staged route read Out of
+// date (the owner's report, December 14, 2026). The rest wait here and go out poll by poll.
+const MAX_SESSION_BYTES = 4 * 1024 * 1024;
+const MAX_SESSION_EVENTS = 8192;
 const SESSION_LIFETIME = 60000;
 const Poll = z.strictObject({
   sessionId: z.uuid(),
@@ -180,8 +188,8 @@ export class RouterPageRuntime {
     const bytes = JSON.stringify(next).length;
     for (const session of this.sessions.values()) {
       if (
-        session.bytes + bytes > MAX_PAGE_BYTES ||
-        session.events.length >= MAX_PAGE_EVENTS
+        session.bytes + bytes > MAX_SESSION_BYTES ||
+        session.events.length >= MAX_SESSION_EVENTS
       ) {
         const overflow: SequencedRouterStateEvent = {
           ...next,
@@ -330,8 +338,18 @@ export class RouterPageRuntime {
             throw new Error("Router page session ended");
           session.salvoRevision = this.salvoRevision;
           session.namesRevision = this.namesRevision;
+          // As many of the waiting events, oldest first, as one reply holds; the page asks
+          // again at once for the rest.
+          let size = 0;
+          let count = 0;
+          for (const event of session.events) {
+            size += JSON.stringify(event).length + 1;
+            if (count > 0 && (size > MAX_PAGE_BYTES || count >= MAX_PAGE_EVENTS))
+              break;
+            count += 1;
+          }
           return json({
-            events: session.events,
+            events: session.events.slice(0, count),
             connection: connectionView(this.snapshot()),
             groupRevision: this.groupRevision,
             salvoRevision: this.salvoRevision,

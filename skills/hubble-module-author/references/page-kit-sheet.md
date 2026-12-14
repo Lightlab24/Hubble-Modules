@@ -382,7 +382,8 @@ are crosspoint columns. Mark the heading and every cell of each one `data-hubble
 - **A drag that presses.** Mount with `crosspointDrag: 'press'` and a plain press dragged onto
   other crosspoints presses each one it crosses, the first included, once as it is entered:
   `onCellAction({ rowId, columnId }, { range: false, drag: true })`. No range is selected, and
-  letting go presses nothing more. Do not take a mark back on a `drag` press, as a second click
+  letting go presses nothing more. A crosspoint counts as entered at its middle: its outer 30%
+  on each side presses nothing, so a diagonal does not press the crosspoints beside its line. Do not take a mark back on a `drag` press, as a second click
   might. A Shift-drag still selects. A Hubble from before the option selects on every drag and
   never passes `drag`, so the page needs no check. With no active cell on the
   sheet (none yet, or you took its row off, as a search does), a Shift-press is a plain press on

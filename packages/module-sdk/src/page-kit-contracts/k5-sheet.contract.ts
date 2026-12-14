@@ -632,7 +632,9 @@ export interface SheetControlsOptions {
    * - `press`: the drag presses. When the pointer leaves the crosspoint it went down on, that
    *   crosspoint is pressed, and then each crosspoint the pointer enters, once as it is entered,
    *   with every crosspoint on the straight line between two pointer positions, so a fast drag
-   *   misses none: `onCellAction(address, { range: false, drag: true })`. No range is selected;
+   *   misses none: `onCellAction(address, { range: false, drag: true })`. A crosspoint is
+   *   entered when the pointer reaches its middle: the outer 30% on each side presses nothing,
+   *   so a diagonal drag does not press the crosspoints whose corners it runs along. No range is selected;
    *   the active cell follows the pointer, and `onSelection` is told as for a press on each. A
    *   crosspoint with `disabledReason` is passed over, and so is a cell that is no crosspoint.
    *   Letting go presses nothing more, also back on the first crosspoint. A press that never
