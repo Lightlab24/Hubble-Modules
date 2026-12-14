@@ -2,6 +2,8 @@
   // The All Cameras tab is one more sheet with its own layout, sort and tabs, but no controller of its own.
   const allCamerasSheet = '__all-cameras__';
   const cameraSetupSheet = '__camera-setup__';
+  // What the operator calls a camera sheet, for a message about it.
+  const cameraSheetName = id => id === cameraSetupSheet ? 'Configuration' : id === allCamerasSheet ? 'REMI Matrix' : (device(id)?.name ?? 'camera');
   function virtualSheet(name) { return name === 'assignment' ? allCamerasSheet : name === 'setup' ? cameraSetupSheet : null; }
   const canBeMaster = d => d?.kind === 'RCP' || d?.kind === 'Gateway';
   const remiControllers = () => orderedDevices().filter(canBeMaster);
@@ -338,8 +340,8 @@
               // Only Show shows a setting; picking it here does not.
             });
             focused?.focus({ preventScroll: true });
-          }, onError: error => toast(error.message),
-        }).then(controls => { if (disposed || groups.get(axis) !== group) controls.dispose(); else group.controls = controls; }).catch(error => { if (!disposed) toast(error.message); });
+          }, onError: error => sheetProblem(error, sheetHitProblem(cameraSheetName(id))),
+        }).then(controls => { if (disposed || groups.get(axis) !== group) controls.dispose(); else group.controls = controls; }).catch(error => { if (!disposed) sheetProblem(error, sheetNotSetUp(cameraSheetName(id))); });
       }
       resize?.refresh();
     }
@@ -348,7 +350,7 @@
         ...[...table.querySelectorAll('th[data-field-header]:not([data-field-header="row"])')].map(header => ({ id: header.dataset.fieldHeader, header, axis: 'column', label: cameraFieldName(header.dataset.fieldHeader), size: header.offsetWidth, min: header.dataset.fieldHeader.endsWith('Summary') ? 72 : 36, max: 640 })),
         ...[...table.tBodies[0].rows].map(row => ({ id: row.dataset.id, header: row.cells[0], axis: 'row', label: 'camera ' + (cameras.find(item => item.id === row.dataset.id)?.number ?? row.sectionRowIndex + 1) + ' row', size: row.offsetHeight, min: 30, max: 240 })),
       ], onResize({ id: item, axis }, size) { changeCameraPresentation(id, () => { if (cameraSheetView(id) === 'columns') resizeFlippedSheet(id, item, axis, size); else cameraLayout(id)[axis === 'row' ? 'rows' : 'columns'][item] = size; }); },
-    }).then(controls => { if (disposed) controls.dispose(); else { resize = controls; resize.refresh(); } }).catch(error => { if (!disposed) toast(error.message); });
+    }).then(controls => { if (disposed) controls.dispose(); else { resize = controls; resize.refresh(); } }).catch(error => { if (!disposed) sheetProblem(error, sheetNotSetUp(cameraSheetName(id))); });
     // Configuration's lanes are dragged by their headers, as the Button Matrix's action columns are (hold, then drag).
     // Camera stays first: it holds the frozen number and name.
     let reorder;
@@ -358,7 +360,7 @@
         return { id: lane, label: setupLaneLabels[lane] + ' lane', axis: 'column', scope: 'lanes', handle: head, elements: [head, ...names] };
       }),
       onMove(move) { if (move.scope === 'lanes' && move.ids.length === 1) moveSetupLane(move.ids[0], move.beforeId); },
-      onError: error => toast(error.message),
+      onError: error => sheetProblem(error, 'That lane could not be moved. Close the Cyanview page and open it again.'),
     }).then(controls => { if (disposed) controls.dispose(); else { reorder = controls; reorder.refresh(); } }).catch(() => {});
     const refreshAll = () => { refresh(); reorder?.refresh(); };
     refresh();

@@ -406,7 +406,7 @@ it("Ross: names its levels in the workspace, shown at once and saved behind", as
   expect(failures).toEqual([]);
 });
 
-it("a level name the workspace refuses goes back, with the fading message, and a later edit stays", async () => {
+it("a level name the workspace refuses goes back, with the failure card, and a later edit stays", async () => {
   const router = await startRouter("evertz-quartz");
   const { levels, hold, failures } = openNames(router);
   await levels.load();
@@ -436,10 +436,20 @@ it("a level name the workspace refuses goes back, with the fading message, and a
       { level: 4, name: "", short: "TC" },
     ],
   });
-  // Too long is refused before it is shown.
+  // Too long is refused before it is saved: it stays in its cell, red with why, and raises no
+  // toast (RTR-20). The level still reads as before, and the next good value takes its place.
+  const before = failures.length;
   levels.edit([{ level: 1, field: "short", value: "123456789" }]);
-  expect(failures.at(-1)).toBe("A short name is 8 characters at most");
+  expect(failures).toHaveLength(before);
   expect(levels.label(1, "short")).toBe("L1");
+  expect(levels.view().refused.get("1:short")).toEqual({
+    value: "123456789",
+    reason: "A short name is 8 characters at most",
+  });
+  levels.edit([{ level: 1, field: "short", value: "V" }]);
+  expect(levels.view().refused.size).toBe(0);
+  await vi.waitFor(() => expect(levels.view().saving.size).toBe(0));
+  expect(levels.label(1, "short")).toBe("V");
 });
 
 it("every open page follows a level named in another window", async () => {

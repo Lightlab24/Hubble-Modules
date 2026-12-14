@@ -126,8 +126,9 @@ it("rolls back only the failed row and reports why", async () => {
   edits[1]!.held.resolve(page(preview!.contextId, false));
   await settle();
 
+  // A save that did not happen has its subject, and says the change was put back (RTR-09).
   expect(failed).toHaveBeenCalledWith(
-    "Routing settings changed; retry this edit",
+    "Button Matrix group wasn't saved: Routing settings changed; retry this edit. The change was put back.",
   );
   expect(model.rows.map((row) => row.automaticTake)).toEqual([true, false]);
 });
@@ -210,7 +211,9 @@ it("drops a failed new group and its rename, keeping other contexts' edits", asy
   await expect(rename).rejects.toThrow("The routing group could not be added");
   await settle();
 
-  expect(failed).toHaveBeenCalledWith("Group names must be unique");
+  expect(failed).toHaveBeenCalledWith(
+    "Button Matrix group wasn't saved: Group names must be unique. The change was put back.",
+  );
   expect(model.rows[0]?.groups).toEqual([]);
   // The dependent rename was never sent.
   expect(edits.map(({ input }) => input.operation)).toEqual([

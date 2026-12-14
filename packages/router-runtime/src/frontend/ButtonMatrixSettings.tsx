@@ -5,10 +5,11 @@ import {
   ButtonMatrixSettingsModel,
   MAX_ROUTING_GROUPS,
   followRoutingRevision,
+  groupNameProblem,
   type ButtonMatrixSettingsRow,
 } from "./button-matrix-settings.js";
 import { SettingSwitch } from "./SettingSwitch.js";
-import { failureReason, showUndo } from "./failure-toast.js";
+import { failureReason, sentence, showUndo } from "./failure-toast.js";
 import { uuid } from "./uuid.js";
 
 type ModuleFrontendClient = ReturnType<typeof createModuleFrontendClient>;
@@ -249,6 +250,12 @@ function ContextSettings({
                 label={`${prefix}Name of group ${String(position + 1)}`}
                 name={group.name}
                 automaticTake={group.automaticTake}
+                problem={(typed) =>
+                  groupNameProblem(
+                    typed,
+                    row.groups.filter(({ id }) => id !== group.id),
+                  )
+                }
                 setAutomaticTake={(enabled) => {
                   model.current?.setGroupAutomaticTake(
                     row.contextId,
@@ -303,6 +310,7 @@ function GroupName({
   label,
   name,
   automaticTake,
+  problem,
   setAutomaticTake,
   rename,
   remove,
@@ -314,6 +322,8 @@ function GroupName({
   readonly name: string;
   /** The group's own Automatic Take, shown at once and saved behind. */
   readonly automaticTake: boolean;
+  /** What is wrong with a typed name, or null. */
+  readonly problem: (name: string) => string | null;
   readonly setAutomaticTake: (enabled: boolean) => void;
   readonly rename: (name: string) => Promise<void>;
   readonly remove: () => void;
@@ -322,45 +332,74 @@ function GroupName({
     active = useRef(false),
     dirty = useRef(false),
     editVersion = useRef(0);
+  // A name the page or the workspace would not take: the box keeps what was typed (a cleared name
+  // stays blank), red, with the reason under it. No toast: nothing broke, and the group keeps the
+  // name it had.
+  const [refusal, setRefusal] = useState<string | null>(null);
   useEffect(() => {
     if (!active.current && !dirty.current) setDraft(name);
   }, [name]);
+  const errorId = `group-name-error:${id}`;
   return (
     <li>
       {/* Named by the group, so its switch reads "Stage Left, Automatic Take" and not one of
           several "Automatic Take" switches. */}
       <div className="router-group-row" role="group" aria-label={name}>
-        <input
-          data-hubble-field
-          data-hubble-key={`group-name:${id}`}
-          aria-label={label}
-          value={draft}
-          onFocus={() => {
-            active.current = true;
-          }}
-          onChange={(event) => {
-            dirty.current = true;
-            editVersion.current++;
-            setDraft(event.target.value);
-          }}
-          onBlur={() => {
-            active.current = false;
-            if (!dirty.current) return;
-            const version = editVersion.current;
-            void rename(draft)
-              .then(() => {
-                if (version === editVersion.current) {
-                  dirty.current = false;
-                  setDraft(draft.trim());
-                }
-              })
-              // A refused name stays in the field so the operator can correct it.
-              .catch(() => {});
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") event.currentTarget.blur();
-          }}
-        />
+        <span className="router-group-name">
+          <input
+            data-hubble-field
+            data-hubble-key={`group-name:${id}`}
+            aria-label={label}
+            aria-invalid={refusal === null ? undefined : "true"}
+            aria-describedby={refusal === null ? undefined : errorId}
+            value={draft}
+            onFocus={() => {
+              active.current = true;
+            }}
+            onChange={(event) => {
+              dirty.current = true;
+              editVersion.current++;
+              setRefusal(null);
+              setDraft(event.target.value);
+            }}
+            onBlur={() => {
+              active.current = false;
+              if (!dirty.current) return;
+              // Typed back to the name it has: nothing to save, and nothing wrong.
+              if (draft.trim() === name) {
+                dirty.current = false;
+                setRefusal(null);
+                setDraft(name);
+                return;
+              }
+              const found = problem(draft);
+              if (found !== null) {
+                setRefusal(found);
+                return;
+              }
+              const version = editVersion.current;
+              void rename(draft)
+                .then(() => {
+                  if (version === editVersion.current) {
+                    dirty.current = false;
+                    setDraft(draft.trim());
+                  }
+                })
+                // A name that wasn't saved stays in the field so the operator can correct it.
+                .catch((error: unknown) => {
+                  if (version === editVersion.current)
+                    setRefusal(`Not saved: ${sentence(failureReason(error))}`);
+                });
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") event.currentTarget.blur();
+            }}
+          />
+          {/* The line under the box is kept for the reason, so a refusal moves nothing. */}
+          <span data-hubble-field-error id={errorId} aria-live="polite">
+            {refusal ?? ""}
+          </span>
+        </span>
         <SettingSwitch
           label="Automatic Take"
           checked={automaticTake}

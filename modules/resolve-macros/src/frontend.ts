@@ -20,6 +20,7 @@ import {
   colorSlots,
   defaults,
   describeStep,
+  editMacros,
   kinds,
   layerLabel,
   levels,
@@ -101,13 +102,32 @@ window.addEventListener(
 
 // ---------------------------------------------------------------- saving
 
+/**
+ * Macros holding something typed that cannot be saved, with the reason: a name another macro has, a number out of
+ * range. Nothing failed, so no toast says it. What was typed stays, the status line says why it is not saved, a name
+ * that cannot be used is marked in its field, and the next edit is checked again.
+ */
+const refusedSaves = new Map<string, string>();
 function showSaveState() {
   const mark = root.querySelector<HTMLElement>("#saved");
   if (!mark) return;
   const busy = dirty.size > 0 || sending.size > 0;
-  const words = busy ? "Saving" : "Saved";
+  const refused = currentId ? refusedSaves.get(currentId) : undefined;
+  const words = refused ? "Not saved: " + refused : busy ? "Saving" : "Saved";
   if (mark.textContent !== words) mark.textContent = words;
+  if (refused) mark.dataset.tone = "failure";
+  else delete mark.dataset.tone;
+  const name = root.querySelector<HTMLInputElement>("#macro-name");
+  if (!name) return;
+  if (refused === NAME_TAKEN) {
+    name.setAttribute("aria-invalid", "true");
+    name.setAttribute("data-hubble-tip", "Not saved: " + refused);
+  } else {
+    name.removeAttribute("aria-invalid");
+    name.removeAttribute("data-hubble-tip");
+  }
 }
+const NAME_TAKEN = "A macro already uses this name.";
 /** Record an edit to a macro: it is already on screen, and is saved a moment later. */
 function touch(macro: Macro, soon = false) {
   dirty.add(macro.id);
@@ -122,6 +142,15 @@ function flush(id: string): Promise<void> {
   const macro = macros.find((m) => m.id === id);
   if (!dirty.has(id) || !macro) return chain;
   dirty.delete(id);
+  // What the worker would refuse for what was typed is caught here, before a save is tried.
+  try {
+    editMacros(macros, macro);
+    refusedSaves.delete(id);
+  } catch (e) {
+    refusedSaves.set(id, err(e));
+    showSaveState();
+    return chain;
+  }
   sending.add(id);
   const body = structuredClone(macro);
   const text = JSON.stringify(body);
@@ -325,7 +354,7 @@ function segmented(name: string, options: [string, string][], value: () => strin
       change(v);
       if (!signal.aborted) mounted?.refresh();
     },
-    onError: (e) => toast(name, err(e)),
+    onError: () => toast(name + " couldn’t be changed", "Try again. If it keeps happening, reopen the page."),
   })
     .then((control) => {
       if (signal.aborted) return control.dispose();
@@ -384,7 +413,7 @@ function picker(
       // A choice that didn't redraw the step leaves this dropdown on screen: it shows the new value.
       if (!signal.aborted) mounted?.refresh();
     },
-    onError: (e) => toast(name, err(e)),
+    onError: () => toast(name + " couldn’t be changed", "Try again. If it keeps happening, reopen the page."),
   })
     .then((control) => {
       if (signal.aborted) return control.dispose();

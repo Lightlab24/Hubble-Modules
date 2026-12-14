@@ -1,12 +1,12 @@
 import { ModuleFrontendValueSchema, type connectModuleFrontend } from '@hubble/module-sdk/frontend';
 import { mountMenu,type MenuItem } from '@hubble/module-sdk/page-kit';
 import { mountSpreadsheetToolbar } from '@hubble/module-sdk/spreadsheet-controls';
-import { clone,groups,type Field } from './model.js';
-import { applyPresetMutation,basePreset,capturedOffers,capturedValues,inversePreset,isBase,knownValues,newRole,nameRowId,offeredChange,planSend,presetById,presetFields,resolvedValues,uniqueName,type PlannedSend,type PresetDocument,type PresetMutation,type SendChoice } from './presets-model.js';
+import { clone,fieldById,groups,type Field } from './model.js';
+import { presetLabel, applyPresetMutation,basePreset,capturedOffers,capturedValues,inversePreset,isBase,knownValues,newRole,nameRowId,offeredChange,planSend,presetById,presetFields,resolvedValues,uniqueName,type PlannedSend,type PresetDocument,type PresetMutation,type SendChoice } from './presets-model.js';
 import { Drafts,followSaved,type Receipt } from './draft-store.js';
 import { createPresetGrid,type Chosen } from './presets-grid.js';
 import type { CameraSummary,Observations,PresetSends } from './backend.js';
-import { setBusy,setCount,setTip,setTone,submitWithUndo,type Report } from './notices.js';
+import { changedElsewhere,elsewhereWords,setBusy,setCount,setTip,setTone,submitWithUndo,type Report } from './notices.js';
 
 type Client=Awaited<ReturnType<typeof connectModuleFrontend>>;
 type Snapshot=Receipt<PresetDocument>&{cameras:CameraSummary[];observations:Observations;sequence?:number;presetSends?:PresetSends};
@@ -65,7 +65,7 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
     onSelect:()=>{},zoomControl:el('preset-zoom'),shown:()=>shown,onError:report,
     onChoosePreset:presetId=>setSend({presetId}),
     onDuplicate(presetId){const source=presetById(doc(),presetId);if(!source)return;const id=crypto.randomUUID();
-      store.submit({kind:'add',preset:{id,name:uniqueName(doc(),source.name+' copy'),values:clone(source.values)},index:doc().presets.indexOf(source)+1});},
+      store.submit({kind:'add',preset:{id,name:uniqueName(doc(),presetLabel(doc(),source)+' copy'),values:clone(source.values)},index:doc().presets.indexOf(source)+1});},
     // Removed at once, with Undo in Hubble's toast, as removing a camera is.
     onRemove(presetId){const preset=presetById(doc(),presetId);if(preset&&!isBase(preset))submitWithUndo(store,{kind:'remove',preset:clone(preset),index:doc().presets.indexOf(preset)},'Removed '+preset.name);},
     onRefreshCamera:()=>{const camera=chosenCamera();if(camera)void readCamera(camera,'pressed');}
@@ -84,7 +84,7 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
     textControls.refresh();
     const preset=chosenPreset(),camera=chosenCamera(),obs=observationOf(camera),job=chosen().job,planned=plan();
     // The two choices in the Send box are Hubble's picker buttons: each shows what is chosen.
-    setText(el('pick-preset'),preset.name);
+    setText(el('pick-preset'),presetLabel(doc(),preset));
     setText(el('pick-camera'),camera?[camera.name,camera.host].filter(Boolean).join(' · '):'Choose camera');
     const send=el<HTMLButtonElement>('preset-send'),stop=el<HTMLButtonElement>('preset-stop'),count=planned?.send.length??0,rolling=obs?.recording==='recording';
     stop.hidden=!job?.running;
@@ -92,14 +92,15 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
     // While a send runs the button keeps its look and its words: Hubble draws its spinner and the verb. How far the
     // send has got is in the footer.
     setBusy(send,!!job?.running||busyFrom==='send');setCount(send,job?.running?Math.max(0,job.total-job.settled):count);
-    setTip(send,job?.running||busyFrom==='send'?'Sending '+preset.name+' to '+(camera?.name??'the camera'):busyFrom==='capture'?busy:store.pending.length?'Saving the presets':!camera?'Choose a camera in the Send box':obs?.state!=='online'?camera.name+' isn’t online':rolling?camera.name+' is rolling':count?'Write '+plural(count,'setting')+' from '+preset.name+' to '+camera.name+', each confirmed by the camera':camera.name+' already matches '+preset.name);
+    setTip(send,job?.running||busyFrom==='send'?'Sending '+preset.name+' to '+(camera?.name??'the camera'):busyFrom==='capture'?busy:store.pending.length?'Saving the presets':!camera?'Choose a camera in the Send box':camera.host&&!camera.login?camera.name+' has no login. Add its Username and Password on the Cameras tab':obs?.state!=='online'?camera.name+' isn’t online':rolling?camera.name+' is rolling':count?'Write '+plural(count,'setting')+' from '+preset.name+' to '+camera.name+', each confirmed by the camera':camera.name+' already matches '+preset.name);
     // One line at the bottom says where the send stands, so nothing in the sheet moves.
     let status='',kind='';
     if(job?.running){status='Sending '+job.name+' to '+camera!.name+': '+job.settled+' of '+job.total+(job.failed.length?' · '+job.failed.length+' failed':'');kind='active';}
     else if(job?.finishedAt&&job.presetId===preset.id&&!job.error&&count===0&&!job.failed.length){status=job.name+' is on '+camera!.name+': '+plural(job.done,'setting')+' confirmed'+(job.skipped.length?' · '+job.skipped.length+' skipped':'');kind='done';}
     else if(job?.finishedAt&&(job.error||job.failed.length)){status=job.name+' → '+camera!.name+': '+job.done+' confirmed'+(job.failed.length?', '+job.failed.length+' failed':'')+(job.skipped.length?', '+job.skipped.length+' skipped':'')+(job.error?' · '+job.error:'');kind='failed';}
-    else if(!Object.keys(resolvedValues(doc(),preset.id)).length)status=preset.name+' holds no settings yet. Capture a camera into Base.';
-    else if(!camera)status='Choose a camera to compare with '+preset.name;
+    else if(!Object.keys(resolvedValues(doc(),preset.id)).length)status=presetLabel(doc(),preset)+' holds no settings yet. Capture a camera into Base.';
+    else if(!camera)status='Choose a camera to compare with '+presetLabel(doc(),preset);
+    else if(camera.host&&!camera.login)status=camera.name+' needs a Username and Password. Add them on the Cameras tab.';
     else if(obs?.state!=='online')status=camera.name+(obs?.state==='error'?' couldn’t be read':' isn’t answering');
     else if(rolling)status=camera.name+' is rolling. Send when it stops.';
     else if(planned){status=count?preset.name+' → '+camera.name+': '+plural(count,'setting')+' differ'+(planned.skipped.length?' · '+planned.skipped.length+' can’t be sent':''):camera.name+' matches '+preset.name+(planned.skipped.length?' · '+planned.skipped.length+' can’t be sent':'');kind=count?'pending':'done';}
@@ -116,21 +117,30 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
     if(camera&&obs?.state==='online'&&fullyRead.get(camera.id)!==camera.host&&!reading.has(camera.id))void readCamera(camera,'quiet');
   }
   let lastError='';
-  store.subscribe(()=>{if(store.error!==lastError){lastError=store.error;if(lastError&&shown)report(lastError,'error','Presets could not be saved');}grid.refresh();update();});
+  /** The toast for a change that was not kept. A value a cell would not take has none: its cell and the status line say it. */
+  function tellRefusal(reason:string){
+    if(changedElsewhere(reason)){
+      const draft=[...store.invalid.values()].filter(item=>item.message===reason).at(-1),preset=draft&&presetById(doc(),draft.edit.columnId);
+      report(draft&&preset?presetLabel(doc(),preset)+'’s '+(draft.edit.rowId===nameRowId?'name':fieldById.get(draft.edit.rowId)?.label??'setting')+' was changed in another window. What you typed is kept in the cell.':elsewhereWords(reason),'error','Changed in another window');
+    } else if(store.errorFrom!=='cell')report(reason,'error',store.errorFrom==='save'?'Presets could not be saved':'That change was not made');
+  }
+  store.subscribe(()=>{if(store.error!==lastError){lastError=store.error;if(lastError&&shown)tellRefusal(lastError);}grid.refresh();update();});
   // After news from a camera: the sheet is redrawn once in the next frame however often this is asked.
   const refresh=()=>{if(shown)grid.refreshSoon();update();};
 
   // Reading a camera asks for everything a preset can hold, so the comparison and a capture see the whole camera.
-  async function readCamera(camera:CameraSummary,reason:'pressed'|'quiet'):Promise<boolean>{
+  // `chosen`: the camera was picked in the Send box. One with no login, or one that is offline, is not a failure there:
+  // the menu row, the Send button's tooltip and the status line say it, and no toast does.
+  async function readCamera(camera:CameraSummary,reason:'pressed'|'chosen'|'quiet'):Promise<boolean>{
     if(!camera.host)return false;
-    if(!camera.login){if(reason==='pressed')report(camera.name+' needs a Username and Password. Add them on the Cameras tab.');return false;}
+    if(!camera.login)return false;
     reading.add(camera.id);
     try {
       const reply=await client.call('refresh',{rowId:camera.id,host:camera.host,fieldIds:presetFields.map(f=>f.id)}) as unknown as Live&{status?:string};
       adopt(reply);
       if(reply.status==='offline'){if(reason==='pressed')report(camera.name+' didn’t answer.');return false;}
       fullyRead.set(camera.id,camera.host);return true;
-    } catch(error){if(reason==='pressed')report(camera.name+': '+(error instanceof Error?error.message:'couldn’t be read.'));return false;}
+    } catch(error){if(reason!=='quiet')report(camera.name+': '+(error instanceof Error?error.message:'couldn’t be read.'));return false;}
     finally{reading.delete(camera.id);refresh();}
   }
   async function capture(camera:CameraSummary,into:'base'|'new'){
@@ -173,9 +183,9 @@ export async function mountPresetsView({client,report,onChange}:PresetsViewOptio
         ];
       }),onError:error=>report(error.message)}),
     mountMenu({anchor:el('pick-preset'),label:'Send which preset',
-      items:()=>doc().presets.map(preset=>({id:preset.id,label:preset.name,...(preset.id===chosenPreset().id?{note:'Chosen'}:{}),onSelect:()=>setSend({presetId:preset.id})})),onError:error=>report(error.message)}),
+      items:()=>doc().presets.map(preset=>({id:preset.id,label:presetLabel(doc(),preset),...(preset.id===chosenPreset().id?{note:'Chosen'}:{}),onSelect:()=>setSend({presetId:preset.id})})),onError:error=>report(error.message)}),
     mountMenu({anchor:el('pick-camera'),label:'Send to which camera',
-      items:()=>!cameras.length?noCameras():cameras.map(camera=>({id:camera.id,label:camera.name,note:[camera.host,cameraState(camera),...(camera.id===chosenCamera()?.id?['Chosen']:[])].filter(Boolean).join(' · '),...(camera.host?{}:{disabledReason:'No address'}),onSelect:()=>{setSend({cameraId:camera.id});void readCamera(camera,'pressed');}})),onError:error=>report(error.message)}),
+      items:()=>!cameras.length?noCameras():cameras.map(camera=>({id:camera.id,label:camera.name,note:[camera.host,cameraState(camera),...(camera.id===chosenCamera()?.id?['Chosen']:[])].filter(Boolean).join(' · '),...(camera.host?{}:{disabledReason:'No address'}),onSelect:()=>{setSend({cameraId:camera.id});void readCamera(camera,'chosen');}})),onError:error=>report(error.message)}),
   ];
   el('preset-send').addEventListener('click',()=>void sendPreset());
   el('preset-stop').addEventListener('click',()=>{const camera=chosenCamera();if(camera)void client.call('cancel-preset',{rowId:camera.id}).then(reply=>{adopt(reply as unknown as Live);refresh();}).catch(error=>report(error instanceof Error?error.message:String(error)));});

@@ -258,10 +258,13 @@ test('a device that isn’t here yet says when its name or LAN IP is one another
   await pick(f, two, 'sourceType', /^RIO/);
   await f.locator('[data-tab="setup"]').click();
   const blank = blankRows(f).first(), box = (field: string) => blank.locator('td[data-hubble-column="' + field + '"]');
+  // Both are kept, and each cell says so in the warning colour with the reason under it; no toast (Dec 14, 2026).
   await typeInCell(box('name'), 'Stage RIO');
-  await expect(toast(f)).toContainText('Stage RIO is also the name of CY-RIO-1-10');
+  await expect(box('name')).toHaveAttribute('data-hubble-cell-attention', 'true');
+  await expect(box('name')).toHaveAttribute('title', 'Stage RIO is also the name of CY-RIO-1-10');
   await typeInCell(box('lan1'), '10.20.101.201/16');
-  await expect(toast(f)).toContainText('10.20.101.201 is already set on Master RCP');
+  await expect(box('lan1')).toHaveAttribute('data-hubble-cell-attention', 'true');
+  await expect(box('lan1')).toHaveAttribute('title', '10.20.101.201 is already set on Master RCP');
 });
 
 test('removing the device that is the Master RCP says the Master RCP is now not set', async ({ page, request }) => {

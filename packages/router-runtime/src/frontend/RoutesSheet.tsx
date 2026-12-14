@@ -19,6 +19,7 @@ import {
 import { useSheetRowHeight } from "./drawn-row-height.js";
 import { useSheetRowFollow } from "./sheet-row-follow.js";
 import { useSheetViewport } from "./sheet-viewport.js";
+import { refusedCell, type SheetRefusal } from "./sheet-refusal.js";
 
 import type { RouterDestinationRow, RouterState } from "./router-state.js";
 import {
@@ -88,7 +89,12 @@ export interface RoutesSheetProps {
   readonly overlayRevision: string;
   /** One pick, paste, fill or Delete. The page decides what it does to routes. */
   readonly onEdit: (batch: RouteEditBatch) => void;
+  /** A piece of Hubble's kit could not start: a failure. */
   readonly onError: (message: string) => void;
+  /** Hubble's sheet did not take a gesture: for the last line, never a toast. */
+  readonly onRefusal: (reason: string) => void;
+  /** The last gesture, if the page did not take it: its cells keep what was typed, with why. */
+  readonly refused: SheetRefusal | null;
   /** The empty element in the sheet's toolbar where Hubble draws its zoom control. */
   readonly zoomSlot: RefObject<HTMLElement | null>;
 }
@@ -117,6 +123,8 @@ export function RoutesSheet({
   overlayRevision,
   onEdit,
   onError,
+  onRefusal,
+  refused,
   zoomSlot,
 }: RoutesSheetProps): React.JSX.Element {
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -233,6 +241,8 @@ export function RoutesSheet({
     overlay,
     onEdit,
     onError,
+    onRefusal,
+    refused,
   });
   useLayoutEffect(() => {
     latest.current = {
@@ -246,6 +256,8 @@ export function RoutesSheet({
       overlay,
       onEdit,
       onError,
+      onRefusal,
+      refused,
     };
   });
 
@@ -278,6 +290,18 @@ export function RoutesSheet({
           current.unassignedRoutable,
         );
         const failed = cell.phase === "failed";
+        // A value the page did not take: what was typed stays, red, with why.
+        const refusedHere = refusedCell(current.refused, rowId, columnId);
+        if (refusedHere !== null)
+          return {
+            value: cell.kind === "source" ? String(cell.source) : "",
+            readOnly:
+              !current.editable ||
+              (cell.kind === "unknown" && !current.unassignedRoutable),
+            choices: current.choices,
+            ...(cell.kind === "mixed" && refusedHere.value === undefined ? { mixed: true } : {}),
+            ...refusedHere,
+          };
         return {
           value: cell.kind === "source" ? String(cell.source) : "",
           readOnly:
@@ -310,8 +334,10 @@ export function RoutesSheet({
           ),
         );
       },
+      // Hubble's sheet did not take a paste, a fill or a selection. It is said on the last line,
+      // with the sheet named, and is no failure of a route.
       onError: (error) => {
-        latest.current.onError(error.message);
+        latest.current.onRefusal(`Routes sheet: ${error.message}`);
       },
     }).then(
       (controls) => {
@@ -365,7 +391,7 @@ export function RoutesSheet({
   // Rows that scroll into view need the selection painted onto their new cells.
   useLayoutEffect(() => {
     controlsRef.current?.refresh();
-  }, [start, end, rowIds, columns, editable, overlayRevision]);
+  }, [start, end, rowIds, columns, editable, overlayRevision, refused]);
 
   const visibleRows = useMemo(() => rows.slice(start, end), [end, rows, start]);
 
@@ -480,6 +506,7 @@ export function RoutesSheet({
               unassignedRoutable={unassignedRoutable}
               overlay={overlay}
               overlayRevision={overlayRevision}
+              refused={refused}
             />
           ))}
           {end < rows.length ? (
@@ -531,6 +558,7 @@ interface RoutesSheetRowProps {
   readonly unassignedRoutable: boolean;
   readonly overlay: Overlay;
   readonly overlayRevision: string;
+  readonly refused: SheetRefusal | null;
 }
 
 const RoutesSheetRow = memo(
@@ -545,6 +573,7 @@ const RoutesSheetRow = memo(
     editable,
     unassignedRoutable,
     overlay,
+    refused,
   }: RoutesSheetRowProps): React.JSX.Element {
     return (
       <tr role="row" aria-rowindex={rowIndex}>
@@ -585,6 +614,7 @@ const RoutesSheetRow = memo(
             (level) => overlay(address, level),
             unassignedRoutable,
           );
+          const typed = refusedCell(refused, String(address), column.id)?.value;
           return (
             <td
               key={column.id}
@@ -610,14 +640,18 @@ const RoutesSheetRow = memo(
                 labels,
               )}
             >
-              <RouteCellText
-                cell={cell}
-                label={
-                  cell.kind === "source"
-                    ? (labels.get(cell.source) ?? null)
-                    : null
-                }
-              />
+              {typed !== undefined ? (
+                typed
+              ) : (
+                <RouteCellText
+                  cell={cell}
+                  label={
+                    cell.kind === "source"
+                      ? (labels.get(cell.source) ?? null)
+                      : null
+                  }
+                />
+              )}
             </td>
           );
         })}
@@ -627,6 +661,7 @@ const RoutesSheetRow = memo(
   (previous, next) =>
     previous.row === next.row &&
     previous.overlayRevision === next.overlayRevision &&
+    previous.refused === next.refused &&
     previous.labels === next.labels &&
     previous.columns === next.columns &&
     previous.editable === next.editable &&

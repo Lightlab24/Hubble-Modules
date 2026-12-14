@@ -48,13 +48,13 @@
     const part = { slot: document.createElement('div'), controls: null, gone: false };
     part.slot.className = 'cv-lane-slot';
     const keep = mounted => { if (part.gone) mounted.dispose(); else { part.controls = mounted; mounted.refresh(); } };
-    if (type === 'heading') void mountSpreadsheetLaneHeading({ root: part.slot, getHeading: () => ({ label: id, ...(panelSectionNotes[id] ? { subLabel: panelSectionNotes[id] } : {}) }), onError: error => toast(error.message) }).then(keep, () => {});
+    if (type === 'heading') void mountSpreadsheetLaneHeading({ root: part.slot, getHeading: () => ({ label: id, ...(panelSectionNotes[id] ? { subLabel: panelSectionNotes[id] } : {}) }), onError: error => sheetProblem(error, sheetHitProblem('Panel settings')) }).then(keep, () => {});
     else if (type === 'header') {
       // A lane's header and footer are one control. The footer's slot is placed like the header's.
       const footer = { slot: document.createElement('div'), controls: null, gone: false };
       footer.slot.className = 'cv-lane-slot';
       panelLaneParts.set('footer:' + id, footer);
-      void mountSpreadsheetColumnGroup({ root: part.slot, footer: footer.slot, getGroup: () => panelLaneGroup(id), onChange() { /* A lane of one column has nothing to collapse. */ }, onError: error => toast(error.message) }).then(keep, () => {});
+      void mountSpreadsheetColumnGroup({ root: part.slot, footer: footer.slot, getGroup: () => panelLaneGroup(id), onChange() { /* A lane of one column has nothing to collapse. */ }, onError: error => sheetProblem(error, sheetHitProblem('Panel settings')) }).then(keep, () => {});
     }
     return part;
   }
@@ -225,7 +225,17 @@
   const panelAddress = ({ rowId, columnId }) => panelView.layout === 'columns' ? { setting: rowId, device: columnId } : { setting: columnId, device: rowId };
   const panelGridRows = () => panelView.layout === 'columns' ? panelSections().flatMap(section => section.rows.map(row => row.id)) : panelRcps().map(d => d.id);
   const panelGridColumns = () => panelView.layout === 'columns' ? panelRcps().map(d => ({ id: d.id, label: d.name, fill: 'copy' })) : panelSections().flatMap(section => section.rows.map(row => ({ id: row.id, label: row.status ? row.status.label : row.def.label, fill: 'copy' })));
+  // A value a panel's cell would not take stays in that cell as typed, red, with why under it, until it is typed again
+  // or the panel reports another value. No toast (the owner's rule, Dec 14, 2026; until then the first reason was a toast
+  // and nothing was drawn on the cell).
+  const panelRefused = new Map();
   function panelGridCell(address) {
+    const shown = panelGridCellAsIs(address), { setting, device: id } = panelAddress(address), key = setting + '|' + id, refused = panelRefused.get(key);
+    if (!refused || !shown) return shown;
+    if (refused.over !== String(shown.value ?? '')) { panelRefused.delete(key); return shown; }
+    return { ...shown, value: refused.text, invalid: refused.reason };
+  }
+  function panelGridCellAsIs(address) {
     const { setting, device: id } = panelAddress(address);
     const d = panelDevice(id), status = panelStatusRows.find(row => row.id === setting);
     if (!d) return null;
@@ -271,15 +281,17 @@
     return '';
   }
   function applyPanelEdits(edits) {
-    const touched = new Set(), problems = [];
+    const touched = new Set();
     for (const edit of edits) {
       const { setting, device: id } = panelAddress(edit);
       const def = PANEL_SETTING_BY_ID.get(setting);
       if (!def || !panelDevice(id)) continue;
+      const key = setting + '|' + id;
+      panelRefused.delete(key);
+      const over = String(panelGridCellAsIs(edit)?.value ?? '');
       const problem = stagePanelEdit(id, def, edit.value);
-      if (problem) problems.push(problem); else touched.add(id);
+      if (problem) panelRefused.set(key, { text: String(edit.value ?? ''), reason: problem, over }); else touched.add(id);
     }
-    if (problems.length) toast(problems[0]);
     redrawPanelSettings();
     schedulePendingSends();
     if (ui.sendMode === 'Auto send') for (const id of touched) void sendPanelDrafts(id);
@@ -451,7 +463,7 @@
       }
     } catch (error) {
       for (const [, draft] of items) { draft.state = 'failed'; draft.error = error?.message || 'The RCP didn’t take it'; }
-      toast((panelDevice(id)?.name ?? 'The RCP') + ': ' + (error?.message || 'the settings could not be sent'));
+      failureToast((panelDevice(id)?.name ?? 'The RCP') + ': ' + (error?.message || 'the settings could not be sent'));
     }
     settlePanelDrafts();
     redrawPanelSettings(); schedulePendingSends();
@@ -523,7 +535,7 @@
       onSelection() { requestAnimationFrame(() => setTimeout(() => { panelCopySource = panelSelectionSource(); syncPanelCopyButton(); }, 0)); },
       onEdit(batch) { applyPanelEdits(batch.edits); },
       onEditEnd() { if (panelRedrawQueued) queueMicrotask(redrawPanelSettings); },
-      onError: error => toast(error.message),
+      onError: error => sheetProblem(error, sheetHitProblem('Panel settings')),
     };
     // The sheet zooms in its one scroller, as the other sheets do (ui-sheet-zoom.js): Hubble's control first in the tab's
     // view tools, a pinch or Control-scroll over it, and the zoom Hubble keeps for it. The settings' names stay put. The
@@ -536,11 +548,11 @@
       root: table, viewport: host, sheet: sheetZoomName('panel-settings'), zoomControl: panelSection.querySelector('[data-sheet-zoom="panel-settings"]') ?? undefined,
       getFrozen: () => frozenCellsOf(table),
       onZoom() { panelControls?.refresh(); },
-    }).catch(error => { toast(error.message); return null; });
+    }).catch(error => { sheetProblem(error, sheetNotSetUp('Panel settings')); return null; });
     try {
       panelControls = await mountSpreadsheetControls({ ...options, history: true });
       followSheetTextSize(panelControls, host);
-    } catch (error) { toast(error.message); }
+    } catch (error) { sheetProblem(error, sheetNotSetUp('Panel settings')); }
     panelControls?.refresh();
     panelViewport = await viewportReady;
   }

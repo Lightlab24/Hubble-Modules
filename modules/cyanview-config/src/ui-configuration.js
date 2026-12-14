@@ -185,15 +185,23 @@
     setText($('cameras-part-summary'), [none ? none + (none === 1 ? ' needs a controller' : ' need a controller') : '', waiting ? waiting + ' waiting for a device' : '',
       incomplete ? incomplete + (incomplete === 1 ? ' needs a model' : ' need a model') : '', taken ? taken + (taken === 1 ? ' has a number its device already uses' : ' have a number their device already uses') : '',
       // A camera that couldn't come off its device when asked: its cell says why (ui-blank-devices.js).
-      refusedRoutesLine()].filter(Boolean).join(' · '));
+      refusedRoutesLine(), refusedValuesLine([...cameraRefused.entries()].map(([key, refused]) => ({ name: 'Camera ' + (cameras.find(camera => key.startsWith(camera.id + ':'))?.number ?? ''), reason: refused.reason })))].filter(Boolean).join(' · '));
     // A camera whose Type is Master with no Master RCP chosen: the Master RCP box at the top is what is missing, so it
     // is marked.
     const masterBox = root.querySelector('[data-role="master-rcp"]'), needsMaster = rows.some(camera => camera.followMaster === true && unassigned(camera) && !cameraWaits(camera));
     if (masterBox && (masterBox.getAttribute('aria-invalid') === 'true') !== needsMaster) { if (needsMaster) masterBox.setAttribute('aria-invalid', 'true'); else masterBox.removeAttribute('aria-invalid'); }
     const planned = blankDeviceList().length, offline = devices.filter(d => d.online === false).length;
     count('devices', devices.length, devices.length === 1 ? 'device' : 'devices');
-    setText($('devices-part-summary'), [planned ? planned + ' planned' : '', offline ? offline + ' offline' : '', cameraDeviceShown].filter(Boolean).join(' · '));
+    // A value a Devices cell would not take: its cell is red with why, and the line says it too (the owner's rule,
+    // Dec 14, 2026: the cell and the status line, no toast).
+    const refusedDevices = [...deviceRefused.entries()].filter(([key, refused]) => { const [id, field] = splitDeviceKey(key); return deviceModelValue(id, field) === refused.over; })
+      .map(([key, refused]) => { const id = splitDeviceKey(key)[0]; return { name: device(id)?.name ?? blankDevice(id)?.name ?? '', reason: refused.reason }; });
+    setText($('devices-part-summary'), [planned ? planned + ' planned' : '', offline ? offline + ' offline' : '', refusedValuesLine(refusedDevices), cameraDeviceShown].filter(Boolean).join(' · '));
   }
+  // One refused value is said with its reason; more are counted, and each cell says its own.
+  const refusedValuesLine = list => list.length === 1 ? (list[0].name ? list[0].name + ': ' : '') + list[0].reason : list.length ? list.length + ' values not taken' : '';
+  // A Devices cell's key is the row's id and the column's, joined by the last colon (an id may hold one).
+  const splitDeviceKey = key => { const at = key.lastIndexOf(':'); return [key.slice(0, at), key.slice(at + 1)]; };
   // Choosing a camera marks its device's row in Devices, and the Devices line names it: on a long show that row is
   // out of sight (Dec 12, 2026).
   let cameraDeviceShown = '';

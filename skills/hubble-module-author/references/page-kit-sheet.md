@@ -866,7 +866,8 @@ still works and is heard as it is, so disable it yourself when what it does cann
 
 A refused edit keeps what was typed: return the typed text as `value` with `invalid: '<reason>'`
 until the operator mends it. Enter, Enter on that cell sends it again
-([typing in a cell](#typing-in-a-cell)).
+([typing in a cell](#typing-in-a-cell)). Say the reason on the page's status line too, and raise
+no toast for it ([when a failure toast is right](page-kit-toast.md#when-a-failure-toast-is-right)).
 
 ### Hints in a sheet
 

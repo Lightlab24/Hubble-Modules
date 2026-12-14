@@ -5,7 +5,7 @@ import {
 } from '@hubble/module-sdk/spreadsheet-controls';
 import { sheetZoom } from './sheet-zoom.js';
 import { groups,fieldById,clone,visibleFields,withColumnVisibility,withNoColumns,type View,type Field } from './model.js';
-import { nameRowId,holdsRowId,isPresetField,isBase,presetById,presetFields,resolvedValues,roleFieldIds,heldCount,allowedValues,withPresetFolding,presetFolded,type Preset,type PlannedSend,type PresetDocument,type PresetEdit,type PresetMutation } from './presets-model.js';
+import { presetLabel, nameRowId,holdsRowId,isPresetField,isBase,presetById,presetFields,resolvedValues,roleFieldIds,heldCount,allowedValues,withPresetFolding,presetFolded,type Preset,type PlannedSend,type PresetDocument,type PresetEdit,type PresetMutation } from './presets-model.js';
 import type { Drafts } from './draft-store.js';
 import { unitLanes } from './unit-lanes.js';
 import { emptyDash,freeze,ownHeight,pin,recordingTag,sheetTextSize,unfreeze,unpin } from './ui-grid.js';
@@ -135,7 +135,7 @@ export async function createPresetGrid(options:PresetGridOptions){
     const sending=obs!.sending.includes(rowId);
     if(failed){marks.pending='true';marks.failed='true';return {text:label(field,now)+' → '+label(field,target),sending,marks,title:failed.message};}
     // What the camera has now, an arrow, and what the chosen preset would make it.
-    if(plan?.send.some(s=>s.id===rowId)){marks.pending='true';return {text:label(field,now)+' → '+label(field,target),sending,marks,title:'Sending '+(presetById(doc(),presetId!)?.name??'')+' changes this'};}
+    if(plan?.send.some(s=>s.id===rowId)){marks.pending='true';return {text:label(field,now)+' → '+label(field,target),sending,marks,title:'Sending '+nameOf(presetId!)+' changes this'};}
     if(skipped&&now){marks.skip='true';return {text:label(field,now)+' · '+label(field,target)+' not offered',sending,marks,title:skipped.reason};}
     if(target&&now)marks.match='true';
     return {text:now?label(field,now):'',sending,marks,title:skipped?.reason??''};
@@ -199,14 +199,16 @@ export async function createPresetGrid(options:PresetGridOptions){
     const shown=invalid?.edit.value??preset.values[field.id]??(isBase(preset)?undefined:doc().presets[0]!.values[field.id])??'';
     return shown?label(field,shown):'';
   }
+  /** What the preset in a column is called: its name, or its place when the name is blank. */
+  const nameOf=(presetId:string)=>{const preset=presetById(doc(),presetId);return preset?presetLabel(doc(),preset):'';};
   /** What a preset holds at an address: what an edit there expects. */
   const held=(address:SpreadsheetAddress)=>{const preset=presetById(doc(),address.columnId);return !preset?'':address.rowId===nameRowId?preset.name:preset.values[address.rowId]??'';};
   function submit(edits:readonly SpreadsheetEdit[],expected?:string):boolean{
     const changes:PresetEdit[]=edits.flatMap(edit=>{
       const preset=presetById(doc(),edit.columnId),cell=cellValue(edit);
       if(!preset||!cell||cell.readOnly||edit.rowId===holdsRowId)return [];
-      // Delete on a name means nothing: a preset always has one.
-      if(edit.rowId===nameRowId){const value=edit.value.trim();return value?[{rowId:edit.rowId,columnId:edit.columnId,value,expected:expected??preset.name}]:[];}
+      // A name may be left blank: the preset is then called by its place, "Preset 3" (presetLabel).
+      if(edit.rowId===nameRowId)return [{rowId:edit.rowId,columnId:edit.columnId,value:edit.value.trim(),expected:expected??preset.name}];
       return [{rowId:edit.rowId,columnId:edit.columnId,value:edit.value,expected:expected??held(edit)}];
     }).filter(edit=>{
       if(edit.value!==edit.expected)return true;
@@ -224,7 +226,7 @@ export async function createPresetGrid(options:PresetGridOptions){
     root:table,viewport,extendedEditing:true,workbookEditing:true,cellEditor:true,
     ...(view().textSize===undefined?{}:{textSize:view().textSize}),
     getRows:()=>[nameRowId,holdsRowId,...shownRows()],
-    getColumns:()=>[...doc().presets.map(p=>({id:p.id,label:p.name,fill:'copy' as const})),{id:cameraColumnId,label:'Camera now',fill:'copy' as const}],
+    getColumns:()=>[...doc().presets.map(p=>({id:p.id,label:presetLabel(doc(),p),fill:'copy' as const})),{id:cameraColumnId,label:'Camera now',fill:'copy' as const}],
     cellStates:true,
     getCell:address=>stated(address),
     // Hubble's text editor opened on a cell: what the preset held then is what a value typed in it expects.
@@ -237,8 +239,9 @@ export async function createPresetGrid(options:PresetGridOptions){
       const open=batch.source==='text'&&batch.edits.length===1&&typed&&addressKey(typed.address)===addressKey(batch.edits[0]!)?typed:undefined;
       if(batch.source==='text')typed=undefined;
       if(open&&batch.edits[0]!.value===open.shown&&!store.invalid.has(addressKey(open.address)))return;
-      // Typing over a refused value replaces it, also with the value the preset already holds.
-      if(batch.source==='text')for(const edit of batch.edits)if(store.invalid.has(addressKey(edit)))store.discard(edit.rowId,edit.columnId);
+      // Typing over a refused value replaces it, also with the value the preset already holds. Delete lets go of one too,
+      // also on a name, which is not cleared, and on a setting the preset does not hold.
+      if(batch.source==='text'||batch.source==='clear')for(const edit of batch.edits)if(store.invalid.has(addressKey(edit)))store.discard(edit.rowId,edit.columnId);
       submit(batch.edits,open?.expected);
     },
     onSelection(address){active=address;options.onSelect(address);},
@@ -278,7 +281,7 @@ export async function createPresetGrid(options:PresetGridOptions){
     const count=heldCount(preset);
     let wrong=0;for(const key of Object.keys(preset.values)){const field=fieldById.get(key);if(field&&wrongValue(preset,field))wrong++;}
     const text=isBase(preset)?(count?plural(count,'setting'):'Empty'):count?plural(count,'own value'):'Same as Base';
-    return {id,label:preset.name,subLabel:(isBase(preset)?'Whole camera':'Role')+(id===options.chosen().presetId?' · to send':''),columns:[{id,label:preset.name}],expanded:true,collapsedColumnIds:[id],separate:true,
+    return {id,label:presetLabel(doc(),preset),subLabel:(isBase(preset)?'Whole camera':'Role')+(id===options.chosen().presetId?' · to send':''),columns:[{id,label:presetLabel(doc(),preset)}],expanded:true,collapsedColumnIds:[id],separate:true,
       footer:{text,...(wrong?{warning:plural(wrong,'value')+' to pick again'}:{})}};
   }
   const presetLanes=unitLanes({getGroup:presetDescriptor,onError:message=>options.onError(message)});disposers.push(presetLanes);
@@ -289,7 +292,7 @@ export async function createPresetGrid(options:PresetGridOptions){
     const changes=plan?.send.length??0,failed=job?.presetId===presetId?job?.failed.length??0:0,skipped=plan?.skipped.length??0;
     const warning=[...(failed?[failed+' failed']:[]),...(skipped?[skipped+' can’t be sent']:[])].join(' · ');
     return {id:'lane-camera',label:camera?.name||'Camera',...(camera?{subLabel:camera.host||'no address'}:{}),status,columns:[{id:cameraColumnId,label:'Camera now'}],expanded:true,collapsedColumnIds:[cameraColumnId],separate:true,
-      footer:{...(plan&&preset?{text:changes?plural(changes,'change')+' not sent':'Matches '+preset.name}:{}),...(warning?{warning}:{})}};
+      footer:{...(plan&&preset?{text:changes?plural(changes,'change')+' not sent':'Matches '+presetLabel(doc(),preset)}:{}),...(warning?{warning}:{})}};
   }
   for(const [lane,getGroup]of [[settingLane,settingDescriptor],[cameraLane,cameraDescriptor]] as const){
     const control=await mountSpreadsheetColumnGroup({root:lane.head.slot,footer:lane.foot.slot,getGroup,onChange(){/* Nothing in these lanes collapses. */},onError:error=>options.onError(error.message)});
@@ -358,7 +361,7 @@ export async function createPresetGrid(options:PresetGridOptions){
     let items:SpreadsheetMenuItem[]=[],title='';
     if(columnId===cameraColumnId){title=options.chosen().camera?.name??'Camera';items=[{id:'refresh',label:'Refresh camera',disabled:!options.chosen().camera,run:options.onRefreshCamera}];}
     else if(columnId){
-      const preset=presetById(doc(),columnId);if(!preset)return;title=preset.name;
+      const preset=presetById(doc(),columnId);if(!preset)return;title=presetLabel(doc(),preset);
       const field=rowId?fieldById.get(rowId):undefined,own=field?preset.values[field.id]:undefined;
       // A value of this cell (a setting or the preset's name) that is marked as not saved.
       const draft=rowId?store.invalid.get(rowId+'/'+preset.id):undefined;
@@ -370,7 +373,7 @@ export async function createPresetGrid(options:PresetGridOptions){
         ...(field&&!isBase(preset)?[{id:'inherit',label:'Use Base for '+field.label,disabled:own===undefined,run:()=>{store.submit({kind:'edit',edits:[{rowId:field.id,columnId:preset.id,value:'',expected:own!}]});}}]:[]),
         {id:'duplicate',label:'Duplicate preset',icon:'add',run:()=>options.onDuplicate(preset.id)},
         {separator:true},
-        {id:'remove',label:isBase(preset)?'Base can’t be removed':'Remove '+preset.name,icon:'delete',danger:true,disabled:isBase(preset),run:()=>options.onRemove(preset.id)}
+        {id:'remove',label:isBase(preset)?'Base can’t be removed':'Remove '+presetLabel(doc(),preset),icon:'delete',danger:true,disabled:isBase(preset),run:()=>options.onRemove(preset.id)}
       ];
     } else if(rowId&&fieldById.has(rowId)){
       const field=fieldById.get(rowId)!;title=field.label;items=[{id:'hide',label:'Hide '+field.label,run:()=>setVisibility([{id:field.id,visible:false}])}];
@@ -383,7 +386,7 @@ export async function createPresetGrid(options:PresetGridOptions){
     root:table,viewport,getScale:()=>zoomRatio,
     getItems:()=>[
       {id:labelWidthId,label:'setting names',axis:'column' as const,header:numberCorner,size:view().settingLabelWidth??defaultLabelWidth,min:120,max:800},
-      ...columnIds().filter(id=>numberHeads.has(id)).map(id=>({id,label:id===cameraColumnId?'camera':presetById(doc(),id)?.name??id,axis:'column' as const,header:numberHeads.get(id)!,size:widthOf(id),min:96,max:800}))
+      ...columnIds().filter(id=>numberHeads.has(id)).map(id=>({id,label:id===cameraColumnId?'camera':nameOf(id)||id,axis:'column' as const,header:numberHeads.get(id)!,size:widthOf(id),min:96,max:800}))
     ],
     onResize(item,size){const next=clone(view());if(item.id===labelWidthId)next.settingLabelWidth=size;else (next.cameraWidths??={})[item.id]=size;layout(next);}
   });disposers.push(resize);
@@ -422,7 +425,7 @@ export async function createPresetGrid(options:PresetGridOptions){
         text=shown?label(field,shown):'';
         // A value saved before the setting had a list, like a typed ND of "F", stays but is marked until it is picked again.
         const wrong=invalid?'':wrongValue(preset,field);
-        title=invalid?.message??(wrong?wrong:own===undefined&&inherited!==undefined?'From Base. Pick a value to give '+preset.name+' its own.':field.note);
+        title=invalid?.message??(wrong?wrong:own===undefined&&inherited!==undefined?'From Base. Pick a value to give '+presetLabel(doc(),preset)+' its own.':field.note);
         dash=!text;
       }
     }
@@ -461,7 +464,7 @@ export async function createPresetGrid(options:PresetGridOptions){
     for(const id of columns){const w=widthOf(id);columnTracks.get(id)!.style.width=w+'px';width+=w;}
     table.style.width=width+'px';
     place(numberRow,across(numberCorner,presetIds.map(id=>numberHeads.get(id)!),numberHeads.get(cameraColumnId)!,'numbers','th'));
-    columns.forEach((id,index)=>{const th=numberHeads.get(id)!;setText(th,id===cameraColumnId?'Camera':String(index+1));setAttr(th,'aria-label',id===cameraColumnId?'Camera now':presets[index]!.name);});
+    columns.forEach((id,index)=>{const th=numberHeads.get(id)!;setText(th,id===cameraColumnId?'Camera':String(index+1));setAttr(th,'aria-label',id===cameraColumnId?'Camera now':presetLabel(doc(),presets[index]!));});
     // Where each cell is in its lane, for Hubble to draw the planes and their corners.
     const markRow=(first:HTMLElement,inPresets:HTMLElement[],camera:HTMLElement)=>{mark(first,whole);for(const cell of inPresets)mark(cell,whole);mark(camera,whole);};
     // A preset that has gone takes its lane, its gaps and its section cells with it.

@@ -184,6 +184,8 @@ try {
   let routingView: Awaited<ReturnType<typeof mountRoutingView>> | undefined;
   let note = "";
   let noteIsError = false;
+  /** What the status line last said of a refused cell on the Routing tab. */
+  let refusedNote = "";
   let disposed = false;
   let busy = false;
   /** The button whose request is under way: it alone says what it is doing. */
@@ -1509,6 +1511,13 @@ try {
     failed: (message) => {
       say(message, true);
       toast("failure", message);
+    },
+    // A value a cell refused is said by the cell and here, on the status line, and by no toast.
+    // The line lets go of it once no cell shows one, unless it has said something else since.
+    refused: (message) => {
+      if (message) say(message, true);
+      else if (note === refusedNote) say("");
+      refusedNote = message;
     },
     isDisposed: () => disposed,
   });

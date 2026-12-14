@@ -105,11 +105,13 @@ export function createColorsEditor(options: ColorsEditorOptions) {
       // The field keeps what was typed and shows it is wrong; the saved times stay as they were.
       wrong.add(step);
       input.setAttribute("aria-invalid", "true");
+      input.setAttribute("data-hubble-tip", problem);
       options.onError(problem);
       return;
     }
     wrong.delete(step);
     input.removeAttribute("aria-invalid");
+    input.removeAttribute("data-hubble-tip");
     // Emptying every time goes back to following the alert limit.
     options.set(BAND_STEPS.some((other) => next[other] !== null) ? next : null);
   }
@@ -131,7 +133,10 @@ export function createColorsEditor(options: ColorsEditorOptions) {
     label: "Bar colors",
     onClose() {
       // A wrong time that was never fixed goes back to the saved one.
-      for (const step of wrong) inputs.get(step)!.removeAttribute("aria-invalid");
+      for (const step of wrong) {
+        inputs.get(step)!.removeAttribute("aria-invalid");
+        inputs.get(step)!.removeAttribute("data-hubble-tip");
+      }
       wrong.clear();
       refresh();
     },

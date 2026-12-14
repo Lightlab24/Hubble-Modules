@@ -32,8 +32,17 @@ import { matrixLayoutJson, readMatrixLayout } from "../matrix-layout.js";
 import { MatrixLayoutSaver } from "./matrix-levels-state.js";
 import "./page.css";
 
-// Every failure on these pages is shown in Hubble's own toast.
+// A failure (something the operator asked for that did not happen, and that the page shows
+// nowhere else) is Hubble's failure card. A refusal is never one: a value the page or the router
+// would not take stays where it was typed, red with its reason, and the view's last line says it
+// (the views keep their own; see sheet-refusal.ts). Nothing that only left something unset or
+// unremembered raises a toast.
 const failed = showFailure;
+
+/** Remembering the open view or tab failed. The view did change, so the page says nothing. */
+function notRemembered(what: string, error: unknown): void {
+  console.warn(`Router page ${what} wasn't remembered: ${failureReason(error)}`);
+}
 
 function RouterPage({
   moduleVersion,
@@ -98,16 +107,14 @@ function RouterPage({
         (reason) => failed(`Router page Automatic Take wasn't saved: ${reason}`),
       ),
   );
-  // A failed save must not pull the operator off the view they just opened, so
-  // it only explains that this choice won't be remembered.
+  // A failed save must not pull the operator off the view they just opened. The view did change,
+  // so there is nothing to tell them: the reason goes to the console only.
   const viewSaves = useRef<Promise<unknown>>(Promise.resolve());
   const saveView = useCallback(
     (view: RouterPageView) => {
       viewSaves.current = viewSaves.current
         .then(() => bridge.call("set-view", view))
-        .catch((error) =>
-          failed(`Router page view wasn't saved: ${failureReason(error)}`),
-        );
+        .catch((error: unknown) => notRemembered("view", error));
     },
     [bridge],
   );
@@ -115,9 +122,7 @@ function RouterPage({
     (tab: RouterPageTab) => {
       viewSaves.current = viewSaves.current
         .then(() => bridge.call("set-tab", tab))
-        .catch((error) =>
-          failed(`Router page tab wasn't saved: ${failureReason(error)}`),
-        );
+        .catch((error: unknown) => notRemembered("tab", error));
     },
     [bridge],
   );

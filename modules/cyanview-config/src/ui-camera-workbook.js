@@ -6,6 +6,14 @@
   const activeCameraCell = cameraCellSelector + '[data-hubble-spreadsheet-active="true"]';
   const cameraCellKey = ({ rowId, columnId }) => JSON.stringify([rowId, columnId]);
   const seriesFields = ['number', 'name', 'ip'];
+  // A value a camera's cell would not take (text that is not one of its choices, not TRUE or FALSE) stays in that cell
+  // as typed, red, with why under it, until it is typed again or the cell changes another way. No toast (the owner's
+  // rule, Dec 14, 2026; until then "1 choice is unavailable for the destination" said it, for no cell in particular).
+  // `over` is what the cell showed when it was refused, taken the first time the sheet asks for it after the edit.
+  const cameraRefused = new Map();
+  const cameraRefusedKey = (cameraId, columnId) => cameraId + ':' + columnId;
+  function refuseCameraCell(cameraId, columnId, text, reason) { cameraRefused.set(cameraRefusedKey(cameraId, columnId), { text: String(text ?? ''), reason }); }
+  const notAChoice = text => '“' + String(text).trim() + '” isn’t one of this cell’s choices. Pick one from its list.';
   // ── Hubble's design on the camera sheets (Camera Configuration, REMI Matrix and each controller's sheet) ──
   // Hubble draws each cell's state (module-spreadsheet-cell-states-v1): a change its controller does not
   // have yet carries Not sent, or Pending while that controller is offline, and what an offline controller last reported
@@ -265,6 +273,12 @@
       const state = camera ? cameraCellState(cell, camera) : {};
       if (!shown) return shown;
       if (camera?.removeStaged) return { ...shown, ...state, readOnly: true, choices: undefined };
+      const key = camera && cameraRefusedKey(camera.id, logicalEdits([address])[0].columnId), refused = key && cameraRefused.get(key);
+      if (refused) {
+        refused.over ??= String(shown.value ?? '');
+        if (refused.over === String(shown.value ?? '')) return { ...shown, ...state, value: refused.text, invalid: refused.reason };
+        cameraRefused.delete(key);
+      }
       return Object.keys(state).length ? { ...shown, ...state } : shown;
     }
     function cellFor(address) {
@@ -338,12 +352,12 @@
           const rest = logical.filter(edit => !cameraSwitchColumns.has(edit.columnId) && !sourceTypes.includes(edit));
           if (rest.length) applyCameraGridEdits(rest, cameraById);
         },
-        onError(error) { toast(error.message); },
+        onError(error) { sheetProblem(error, sheetHitProblem(cameraSheetName(deviceId))); },
       });
     } catch (error) {
       if (table.isConnected && !spreadsheetUnavailable) {
         spreadsheetUnavailable = true;
-        toast(error.message);
+        sheetProblem(error, sheetNotSetUp(cameraSheetName(deviceId)));
       }
       dropViewport();
       return;
@@ -388,13 +402,13 @@
         const address = cameraAddress(cell);
         controls.select(address, address, { focus: false });
       }
-      menuReady ??= createSpreadsheetContextMenu({ root: table, onError: error => toast(error.message) })
+      menuReady ??= createSpreadsheetContextMenu({ root: table, onError: error => sheetProblem(error, 'That menu item hit a problem. Close the Cyanview page and open it again.') })
         .then(menu => {
           if (listeners.signal.aborted) { menu.dispose(); return; }
           sheet.menu = menu;
           return menu;
         }).catch(error => {
-          if (!listeners.signal.aborted) toast(error.message);
+          if (!listeners.signal.aborted) sheetProblem(error, 'The right-click menu could not be set up. Close the Cyanview page and open it again.');
           menuReady = null;
         });
       void menuReady.then(menu => {
@@ -469,6 +483,8 @@
   const clearedCameraChoices = { model: 'Choose model…', usb: 'USB · Automatic', lens: 'None', lensPort: 'None' };
 
   function applyCameraGridEdits(edits, cameraById) {
+    // A value typed or pasted over a refused one is the operator's next try.
+    for (const edit of edits) cameraRefused.delete(cameraRefusedKey(edit.rowId, edit.columnId));
     const controlEdits=edits.filter(edit=>edit.columnId==='controlEnabled');
     if(controlEdits.length)editCameraControl(controlEdits);
     const routeEdits=edits.filter(edit=>isAssignmentField(edit.columnId));
@@ -481,7 +497,6 @@
     // settings, and one going off after them, so a Delete across both still empties the settings.
     const order = ({ columnId, value }) => ({ model: 0, lens: 1 })[columnId] ??
       (!lensAxisForUseColumn(columnId) ? 3 : value.trim().toUpperCase() === 'TRUE' ? 2 : 4);
-    let invalid = 0;
     let redraw = false;
     for (const { rowId, columnId, value } of [...edits].sort((a, b) => order(a) - order(b))) {
       const camera = cameraById.get(rowId);
@@ -490,7 +505,7 @@
       if (axis) {
         if (!lensAxisAvailable(camera)) continue;
         const text = value.trim().toUpperCase();
-        if (!['', 'TRUE', 'FALSE'].includes(text)) { invalid++; continue; }
+        if (!['', 'TRUE', 'FALSE'].includes(text)) { refuseCameraCell(rowId, columnId, value, 'Use TRUE or FALSE'); continue; }
         const staged = setLensAxis(camera, axis, text === 'TRUE');
         if (!staged) continue;
         const fields = changed.get(camera) ?? new Set();
@@ -505,7 +520,7 @@
         const text = value.trim().toLocaleLowerCase(), current = irisSwapValue(camera);
         const wanted = irisSwapChoices.find(option => option.value === text || option.label.toLocaleLowerCase() === text)?.value;
         // Left and Right belong to another lens, so a row pasted from one leaves this cell alone.
-        if (text && !wanted && !['left', 'right'].includes(text)) invalid++;
+        if (text && !wanted && !['left', 'right'].includes(text)) refuseCameraCell(rowId, columnId, value, notAChoice(value));
         if (!wanted || !current || wanted === current) continue;
         const fields = changed.get(camera) ?? new Set(), open = camera.irisMin, closed = camera.irisMax;
         for (const edited of [...stageCell(camera, 'irisMin', closed, false), ...stageCell(camera, 'irisMax', open, false)]) fields.add(edited);
@@ -522,7 +537,7 @@
           const choices = cameraCellChoices(camera, field);
           const choice = choices.find(option => option.value === value) ??
             choices.find(option => option.value.toLocaleLowerCase() === text || option.label.toLocaleLowerCase() === text);
-          if (!choice) { invalid++; continue; }
+          if (!choice) { refuseCameraCell(rowId, columnId, value, notAChoice(value)); continue; }
           next = choice.value;
         }
       }
@@ -554,7 +569,6 @@
         if (jobs.length) void sendItems(jobs, 'camera', false, fields);
       }
     }
-    if (invalid) toast(invalid + ' ' + (invalid === 1 ? 'choice is' : 'choices are') + ' unavailable for the destination');
   }
 
   window.addEventListener('pagehide', () => {

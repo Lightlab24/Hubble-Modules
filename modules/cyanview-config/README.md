@@ -147,6 +147,23 @@ named by the lane's name inside it. The grip beside each controller's name in **
 screen reader its keys, Alt+Up and Alt+Down, which move the device as before. The bar between Cameras and Devices
 keeps its title, which says the double-click that puts it back.
 
+Also in 0.9.0, a value the page won't take is said where it was typed, never in a toast (the owner's rule, Dec 14, 2026:
+"if something is misconfigured it should just make the cell red or yellow based on the rules, not everything needs a
+toast"). Until now a pattern on a message's words chose the red failure card or the grey pill, and it was wrong both
+ways ("Nothing was sent…" red when a project opened, "Camera 3 was not moved…" grey).
+
+- A refused cell keeps what was typed, red, with the reason under it: a device's Name or # emptied by Delete (left
+  blank and red), a LAN, WAN, gateway or DNS address that isn't one, a planned device's Base address, a camera cell
+  given something not in its list or not TRUE or FALSE, a Panel settings value, a Defaults mask or camera model. The
+  Cameras and Devices lines say it too. A name or LAN IP another device has is kept, and its cell is yellow with why.
+- A refused box (a project's name, a feedback default's name, a REMI tag, Discover's own range, the support capture
+  form) is outlined Not valid with the reason as its tip; an emptied name just goes back to the one it had.
+- The red failure card is for what was asked for and did not happen: a send, a move, a delete, a clear, a save, a
+  command a controller did not take, Discover that did not run, the 512-camera and 128-planned-device limits. A failed
+  delete is one card that names the camera, the device and its reason, and says to press Refresh all. Everything else
+  is a plain pill. An error inside a sheet says which sheet and to close the page and open it again (its text goes to
+  the console); Hubble's own "Undo left it as it is" words stay a pill.
+
 From 0.8.3 a camera's **#** and **Camera name** stay frozen at the left of a camera sheet when they wait under Not sent, with the
 row's eye and bin beside them (Dec 11, 2026, on 0.8.2: "the trash icon is going over EVERYTHING else"). A cell too narrow
 for Hubble's Not sent tag, # always and a Camera name narrowed below 130 px, is marked with the Not sent fill and a corner

@@ -50,7 +50,7 @@
     const part = { slot: document.createElement('div'), controls: null, gone: false };
     part.slot.className = 'cv-lane-slot';
     const keep = mounted => { if (part.gone) mounted.dispose(); else { part.controls = mounted; mounted.refresh(); } };
-    if (type === 'heading') void mountSpreadsheetLaneHeading({ root: part.slot, getHeading: () => deviceLaneHeading(id), onError: error => toast(error.message) }).then(keep, () => {});
+    if (type === 'heading') void mountSpreadsheetLaneHeading({ root: part.slot, getHeading: () => deviceLaneHeading(id), onError: error => sheetProblem(error, sheetHitProblem('Devices')) }).then(keep, () => {});
     else if (type === 'header') {
       // The header and the footer of a lane are one control. The footer's slot is placed like the header's.
       const footer = { slot: document.createElement('div'), controls: null, gone: false };
@@ -60,7 +60,7 @@
         onChange(next) {
           if (id !== 'lan' && id !== 'wan' || next.expanded === deviceSheet[id + 'Open']) return;
           deviceSheet[id + 'Open'] = next.expanded; renderDeviceSheet(); remember();
-        }, onError: error => toast(error.message) }).then(keep, () => {});
+        }, onError: error => sheetProblem(error, sheetHitProblem('Devices')) }).then(keep, () => {});
     }
     return part;
   }
@@ -153,15 +153,15 @@
       default: return null;
     }
   }
-  // A value the page would not take (an address that isn't one, a number another device has) stays in its cell as it was
-  // typed, outlined, with the reason, until it is mended: Enter, Enter on it asks again (the page kit's refused value).
+  // A value the page would not take (an address that isn't one, a number another device has, a Name or # emptied by
+  // Delete) stays in its cell as it was typed, outlined, with the reason under it, until it is mended: Enter, Enter on it
+  // asks again (the page kit's refused value). No toast: the cell says it (the owner's rule, Dec 14, 2026).
   // It stands over what the cell held when it was refused: once that changes another way (a name that renumbers the
   // device, a controller's report), the refusal is about a value no longer there, and the cell shows what it holds.
   const deviceRefused = new Map();
   const deviceModelValue = (id, field) => { const blank = blankDevice(id), d = blank ? null : device(id); return (blank ? blankDeviceCellModel(blank, field) : d ? deviceCellModel(d, field) : null)?.value; };
   function refuseDeviceCell(id, field, raw, message) {
     deviceRefused.set(id + ':' + field, { text: String(raw ?? ''), reason: message, over: deviceModelValue(id, field) });
-    toast(message);
     renderLans();
   }
   // The cell being typed in, from Hubble's editor (onEditStart and onEditEnd).
@@ -189,7 +189,18 @@
     const refused = deviceRefused.get(rowId + ':' + columnId);
     if (refused && refused.over !== model.value) deviceRefused.delete(rowId + ':' + columnId);
     else if (refused) Object.assign(cell, { value: refused.text, invalid: refused.reason });
+    if (!cell.invalid && !cell.attention) { const warning = deviceCellWarning(blank ?? d, columnId, !!blank); if (warning) cell.attention = warning; }
     return cell;
+  }
+  // Two devices may share a name, and a LAN IP may be typed that another device has: neither is refused, since the
+  // other one may be about to change. The cell says so in the warning colour, with the reason under it; until Dec 14,
+  // 2026 a toast said it once, when it was typed.
+  function deviceCellWarning(item, columnId, planned) {
+    if (columnId === 'name') { const other = sameNamedDevice(item.name, item); return other ? sameNameNote(item.name, other) : ''; }
+    const address = planned ? columnId === 'lan1' ? item.lan : '' : lanIndex(columnId) >= 0 ? deviceNetwork(item).lan[lanIndex(columnId)]?.planned : '';
+    if (!address || (!planned && lanRemoving(deviceNetwork(item).lan[lanIndex(columnId)]))) return '';
+    const owner = lanOwnerName(address, item);
+    return owner ? plainAddress(address) + ' is already set on ' + owner : '';
   }
   function commitDeviceGridEdits(batch) {
     newestRemovedDevice = '';
@@ -243,11 +254,11 @@
         deviceGrid?.refresh();
       },
       onSelection(address) { if (address && address.rowId !== selectedDeviceId) { selectedDeviceId = address.rowId; paintDeviceSheet(); } },
-      onError: error => toast(error.message),
+      onError: error => sheetProblem(error, sheetHitProblem('Devices')),
     };
     try {
       deviceGrid = await mountSpreadsheetControls({ ...options, history: true });
-    } catch (error) { toast(error.message); return; }
+    } catch (error) { sheetProblem(error, sheetNotSetUp('Devices')); return; }
     // Hubble draws the sheet's text at the size the page keeps (ui-text-size.js).
     followSheetTextSize(deviceGrid, host);
     deviceGrid.refresh();

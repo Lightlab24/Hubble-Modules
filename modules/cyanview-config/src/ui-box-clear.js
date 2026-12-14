@@ -82,7 +82,7 @@
     } catch (error) {
       const reason = error?.message || 'it could not be cleared';
       setupClears.set(id, { phase: 'failed', error: reason });
-      toast((device(id)?.name || d.name) + ': ' + reason);
+      failureToast((device(id)?.name || d.name) + ': ' + reason);
     } finally {
       delete networkClears[id];
       routeTreeMemo = null;
@@ -233,7 +233,7 @@
       clearOnAdd = true;
       deviceAddBusy = true;
       renderDeviceSheet();
-      void addFoundDevice(data.id).catch(error => toast(error.message)).finally(() => { clearOnAdd = false; deviceAddBusy = false; renderLans(); });
+      void addFoundDevice(data.id).catch(error => { console.error('Cyanview:', error); failureToast((results.find(candidate => candidate.id === data.id)?.serial ?? 'The device') + ' could not be added. Press Discover and try again.'); }).finally(() => { clearOnAdd = false; deviceAddBusy = false; renderLans(); });
     }
     else if (data.action === 'review-setup-clear') void reviewSetupClear();
     else if (data.action === 'confirm-setup-clear') confirmSetupClear();

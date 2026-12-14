@@ -68,7 +68,7 @@
       if (reply.placed || reply.load !== moduleBridge.projectLoad) await reloadOpenProject();
       done?.(reply);
     } catch (error) {
-      toast(error?.message || 'That could not be done');
+      failureToast(error?.message || 'That could not be done');
       try { takeProjectList(await moduleBridge.projects({ op: 'list' })); } catch { /* The next state from the worker brings the list. */ }
     } finally {
       projectBusy = false;
@@ -121,7 +121,7 @@
         readOpenedControllers();
       } while (projectReloadAgain);
     } catch (error) {
-      toast(error?.message || 'The project could not be loaded');
+      failureToast(error?.message || 'The project could not be loaded');
     } finally {
       projectReloading = false;
     }
@@ -232,6 +232,8 @@
       projectDifferenceTimer = setTimeout(() => {
         const count = projectDifferences;
         projectDifferences = 0;
+        // News about the project that was opened, and a plain pill: nothing failed (until Dec 14, 2026 its first words
+        // made it a failure card). The header keeps the count.
         toast('Nothing was sent. ' + count + (count === 1 ? ' thing this project wants is' : ' things this project wants are') + ' not on the controllers yet, and ' + (count === 1 ? 'waits' : 'wait') + ' under Not sent.');
       }, 400);
     }
@@ -314,9 +316,10 @@
   function commitProjectName(input) {
     const project = projectById(input.dataset.projectName), name = input.value.replace(/\s+/g, ' ').trim();
     if (!project) return;
-    if (!name) { input.value = project.name; toast('Give the project a name'); return; }
+    // An emptied name goes back to the one it had, which is the answer: no toast.
+    if (!name) { input.value = project.name; return; }
     if (name === project.name) { input.value = project.name; return; }
-    if (projectList.projects.some(other => other !== project && other.name.toLocaleLowerCase() === name.toLocaleLowerCase())) { input.value = project.name; toast('There is already a project called ' + name); return; }
+    if (projectList.projects.some(other => other !== project && other.name.toLocaleLowerCase() === name.toLocaleLowerCase())) { refuseField(input, 'There is already a project called ' + name); return; }
     // The name shows at once, here and in the header. A rename the worker refuses is put back.
     const before = project.name;
     project.name = name;
@@ -328,7 +331,7 @@
       if (current && current.name === name) current.name = before;
       projectsMarkup = '';
       paintProjects();
-      toast(error?.message || 'The project could not be renamed');
+      failureToast(error?.message || 'The project could not be renamed');
     });
   }
   function reviewNewProject() {
@@ -355,8 +358,8 @@
     const layer = modalLayer, input = layer.querySelector('[data-role="new-project-name"]');
     if (!input) return;
     const name = input.value.replace(/\s+/g, ' ').trim(), kind = layer.querySelector('input[name="hc-project-start"]:checked')?.value ?? 'empty';
-    if (!name) { toast('Give the project a name'); input.focus(); return; }
-    if (projectList.projects.some(project => project.name.toLocaleLowerCase() === name.toLocaleLowerCase())) { toast('There is already a project called ' + name); input.focus(); input.select(); return; }
+    if (!name) { refuseField(input, 'Give the project a name'); input.focus(); return; }
+    if (projectList.projects.some(project => project.name.toLocaleLowerCase() === name.toLocaleLowerCase())) { refuseField(input, 'There is already a project called ' + name); input.focus(); input.select(); return; }
     closePageDialog();
     void runProject({ op: 'new', name, kind }, () => toast(name + ' is open. Nothing was sent to any controller.'));
   }
@@ -419,7 +422,7 @@
       const input = event.target;
       if (!input.dataset?.projectName) return;
       if (event.key === 'Enter') { event.preventDefault(); input.blur(); }
-      else if (event.key === 'Escape') { event.stopPropagation(); input.value = input.defaultValue; input.blur(); }
+      else if (event.key === 'Escape') { event.stopPropagation(); input.value = input.defaultValue; setAttr(input, 'aria-invalid', null); setTip(input, ''); input.blur(); }
     });
     panel.addEventListener('click', event => {
       const button = event.target.closest('button[data-action]');

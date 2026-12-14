@@ -142,10 +142,10 @@
       if (state.open) await remiLoad(id);
       const failed = report.results?.filter(item => item.error) || [];
       state.error = failed.length ? failed[0].error : '';
-      toast(failed.length ? state.error : retry ? 'REMI refresh complete' : 'REMI changes verified');
+      (failed.length ? failureToast : toast)(failed.length ? state.error || 'REMI changes could not be confirmed' : retry ? 'REMI refresh complete' : 'REMI changes verified');
     } catch (error) {
       state.error = error.message || 'REMI changes could not be confirmed';
-      toast(state.error);
+      failureToast(state.error);
     } finally {
       state.busy = false;
       renderCameras();
@@ -304,7 +304,7 @@
     }
     else if (command==='tag-add'||command==='tag-remove') {
       const enable = command==='tag-add', tag = enable?panel.querySelector('[data-remi-tag]').value.trim():button.dataset.tag;
-      if (!tag || tag.includes(',')) { toast('Enter a tag without commas'); return; }
+      if (!tag || tag.includes(',')) { if (enable) { const box = panel.querySelector('[data-remi-tag]'); refuseField(box, 'Enter a tag without commas'); box?.focus(); } return; }
       const key = 'tag:'+tag;
       if (!enable && state.drafts.delete(key)) { renderCameras(); remember(); }
       else remiStage(receiver,[{id:key,kind:'tag',tag,enable}]);

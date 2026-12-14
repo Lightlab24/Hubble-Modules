@@ -152,18 +152,19 @@ test('an address typed into LAN IP 2 waits in Pending sends, can be cancelled, a
 
   // A bad address is refused: it stays in its cell as typed, outlined with the reason, and nothing waits to send.
   await typeInCell(cell(f, MASTER, 'lan2'), '10.20.999.1');
-  await expect(f.locator('[data-hubble-toasts]')).toContainText('Enter an address such as');
   await expect(cell(f, MASTER, 'lan2')).toHaveText('10.20.999.1');
   await expect(cell(f, MASTER, 'lan2')).toHaveAttribute('data-hubble-cell-invalid', 'true');
   await expect(cell(f, MASTER, 'lan2')).toHaveAttribute('title', /Enter an address such as/);
   await expect(panel(f)).toContainText('Nothing is waiting to send');
-  // Enter, Enter asks again, and it is refused again until it is mended: the page says so once more.
+  // No toast says it: the cell does (the owner's rule, Dec 14, 2026).
+  await expect(f.locator('[data-hubble-toast]').filter({ hasText: 'Enter an address such as' })).toHaveCount(0);
+  // Enter, Enter asks again, and it is refused again until it is mended: the cell still says why.
   await cell(f, MASTER, 'lan2').click();
   await page.keyboard.press('Enter');
   await expect(cellEditor(f)).toHaveValue('10.20.999.1');
-  await f.locator('body').evaluate(() => { const w = window as any; w.__toastChanges = 0; new MutationObserver(list => { w.__toastChanges += list.length; }).observe(document.querySelector('[data-hubble-toasts]') ?? document.body, { subtree: true, childList: true, characterData: true }); });
   await page.keyboard.press('Enter');
-  await expect.poll(() => f.locator('body').evaluate(() => (window as any).__toastChanges)).toBeGreaterThan(0);
+  await expect(cell(f, MASTER, 'lan2')).toHaveAttribute('title', /Enter an address such as/);
+  await expect(f.locator('[data-hubble-toast]').filter({ hasText: 'Enter an address such as' })).toHaveCount(0);
   await expect(cell(f, MASTER, 'lan2')).toHaveText('10.20.999.1');
   await expect(cell(f, MASTER, 'lan2')).toHaveAttribute('data-hubble-cell-invalid', 'true');
   // Auto send doesn't send an address by itself.

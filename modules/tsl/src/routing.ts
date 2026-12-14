@@ -18,6 +18,7 @@ import {
   type Route,
   type RouterTone,
 } from "./routing-engine.js";
+import { isSetUp, notSetUp, type SetUp } from "./routing-blank.js";
 import { applyRoutingChange, type KeptField, type RoutingChange } from "./changes.js";
 
 /** The camera mappings: saved with the workspace, so they travel with it. */
@@ -51,17 +52,28 @@ export const RoutingRowSchema = z.strictObject({
   id: z.string().regex(/^[A-Za-z0-9_-]{1,96}$/u),
   name: z.string().max(160).default(""),
   enabled: z.boolean().default(true),
+  // From document version 2 a number or the lamp may be null: the operator left the cell blank.
+  // A blank is saved as it is and is never read as a number; a camera with one is not set up and
+  // takes no part in routing (routing-blank.ts). A row that names no value still starts with these.
   /** TSL 5.0 screen; a TSL 3.1 switcher has only screen 0. */
-  screen: z.int().min(0).max(65534).default(0),
-  address: z.int().min(0).max(65534).default(1),
+  screen: z.int().min(0).max(65534).nullable().default(0),
+  address: z.int().min(0).max(65534).nullable().default(1),
   /** Which lamp means "on air": the default is flag 2 on TSL 3.1 and red text on 5.0. */
-  indicator: z.enum(indicators).default("default"),
+  indicator: z.enum(indicators).nullable().default("default"),
   /** The router: Hubble's binding to a router module, as `bindings()` names it. */
   router: z.string().max(200).default(""),
-  destination: z.int().min(1).max(65536).default(1),
-  source: z.int().min(1).max(65536).default(1),
-  level: z.int().min(1).max(256).default(1),
+  destination: z.int().min(1).max(65536).nullable().default(1),
+  source: z.int().min(1).max(65536).nullable().default(1),
+  level: z.int().min(1).max(256).nullable().default(1),
 });
+/**
+ * The routing document's schema version, as the manifest declares it. Version 1 held a number in
+ * every numeric cell and a lamp in every On-air lamp cell. Version 2 lets each be null, for a cell
+ * left blank. Every version 1 document is a version 2 document as it stands.
+ */
+export const ROUTING_DOCUMENT_VERSION = 2;
+/** The routing document from version 1 to 2: nothing in it changes. It is checked, so a document that is no routing sheet is refused. */
+export const migrateRoutingDocument = (value: unknown): RoutingDocument => RoutingDocumentSchema.parse(value);
 export type RoutingRow = z.infer<typeof RoutingRowSchema>;
 export const RoutingDocumentSchema = z.strictObject({
   rows: z.array(RoutingRowSchema).max(512).default([]),
@@ -140,7 +152,7 @@ export interface RoutingSave {
   readonly kept: KeptField[];
 }
 
-const toMapping = (row: RoutingRow): Mapping => ({
+const toMapping = (row: SetUp): Mapping => ({
   id: row.id,
   values: {
     name: row.name,
@@ -204,7 +216,9 @@ export class TslRouting {
   private build(previous: RoutingEngine | undefined): RoutingEngine {
     previous?.close();
     const engine = new RoutingEngine(
-      this.rows.map(toMapping),
+      // A camera with a needed cell blank is not set up: the engine never sees it, so it is never
+      // on air, is never routed, and never holds the cameras that share its output.
+      this.rows.filter(isSetUp).map(toMapping),
       this.following,
       (input) => this.route(input),
       () => {
@@ -461,6 +475,7 @@ export class TslRouting {
       const targets = [
         ...new Map(
           this.rows
+            .filter(isSetUp)
             .filter((row) => row.router === bindingId)
             .map((row) => [routeKey(row.destination, row.level), { destination: row.destination, level: row.level }]),
         ).values(),
@@ -579,14 +594,20 @@ export class TslRouting {
   }
 
   live(): RoutingLive {
-    const statuses = this.engine.statuses.map((row) => ({
-      id: row.id,
-      program: row.values.program,
-      status: row.values.status,
-      router: row.values.router,
-      routerTone: row.values.routerTone,
-      onOutput: row.values.onOutput,
-    }));
+    const statuses = [
+      ...this.engine.statuses.map((row) => ({
+        id: row.id,
+        program: row.values.program,
+        status: row.values.status,
+        router: row.values.router,
+        routerTone: row.values.routerTone,
+        onOutput: row.values.onOutput,
+      })),
+      // A camera that is not set up says which cells it waits for. Its tally is not read.
+      ...this.rows
+        .filter((row) => !isSetUp(row))
+        .map((row) => ({ id: row.id, program: "Unknown", status: notSetUp(row), router: "", routerTone: "idle" as const, onOutput: false })),
+    ];
     const sent = this.engine.lastSent;
     return {
       following: this.following,

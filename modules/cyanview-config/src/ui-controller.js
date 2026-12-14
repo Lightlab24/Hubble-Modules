@@ -85,11 +85,39 @@ prepareSpreadsheetRuntime();
   cameras.forEach(c=>{c.dirty=new Set(c.pending?['name']:[]);c.revision=0;c.jobs=0;});
   const pendingLans=()=>lans.filter(l=>l.pending);
   const pendingCameras=id=>cameras.filter(c=>c.pending&&c.device!==''&&(!id||c.device===id));
-  // A message about what was just done is Hubble's toast: a pill for news, the failure card for a refusal or a failure.
-  // `undo` puts back what the message is about: the pill then carries Undo, and ⌘Z runs it while it shows.
+  // A message about what was just done is Hubble's toast, and the caller says which kind it is (the owner's rule of
+  // Dec 14, 2026; until then a pattern on the words guessed, and guessed wrong both ways):
+  // - toast() is news, a plain pill. `undo` puts back what the message is about: the pill then carries Undo, and ⌘Z
+  //   runs it while it shows.
+  // - failureToast() is the failure card: something the operator asked for did not happen, and nothing else on the
+  //   page shows it.
+  // - A value the page will not take, or a cell that was cleared, raises neither. Its cell says why: the cell's
+  //   `invalid` reason on a sheet (refuseDeviceCell, refuseCameraCell, panelRefused), refuseField() on a box.
   function toast(message,{undo,detail}={}){
-    const failed=/couldn’t|could not|can’t|cannot|^not |^no |^there is no|^nothing was|failed|refused|error|invalid|is offline|unavailable|didn’t|wasn’t/i.test(String(message));
-    void hubbleToast({...(failed?{kind:'failure'}:{}),title:String(message),...(detail?{message:detail}:{}),...(undo?{undo}:{})});
+    void hubbleToast({title:String(message),...(detail?{message:detail}:{}),...(undo?{undo}:{})});
+  }
+  function failureToast(message,{undo,detail}={}){
+    void hubbleToast({kind:'failure',title:String(message),...(detail?{message:detail}:{}),...(undo?{undo}:{})});
+  }
+  // What Hubble's sheet or one of its controls hands to onError. Two of its sentences are for the operator and are
+  // news, not a failure: an Undo or Redo it left alone because the cell changed since, and a selection past its limit.
+  // Anything else is an error inside the page or Hubble: the operator is told which part and what to do, and the
+  // error's own text goes to the console for support.
+  const sheetOwnWords=/, so (?:Undo|Redo) left (?:it as it is|them as they are)$|^Select at most /;
+  function sheetProblem(error,words){
+    const said=String(error?.message??'');
+    if(sheetOwnWords.test(said)){toast(said);return;}
+    console.error('Cyanview:',error);
+    failureToast(words);
+  }
+  const sheetHitProblem=name=>'The '+name+' sheet hit a problem. Close the Cyanview page and open it again.';
+  const sheetNotSetUp=name=>'The '+name+' sheet could not be set up. Close the Cyanview page and open it again.';
+  // A box that would not take what was typed says why on itself: Hubble's Not valid outline, and the reason as its tip,
+  // until it is typed in again.
+  function refuseField(input,reason){
+    if(!input)return;
+    setAttr(input,'aria-invalid','true');setTip(input,reason);
+    input.addEventListener('input',()=>{setAttr(input,'aria-invalid',null);setTip(input,'');},{once:true});
   }
   let lastSavedPrivateContent='';
   function remember(){
@@ -323,7 +351,16 @@ prepareSpreadsheetRuntime();
     if(p.ip&&!ipv4(item.lensIp))return 'Incomplete';return '';
   }
   // `waited` is a send that waited for its controller to connect (sendWhenConnected below).
-  async function sendItems(items,kind,deleting=false,fields=null,waited=false){
+  // What a send that a device did not take says: which device, which camera or address, why, and for a delete what to
+  // do. One card for the whole send: the first row's reason, and how many more.
+  function sendFailureWords(kind,deleting,list){
+    const {item,error}=list[0],name=device(item.device)?.name||'Its device',why=String(error||'it could not be confirmed').replace(/\.$/,''),more=list.length>1?' And '+(list.length-1)+' more.':'';
+    if(kind==='camera'&&deleting)return 'Camera '+item.number+' is still on '+name+': '+why+'. Press Refresh all, then delete it again.'+more;
+    return name+' did not take '+(kind==='camera'?'Camera '+item.number:'its address '+plainAddress(item.planned||item.current))+': '+why+'.'+more;
+  }
+  // `tellCaller`, when given, takes the rows a device did not take ({item,error}) in place of the failure card, for a
+  // caller that says how the whole command went itself: one failed delete is one card (the owner's rule, Dec 14, 2026).
+  async function sendItems(items,kind,deleting=false,fields=null,waited=false,tellCaller=null){
     const jobs=[],held=new Set();
     for(const item of items){
       if(item.deleting)continue;
@@ -366,7 +403,7 @@ prepareSpreadsheetRuntime();
       if(kind==='camera'&&typeof report.port==='string'&&!item.dirty.has('port'))item.port=report.port;
       if(report.unreachable&&kind==='camera'&&!deleting&&!movesInFlight.has(item)){holdUntilConnected(item,sentFields);held.add(item.device);}
       else if(report.error){
-        if(deleting)item.deleting=false;item.result='Error';errors.push(report.error);
+        if(deleting)item.deleting=false;item.result='Error';errors.push({item,error:report.error});
         // A send that reached its controller and failed doesn't wait any more: it shows its error under Not sent.
         if(item.waitingFields)stopWaiting(item,sentFields);
       }
@@ -394,12 +431,12 @@ prepareSpreadsheetRuntime();
       for(const {item} of jobs)if(item.result==='Error'&&device(item.device))autoReads.add(item.device);
       scheduleAutoRead(50);
     }
-    if(errors.length)toast(errors.length+' '+(errors.length===1?'change':'changes')+' could not be confirmed: '+errors[0]);
+    if(errors.length){if(typeof tellCaller==='function')tellCaller(errors);else failureToast(sendFailureWords(kind,deleting,errors));}
     else if(held.size)tellHeld(held);
     remember();
     if(remiChanged){
       try{await remiRefreshSheets();}
-      catch(error){toast(error.message||'REMI camera sheets could not be refreshed');}
+      catch(error){console.error('Cyanview:',error);failureToast('The camera was sent, but its REMI copies could not be read again. Press Refresh all.');}
       if(remiWarnings.length){
         for(const warning of remiWarnings){
           const state=remiPanelState(warning.device);state.open=true;state.retry=true;state.error=warning.error;
@@ -477,7 +514,7 @@ prepareSpreadsheetRuntime();
     modalLayer.innerHTML='<section class="hc-modal" aria-labelledby="hc-review-title"><div class="hc-modal-head"><div><h3 id="hc-review-title">'+title+'</h3><p>'+items.length+' '+(deleting?'camera':'change')+(items.length===1?'':'s')+' · '+new Set(items.map(i=>i.device)).size+' devices</p></div><button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="close-modal" data-action="close-modal" aria-label="Close">'+icon('x')+'</button></div><div class="hc-modal-body">'+items.map(item=>'<div class="hc-change-item"><div><strong>'+esc(device(item.device).name)+(kind==='camera'?' · Camera '+esc(item.number):'')+'</strong><span class="hc-caption">'+esc(deleting?'Delete':kind==='lan'?item.operation:item.isNew?'Create':'Update')+'</span></div>'+(kind==='lan'?'<div class="hc-diff hc-mono"><span class="hc-before">'+esc(item.current||'Not assigned')+'</span>'+icon('arrow-right')+'<span class="hc-after">'+esc(item.planned)+'</span></div><small>Management retained · '+esc(device(item.device).base)+'</small>':'<div>'+esc(item.name)+'</div><small>'+esc(item.model+(item.lens!=='None'?' · '+item.lens+' / '+item.lensPort:''))+'</small>')+'</div>').join('')+'</div><div class="hc-modal-foot"><button class="hc-button" data-hubble-button="quiet" data-action="close-modal">Cancel</button><button class="'+(deleting?'hc-button hc-danger':'hc-primary')+'" data-hubble-button="'+(deleting?'danger':'main')+'" data-action="confirm-send" data-kind="'+kind+'" data-delete="'+deleting+'">'+(deleting?(remiRemoval&&ui.sendMode==='Manual'?'Stage removal':remiRemoval?'Remove camera':'Delete camera'):'Send '+items.length+' changes')+'</button></div></section>';openPageDialog();icons();
   }
   function addCamera(id,model){
-    if(cameras.length>=512){toast('Camera capacity reached');return;}
+    if(cameras.length>=512){failureToast('A project holds 512 cameras at most.');return;}
     const nums=(id?cameras.filter(c=>c.device===id):cameras).map(c=>Number(c.number));
     const c={id:'new-camera-'+Date.now(),device:id,number:String(Math.max(0,...nums)+1),name:'New camera',model,ip:'',lens:'None',lensPort:'None',online:null,pending:true,result:model==='Choose model…'?'Incomplete':'Pending',port:model==='Alpha-USB'?'':'80',login:model==='Alpha-USB'?'':'admin',password:'',isNew:true,dirty:new Set(['number','name','model','ip','lens','lensPort']),revision:0,jobs:0};
     cameras.push(c);openControllers.add(id);renderCameras();if(ui.sendMode==='Auto send'&&!valid(c,'camera'))sendItems([c],'camera');toast(id?'Camera row added to '+device(id).name:'Camera added · choose its Type');remember();
@@ -489,14 +526,14 @@ prepareSpreadsheetRuntime();
   function startScan(){
     if(moduleBridge&&!moduleBridge.preview){startLiveScan();return;}
     if(scanTimer)return;const range=$('scan-range').value==='custom'?$('custom-range').value.trim():$('scan-range').value;
-    const parts=range.split('/');if(!ipv4(parts[0])||!/^\d{1,2}$/.test(parts[1]||'')||Number(parts[1])<16||Number(parts[1])>32){toast('Not a network range. Enter one such as 10.20.101.0/24.');return;}
+    const parts=range.split('/');if(!ipv4(parts[0])||!/^\d{1,2}$/.test(parts[1]||'')||Number(parts[1])<16||Number(parts[1])>32){refuseField($('custom-range'),'Not a network range. Enter one such as 10.20.101.0/24.');$('custom-range').focus();return;}
     const candidates=[...devices.filter(d=>['rcp1','rio1','rio2'].includes(d.id)),{id:'rcp3',name:'RCP 03',kind:'RCP',serial:'CY-RCP-10-56',base:'10.192.10.56',alias:'10.20.101.202',online:true},{id:'rio4',name:'RIO 04',kind:'RIO',serial:'CY-RIO-62-21',base:'10.192.62.21',alias:'10.20.101.111',online:true}].map(d=>({...d,base:range.startsWith('10.20')?(d.alias||d.base):d.base,alias:range.startsWith('10.20')?d.base:d.alias}));
     let tick=0;const total=Math.max(1,2**(32-Number(parts[1]))-(Number(parts[1])<31?2:0));results=[];selectedResults.clear();action('scan').disabled=true;action('stop-scan').hidden=false;$('scan-label').textContent='Scanning '+range;
     scanTimer=setInterval(()=>{tick++;const percent=Math.min(tick*10,100);paintScanProgress(percent);$('scan-addresses').textContent=Math.round(total*percent/100).toLocaleString()+' / '+total.toLocaleString();results=candidates.slice(0,Math.min(5,Math.ceil(tick/2)));results.forEach(r=>{if(!devices.some(d=>d.serial===r.serial))selectedResults.add(r.id);});renderResults();if(percent===100){clearInterval(scanTimer);scanTimer=null;action('scan').disabled=false;action('stop-scan').hidden=true;paintScanProgress(null);$('scan-label').textContent='Scan complete · '+range;remember();}},240);
   }
   function addResults(){if(moduleBridge&&!moduleBridge.preview){void addLiveResults();return;}let count=0;for(const r of results)if(selectedResults.has(r.id)&&!devices.some(d=>d.serial===r.serial)){const d={...r};if(d.base.startsWith('10.20.')&&d.alias.startsWith('10.192.')){const before=d.base;d.base=d.alias;d.alias=before;}devices.push(d);count++;lans.push({id:'lan-'+d.id,device:d.id,type:'LAN',iface:'LAN1',current:d.alias?d.alias+'/16':'',planned:d.alias?d.alias+'/16':'',operation:'Keep',pending:false,result:'In sync',dhcp:false,gateway:'',dns1:'',dns2:'',dirty:new Set(),revision:0,jobs:0});}selectedResults.clear();syncFilter();renderResults();renderLans();renderCameras();toast(count+' devices added');remember();}
   // A device looked up by its address, as typed into the Devices sheet's new row.
-  function probeIP(ip){if(moduleBridge&&!moduleBridge.preview)return probeLiveIP(ip);if(!ipv4(ip)){toast('Not an IPv4 address. Enter one such as 10.20.101.200.');return;}const existing=devices.find(d=>d.base===ip||d.alias===ip),parts=ip.split('.'),candidate=existing||{id:'manual-'+parts.join('-'),name:'RCP '+String(devices.filter(d=>d.kind==='RCP').length+1).padStart(2,'0'),kind:'RCP',serial:'CY-RCP-'+parts.slice(2).join('-'),base:ip,alias:'',online:true};if(!results.some(r=>r.serial===candidate.serial))results.push({...candidate});if(!existing)selectedResults.add(candidate.id);$('scan-label').textContent='Device lookup complete · '+ip;renderResults();remember();}
+  function probeIP(ip){if(moduleBridge&&!moduleBridge.preview)return probeLiveIP(ip);if(!ipv4(ip)){deviceAddNote='Not an IPv4 address. Enter one such as 10.20.101.200.';renderDeviceSheet();return;}const existing=devices.find(d=>d.base===ip||d.alias===ip),parts=ip.split('.'),candidate=existing||{id:'manual-'+parts.join('-'),name:'RCP '+String(devices.filter(d=>d.kind==='RCP').length+1).padStart(2,'0'),kind:'RCP',serial:'CY-RCP-'+parts.slice(2).join('-'),base:ip,alias:'',online:true};if(!results.some(r=>r.serial===candidate.serial))results.push({...candidate});if(!existing)selectedResults.add(candidate.id);$('scan-label').textContent='Device lookup complete · '+ip;renderResults();remember();}
   function stageCell(item,field,value,isLan){
     if(item.deleting||!isLan&&isLensSetting(field)&&!lensFieldUsed(item,field))return [];
     item[field]=value;
@@ -585,7 +622,7 @@ prepareSpreadsheetRuntime();
       case 'confirm-send':{const kind=b.dataset.kind,items=(kind==='lan'?lans:cameras).filter(i=>reviewItems.includes(i.id));closePageDialog();if(kind==='camera'&&b.dataset.delete==='true')deleteReviewedCamera(items[0]);else sendItems(items,kind);break;}
       case 'add-lan':addLan();break;
       case 'scan':startScan();break;
-      case 'stop-scan':if(moduleBridge&&!moduleBridge.preview)void moduleBridge.stopScan().catch(error=>toast(error.message));if(scanTimer)clearInterval(scanTimer);scanTimer=null;action('scan').disabled=false;action('stop-scan').hidden=true;paintScanProgress(null);$('scan-label').textContent='Scan stopped · partial results';break;
+      case 'stop-scan':if(moduleBridge&&!moduleBridge.preview)void moduleBridge.stopScan().catch(error=>failureToast(error.message||'Discover could not be stopped'));if(scanTimer)clearInterval(scanTimer);scanTimer=null;action('scan').disabled=false;action('stop-scan').hidden=true;paintScanProgress(null);$('scan-label').textContent='Scan stopped · partial results';break;
       case 'refresh-all':if(moduleBridge&&!moduleBridge.preview){requestRefreshAll();break;}setButtonBusy(refreshAllButton,true);setTimeout(()=>{setButtonBusy(refreshAllButton,false);toast('Settings refreshed · edits retained');},500);break;
     }
   });
@@ -1057,20 +1094,20 @@ prepareSpreadsheetRuntime();
     void moduleBridge.controlMutate({requestId,mutations}).then(state=>{
       cameraControlDrafts.delete(requestId);applyCameraControlState(state);paintCameraControl();
     }).catch(async error=>{
-      cameraControlDrafts.delete(requestId);paintCameraControl();toast(error.message||'Cyanview camera selection could not be saved');
+      cameraControlDrafts.delete(requestId);paintCameraControl();failureToast(error.message||'Cyanview camera selection could not be saved');
       try{applyCameraControlState(await moduleBridge.controlState());}catch{}
     });
   }
   function editCameraControl(edits){
     const mutations=[];
-    try{
-      for(const {rowId,value}of edits){
-        const camera=cameras.find(row=>row.id===rowId);
-        if(!camera||camera.deleting||!cameraControlDevice(device(camera.device)))continue;
-        mutations.push({kind:'camera',controllerId:camera.device,cameraId:camera.id,enabled:controlBoolean(value)});
-      }
-    }catch(error){toast(error.message);return;}
-    submitCameraControl(mutations);
+    for(const {rowId,columnId,value}of edits){
+      const camera=cameras.find(row=>row.id===rowId);
+      if(!camera||camera.deleting||!cameraControlDevice(device(camera.device)))continue;
+      // A value that is not TRUE or FALSE stays in its cell, red, with why; the rest of the paste goes in.
+      try{mutations.push({kind:'camera',controllerId:camera.device,cameraId:camera.id,enabled:controlBoolean(value)});}
+      catch(error){refuseCameraCell(rowId,columnId,value,error.message);}
+    }
+    if(mutations.length)submitCameraControl(mutations);
   }
   root.addEventListener('change',event=>{
     const input=event.target;
@@ -1199,6 +1236,8 @@ prepareSpreadsheetRuntime();
   // The All Cameras tab is one more sheet with its own layout, sort and tabs, but no controller of its own.
   const allCamerasSheet = '__all-cameras__';
   const cameraSetupSheet = '__camera-setup__';
+  // What the operator calls a camera sheet, for a message about it.
+  const cameraSheetName = id => id === cameraSetupSheet ? 'Configuration' : id === allCamerasSheet ? 'REMI Matrix' : (device(id)?.name ?? 'camera');
   function virtualSheet(name) { return name === 'assignment' ? allCamerasSheet : name === 'setup' ? cameraSetupSheet : null; }
   const canBeMaster = d => d?.kind === 'RCP' || d?.kind === 'Gateway';
   const remiControllers = () => orderedDevices().filter(canBeMaster);
@@ -1535,8 +1574,8 @@ prepareSpreadsheetRuntime();
               // Only Show shows a setting; picking it here does not.
             });
             focused?.focus({ preventScroll: true });
-          }, onError: error => toast(error.message),
-        }).then(controls => { if (disposed || groups.get(axis) !== group) controls.dispose(); else group.controls = controls; }).catch(error => { if (!disposed) toast(error.message); });
+          }, onError: error => sheetProblem(error, sheetHitProblem(cameraSheetName(id))),
+        }).then(controls => { if (disposed || groups.get(axis) !== group) controls.dispose(); else group.controls = controls; }).catch(error => { if (!disposed) sheetProblem(error, sheetNotSetUp(cameraSheetName(id))); });
       }
       resize?.refresh();
     }
@@ -1545,7 +1584,7 @@ prepareSpreadsheetRuntime();
         ...[...table.querySelectorAll('th[data-field-header]:not([data-field-header="row"])')].map(header => ({ id: header.dataset.fieldHeader, header, axis: 'column', label: cameraFieldName(header.dataset.fieldHeader), size: header.offsetWidth, min: header.dataset.fieldHeader.endsWith('Summary') ? 72 : 36, max: 640 })),
         ...[...table.tBodies[0].rows].map(row => ({ id: row.dataset.id, header: row.cells[0], axis: 'row', label: 'camera ' + (cameras.find(item => item.id === row.dataset.id)?.number ?? row.sectionRowIndex + 1) + ' row', size: row.offsetHeight, min: 30, max: 240 })),
       ], onResize({ id: item, axis }, size) { changeCameraPresentation(id, () => { if (cameraSheetView(id) === 'columns') resizeFlippedSheet(id, item, axis, size); else cameraLayout(id)[axis === 'row' ? 'rows' : 'columns'][item] = size; }); },
-    }).then(controls => { if (disposed) controls.dispose(); else { resize = controls; resize.refresh(); } }).catch(error => { if (!disposed) toast(error.message); });
+    }).then(controls => { if (disposed) controls.dispose(); else { resize = controls; resize.refresh(); } }).catch(error => { if (!disposed) sheetProblem(error, sheetNotSetUp(cameraSheetName(id))); });
     // Configuration's lanes are dragged by their headers, as the Button Matrix's action columns are (hold, then drag).
     // Camera stays first: it holds the frozen number and name.
     let reorder;
@@ -1555,7 +1594,7 @@ prepareSpreadsheetRuntime();
         return { id: lane, label: setupLaneLabels[lane] + ' lane', axis: 'column', scope: 'lanes', handle: head, elements: [head, ...names] };
       }),
       onMove(move) { if (move.scope === 'lanes' && move.ids.length === 1) moveSetupLane(move.ids[0], move.beforeId); },
-      onError: error => toast(error.message),
+      onError: error => sheetProblem(error, 'That lane could not be moved. Close the Cyanview page and open it again.'),
     }).then(controls => { if (disposed) controls.dispose(); else { reorder = controls; reorder.refresh(); } }).catch(() => {});
     const refreshAll = () => { refresh(); reorder?.refresh(); };
     refresh();
@@ -1820,7 +1859,7 @@ prepareSpreadsheetRuntime();
     return moduleBridge.save(()=>{ticket=presentationLedger.ticket();return repairPresentationPlan(currentPlan(),ticket);},()=>{if(ticket)presentationLedger.saved(ticket);},()=>{if(ticket)rejectPresentation(ticket);},()=>{persistence='saving';syncSummary();}).then(()=>{if(sequence===saveSequence&&persistence!=='saved'){persistence='saved';syncSummary();}}).catch(error=>{
       // Another project was opened while this was on its way: the page reads that project, and this edit belonged to the one before.
       if(moduleBridge.isProjectChanged?.(error)){void reloadOpenProject();return;}
-      if(sequence===saveSequence){persistence='failed';syncSummary();}toast(error.message||'Changes could not be saved');});
+      if(sequence===saveSequence){persistence='failed';syncSummary();}failureToast(error.message||'Changes could not be saved');});
   }
   function restoredRow(row){
     const dirty=new Set(row.dirty||[]);
@@ -1933,7 +1972,7 @@ prepareSpreadsheetRuntime();
       if(plan?.uiState?.privateContent?.ui?.discoveryVersion!==2&&ui.discoveryMethod==='broadcast')ui.discoveryMethod='ping';
       $('discovery-method').value=['ping','broadcast'].includes(ui.discoveryMethod)?ui.discoveryMethod:'ping';
       persistence='saved';syncSummary();preferBaseAddresses();void setupGuideLoadedNow();
-    }catch(error){devices.splice(0);cameras=[];lans=[];renderLans();renderCameras();toast(error.message||'Configuration could not be loaded');}
+    }catch(error){devices.splice(0);cameras=[];lans=[];renderLans();renderCameras();console.error('Cyanview:',error);failureToast('Cyanview’s configuration could not be read. Close this page and open it again.');}
     root.hidden=false;icons();
   }
   // The models a camera can be given when its controller's own list isn't loaded: the list its controller
@@ -2017,20 +2056,20 @@ prepareSpreadsheetRuntime();
     setButtonBusy(action('scan'),scan.state==='scanning'&&!quick);action('scan').disabled=!$('scan-range').value;action('stop-scan').hidden=scan.state!=='scanning';
     scanDiscoveries=scan.results||[];mergeReportedDiscoveries();
     // A failure is said once, when it is first reported, as Hubble's failure card.
-    if(scan.error&&scan.error!==scanErrorSaid)toast('Discovery failed on '+scan.range,{detail:scan.error});
+    if(scan.error&&scan.error!==scanErrorSaid)failureToast('Discovery failed on '+scan.range,{detail:scan.error});
     scanErrorSaid=scan.error||'';
   }
   async function startLiveScan(){
     const range=$('scan-range').value==='custom'?$('custom-range').value.trim():$('scan-range').value;
     if(!range)return;
     scanDiscoveries=[];mergeDiscoveries();setButtonBusy(action('scan'),true);action('stop-scan').hidden=false;
-    try{await moduleBridge.scan(range,$('discovery-method').value);}catch(error){toast('Discovery failed on '+range,{detail:error.message});setButtonBusy(action('scan'),false);action('stop-scan').hidden=true;}
+    try{await moduleBridge.scan(range,$('discovery-method').value);}catch(error){failureToast('Discovery failed on '+range,{detail:error.message});setButtonBusy(action('scan'),false);action('stop-scan').hidden=true;}
   }
   let scanErrorSaid='';
   async function probeLiveIP(address){
-    if(!ipv4(address)){toast('Not an IPv4 address. Enter one such as 10.20.101.200.');return;}
+    if(!ipv4(address)){deviceAddNote='Not an IPv4 address. Enter one such as 10.20.101.200.';renderDeviceSheet();return;}
     try{const reply=await moduleBridge.probe(address),candidate=reply.device;manualDiscoveries.set(candidate.serial,candidate);if(!devices.some(item=>item.serial===candidate.serial))selectedResults.add(candidate.id);$('scan-label').textContent='Device lookup complete · '+address;mergeDiscoveries();}
-    catch(error){toast('No device was found at '+address,{detail:error.message});}
+    catch(error){failureToast('No device was found at '+address,{detail:error.message});}
   }
   async function addLiveResults(){
     if(addingDiscovered)return;addingDiscovered=true;let count=0;
@@ -2043,14 +2082,14 @@ prepareSpreadsheetRuntime();
       const foreign=!moduleBridge?.simulated;cameras.push(...snapshot.cameras.map(row=>({...restoredRow(row),...(foreign?{foreign:true}:{})})));lans.push(...snapshot.lans.map(restoredRow));
       // One removed earlier gets back the cameras that were kept from it (ui-device-workflows.js).
       reclaimKeptCameras(snapshot.device.id);selectedResults.delete(candidate.id);count++;
-    }}catch(error){toast(error.message);}
+    }}catch(error){failureToast(error.message||'The device could not be added');}
     if(count)await restoreCameraChoiceCatalogs();
     addingDiscovered=false;syncFilter();renderResults();renderLans();renderCameras();if(count)toast(count+' devices added');remember();
   }
   async function refreshLive(){
     setButtonBusy(refreshAllButton,true);
-    try{const reply=await moduleBridge.refresh();const cleared=clearPendingSends();for(const snapshot of reply.snapshots||[])mergeSnapshot(snapshot);await restoreCameraChoiceCatalogs();renderLans();renderCameras();applyLiveState({observations:reply.observations});const failed=(reply.failed||[]).map(id=>device(id)?.name||id);const clearedText=cleared?' · '+cleared+(cleared===1?' change':' changes')+' not sent cleared':'';toast((failed.length?'Could not read '+(failed.length===1?failed[0]:failed.length+' controllers'):'Settings refreshed')+clearedText);remember();}
-    catch(error){toast(error.message);}
+    try{const reply=await moduleBridge.refresh();const cleared=clearPendingSends();for(const snapshot of reply.snapshots||[])mergeSnapshot(snapshot);await restoreCameraChoiceCatalogs();renderLans();renderCameras();applyLiveState({observations:reply.observations});const failed=(reply.failed||[]).map(id=>device(id)?.name||id);const clearedText=cleared?' · '+cleared+(cleared===1?' change':' changes')+' not sent cleared':'';(failed.length?failureToast:toast)((failed.length?'Could not read '+(failed.length===1?failed[0]:failed.length+' controllers'):'Settings refreshed')+clearedText);remember();}
+    catch(error){failureToast(error.message||'The controllers could not be read');}
     finally{setButtonBusy(refreshAllButton,false);}
   }
 
@@ -2198,10 +2237,10 @@ prepareSpreadsheetRuntime();
       if (state.open) await remiLoad(id);
       const failed = report.results?.filter(item => item.error) || [];
       state.error = failed.length ? failed[0].error : '';
-      toast(failed.length ? state.error : retry ? 'REMI refresh complete' : 'REMI changes verified');
+      (failed.length ? failureToast : toast)(failed.length ? state.error || 'REMI changes could not be confirmed' : retry ? 'REMI refresh complete' : 'REMI changes verified');
     } catch (error) {
       state.error = error.message || 'REMI changes could not be confirmed';
-      toast(state.error);
+      failureToast(state.error);
     } finally {
       state.busy = false;
       renderCameras();
@@ -2360,7 +2399,7 @@ prepareSpreadsheetRuntime();
     }
     else if (command==='tag-add'||command==='tag-remove') {
       const enable = command==='tag-add', tag = enable?panel.querySelector('[data-remi-tag]').value.trim():button.dataset.tag;
-      if (!tag || tag.includes(',')) { toast('Enter a tag without commas'); return; }
+      if (!tag || tag.includes(',')) { if (enable) { const box = panel.querySelector('[data-remi-tag]'); refuseField(box, 'Enter a tag without commas'); box?.focus(); } return; }
       const key = 'tag:'+tag;
       if (!enable && state.drafts.delete(key)) { renderCameras(); remember(); }
       else remiStage(receiver,[{id:key,kind:'tag',tag,enable}]);
@@ -2583,7 +2622,9 @@ prepareSpreadsheetRuntime();
     let request;
     let warning = '';
     let reported = false;
-    const tell = message => { if(message&&!reported) { reported = true; toast(message); } };
+    // Where the list came from is not said in a toast: the list opened, so nothing the operator asked for failed
+    // (the owner's rule, Dec 14, 2026).
+    const tell = message => { if(message&&!reported) reported = true; };
     const ask = () => request ??= moduleBridge.options({device:camera.device,rowId:camera.id,field:cameraChoiceSources[field]})
       .then(({key,entries,saved}) => {
         if(key&&entries.length)cameraChoiceCatalogs.set(key,{entries,saved});
@@ -2751,6 +2792,14 @@ prepareSpreadsheetRuntime();
   const activeCameraCell = cameraCellSelector + '[data-hubble-spreadsheet-active="true"]';
   const cameraCellKey = ({ rowId, columnId }) => JSON.stringify([rowId, columnId]);
   const seriesFields = ['number', 'name', 'ip'];
+  // A value a camera's cell would not take (text that is not one of its choices, not TRUE or FALSE) stays in that cell
+  // as typed, red, with why under it, until it is typed again or the cell changes another way. No toast (the owner's
+  // rule, Dec 14, 2026; until then "1 choice is unavailable for the destination" said it, for no cell in particular).
+  // `over` is what the cell showed when it was refused, taken the first time the sheet asks for it after the edit.
+  const cameraRefused = new Map();
+  const cameraRefusedKey = (cameraId, columnId) => cameraId + ':' + columnId;
+  function refuseCameraCell(cameraId, columnId, text, reason) { cameraRefused.set(cameraRefusedKey(cameraId, columnId), { text: String(text ?? ''), reason }); }
+  const notAChoice = text => '“' + String(text).trim() + '” isn’t one of this cell’s choices. Pick one from its list.';
   // ── Hubble's design on the camera sheets (Camera Configuration, REMI Matrix and each controller's sheet) ──
   // Hubble draws each cell's state (module-spreadsheet-cell-states-v1): a change its controller does not
   // have yet carries Not sent, or Pending while that controller is offline, and what an offline controller last reported
@@ -3010,6 +3059,12 @@ prepareSpreadsheetRuntime();
       const state = camera ? cameraCellState(cell, camera) : {};
       if (!shown) return shown;
       if (camera?.removeStaged) return { ...shown, ...state, readOnly: true, choices: undefined };
+      const key = camera && cameraRefusedKey(camera.id, logicalEdits([address])[0].columnId), refused = key && cameraRefused.get(key);
+      if (refused) {
+        refused.over ??= String(shown.value ?? '');
+        if (refused.over === String(shown.value ?? '')) return { ...shown, ...state, value: refused.text, invalid: refused.reason };
+        cameraRefused.delete(key);
+      }
       return Object.keys(state).length ? { ...shown, ...state } : shown;
     }
     function cellFor(address) {
@@ -3083,12 +3138,12 @@ prepareSpreadsheetRuntime();
           const rest = logical.filter(edit => !cameraSwitchColumns.has(edit.columnId) && !sourceTypes.includes(edit));
           if (rest.length) applyCameraGridEdits(rest, cameraById);
         },
-        onError(error) { toast(error.message); },
+        onError(error) { sheetProblem(error, sheetHitProblem(cameraSheetName(deviceId))); },
       });
     } catch (error) {
       if (table.isConnected && !spreadsheetUnavailable) {
         spreadsheetUnavailable = true;
-        toast(error.message);
+        sheetProblem(error, sheetNotSetUp(cameraSheetName(deviceId)));
       }
       dropViewport();
       return;
@@ -3133,13 +3188,13 @@ prepareSpreadsheetRuntime();
         const address = cameraAddress(cell);
         controls.select(address, address, { focus: false });
       }
-      menuReady ??= createSpreadsheetContextMenu({ root: table, onError: error => toast(error.message) })
+      menuReady ??= createSpreadsheetContextMenu({ root: table, onError: error => sheetProblem(error, 'That menu item hit a problem. Close the Cyanview page and open it again.') })
         .then(menu => {
           if (listeners.signal.aborted) { menu.dispose(); return; }
           sheet.menu = menu;
           return menu;
         }).catch(error => {
-          if (!listeners.signal.aborted) toast(error.message);
+          if (!listeners.signal.aborted) sheetProblem(error, 'The right-click menu could not be set up. Close the Cyanview page and open it again.');
           menuReady = null;
         });
       void menuReady.then(menu => {
@@ -3214,6 +3269,8 @@ prepareSpreadsheetRuntime();
   const clearedCameraChoices = { model: 'Choose model…', usb: 'USB · Automatic', lens: 'None', lensPort: 'None' };
 
   function applyCameraGridEdits(edits, cameraById) {
+    // A value typed or pasted over a refused one is the operator's next try.
+    for (const edit of edits) cameraRefused.delete(cameraRefusedKey(edit.rowId, edit.columnId));
     const controlEdits=edits.filter(edit=>edit.columnId==='controlEnabled');
     if(controlEdits.length)editCameraControl(controlEdits);
     const routeEdits=edits.filter(edit=>isAssignmentField(edit.columnId));
@@ -3226,7 +3283,6 @@ prepareSpreadsheetRuntime();
     // settings, and one going off after them, so a Delete across both still empties the settings.
     const order = ({ columnId, value }) => ({ model: 0, lens: 1 })[columnId] ??
       (!lensAxisForUseColumn(columnId) ? 3 : value.trim().toUpperCase() === 'TRUE' ? 2 : 4);
-    let invalid = 0;
     let redraw = false;
     for (const { rowId, columnId, value } of [...edits].sort((a, b) => order(a) - order(b))) {
       const camera = cameraById.get(rowId);
@@ -3235,7 +3291,7 @@ prepareSpreadsheetRuntime();
       if (axis) {
         if (!lensAxisAvailable(camera)) continue;
         const text = value.trim().toUpperCase();
-        if (!['', 'TRUE', 'FALSE'].includes(text)) { invalid++; continue; }
+        if (!['', 'TRUE', 'FALSE'].includes(text)) { refuseCameraCell(rowId, columnId, value, 'Use TRUE or FALSE'); continue; }
         const staged = setLensAxis(camera, axis, text === 'TRUE');
         if (!staged) continue;
         const fields = changed.get(camera) ?? new Set();
@@ -3250,7 +3306,7 @@ prepareSpreadsheetRuntime();
         const text = value.trim().toLocaleLowerCase(), current = irisSwapValue(camera);
         const wanted = irisSwapChoices.find(option => option.value === text || option.label.toLocaleLowerCase() === text)?.value;
         // Left and Right belong to another lens, so a row pasted from one leaves this cell alone.
-        if (text && !wanted && !['left', 'right'].includes(text)) invalid++;
+        if (text && !wanted && !['left', 'right'].includes(text)) refuseCameraCell(rowId, columnId, value, notAChoice(value));
         if (!wanted || !current || wanted === current) continue;
         const fields = changed.get(camera) ?? new Set(), open = camera.irisMin, closed = camera.irisMax;
         for (const edited of [...stageCell(camera, 'irisMin', closed, false), ...stageCell(camera, 'irisMax', open, false)]) fields.add(edited);
@@ -3267,7 +3323,7 @@ prepareSpreadsheetRuntime();
           const choices = cameraCellChoices(camera, field);
           const choice = choices.find(option => option.value === value) ??
             choices.find(option => option.value.toLocaleLowerCase() === text || option.label.toLocaleLowerCase() === text);
-          if (!choice) { invalid++; continue; }
+          if (!choice) { refuseCameraCell(rowId, columnId, value, notAChoice(value)); continue; }
           next = choice.value;
         }
       }
@@ -3299,7 +3355,6 @@ prepareSpreadsheetRuntime();
         if (jobs.length) void sendItems(jobs, 'camera', false, fields);
       }
     }
-    if (invalid) toast(invalid + ' ' + (invalid === 1 ? 'choice is' : 'choices are') + ' unavailable for the destination');
   }
 
   window.addEventListener('pagehide', () => {
@@ -3905,7 +3960,7 @@ prepareSpreadsheetRuntime();
     for (const snapshot of report.snapshots || []) mergeOwn(snapshot);
     if (report.refresh) {
       try { await remiRefreshSheets(); }
-      catch (error) { toast(error.message || 'Camera sheets could not be refreshed'); }
+      catch (error) { failureToast(error.message || 'Camera sheets could not be refreshed'); }
     }
     return report;
   }
@@ -3942,7 +3997,7 @@ prepareSpreadsheetRuntime();
     }
     renderCameras();
     remember();
-    toast(errors.length ? errors.length + ' ' + (errors.length === 1 ? 'assignment' : 'assignments') + ' could not be confirmed: ' + errors[0] : 'Camera assignments verified');
+    (errors.length ? failureToast : toast)(errors.length ? errors.length + ' ' + (errors.length === 1 ? 'assignment' : 'assignments') + ' could not be confirmed: ' + errors[0] : 'Camera assignments verified');
   }
   // One at a time, so each send starts from what the last one left on the controllers.
   let routeQueue = Promise.resolve();
@@ -3992,7 +4047,10 @@ prepareSpreadsheetRuntime();
   }
   // One request for all the copies and one for all the deletes, so each controller sees one socket
   // however many cameras go. The copies come off first, or they'd be left pointing at nothing.
-  async function removeCameras(rows) {
+  // Returns why each camera that is still on its device is: the device's own reason. `quiet` leaves saying so to the
+  // caller, which reports the whole command (Delete from its device, Clear all).
+  async function removeCameras(rows, quiet = false) {
+    const causes = new Map();
     for (const camera of rows) queuedSends.delete(camera);
     const chained = rows.map(camera => ({ camera, ...actualRoute(camera) })).filter(item => Object.keys(item.links).length), stuck = new Set();
     if (chained.length && moduleBridge && !moduleBridge.preview) {
@@ -4004,7 +4062,8 @@ prepareSpreadsheetRuntime();
         if (result?.verified) continue;
         stuck.add(camera);
         camera.result = 'Error';
-        routeErrors.set(camera.id, 'Not deleted: ' + (result?.error || 'its REMI copies could not be removed'));
+        causes.set(camera, result?.error || 'its REMI copies could not be removed');
+        routeErrors.set(camera.id, 'Not deleted: ' + causes.get(camera));
         paintItem(camera);
       }
     }
@@ -4015,9 +4074,13 @@ prepareSpreadsheetRuntime();
     for (const camera of away) { leaveBehind(camera); paintItem(camera); }
     if (away.length) toast(away.length === 1 ? 'Camera ' + away[0].number + ' is out of the workspace. Deleting it from ' + controllerName(away[0].device) + ' waits until it is back online.' : away.length + ' cameras are out of the workspace. Deleting them waits until their controllers are back online.');
     const reachable = ready.filter(camera => !away.includes(camera));
-    if (!reachable.length) return;
-    await sendItems(reachable, 'camera', true);
-    for (const camera of reachable) if (cameras.includes(camera)) routeErrors.set(camera.id, 'Not deleted from ' + controllerName(camera.device) + '.');
+    if (!reachable.length) return causes;
+    const refusedRows = [];
+    await sendItems(reachable, 'camera', true, null, false, list => refusedRows.push(...list));
+    for (const { item, error } of refusedRows) if (error) causes.set(item, error);
+    for (const camera of reachable) if (cameras.includes(camera)) routeErrors.set(camera.id, 'Not deleted from ' + controllerName(camera.device) + (causes.get(camera) ? ': ' + String(causes.get(camera)).replace(/\.$/, '') : '') + '.');
+    if (!quiet && refusedRows.length) failureToast(sendFailureWords('camera', true, refusedRows));
+    return causes;
   }
 
   // Everything the sheet shows travels with the camera. Port 1 is Port 1 on whichever RIO the camera is on now, so
@@ -4050,13 +4113,15 @@ prepareSpreadsheetRuntime();
   }
   async function carryCameraToController(camera) {
     const wanted = wantedRoute(camera), actual = actualRoute(camera), target = device(wanted.source);
-    const fail = message => { camera.result = 'Error'; routeErrors.set(camera.id, message); paintItem(camera); toast(message); };
-    if (!target) { fail('Choose a device for this camera'); return; }
+    const fail = (message, say = failureToast) => { camera.result = 'Error'; routeErrors.set(camera.id, message); paintItem(camera); say(message); };
+    // Nothing failed here: the move has nowhere to go yet, and its row under Not sent says so.
+    if (!target) { fail('Choose a device for this camera', toast); return; }
     if (camera.lensParams && !camera.lensParamsEditable) { fail('Camera ' + camera.number + '’s lens parameters can’t be carried over. Set it up on ' + target.name + ' by hand.'); return; }
     const hasCopies = Object.keys(actual.links).length > 0, holdsCopy = target.id in actual.links, oldName = controllerName(camera.device);
-    const takeCopiesOff = async () => {
+    // `after` is what else the one failure card says: a camera left on two controllers.
+    const takeCopiesOff = async (after = '') => {
       const result = (await requestRoutes([{ id: camera.id, camera: camera.device, key: camera.elementKey, tree: {}, expected: actual.links, copies: actual.keys }])).results?.[0];
-      if (!result?.verified) fail('Camera ' + camera.number + ' was not fully moved: ' + (result?.error || 'its REMI copies could not be removed'));
+      if (!result?.verified) fail('Camera ' + camera.number + ' was not fully moved: ' + String(result?.error || 'its REMI copies could not be removed').replace(/\.$/, '') + '.' + after);
       return !!result?.verified;
     };
     camera.result = 'Sending';
@@ -4085,9 +4150,8 @@ prepareSpreadsheetRuntime();
       return;
     }
     const lensKept = !lensCapabilities(moved).port || !camera.lensPort || camera.lensPort === 'None' || await restoreLensConnection(moved, camera.lensPort, device(camera.device)?.serial);
-    if (hasCopies && !holdsCopy && !await takeCopiesOff()) {
+    if (hasCopies && !holdsCopy && !await takeCopiesOff(' It is now on both ' + target.name + ' and ' + oldName + '.')) {
       movesInFlight.delete(moved);
-      toast('Camera ' + camera.number + ' is now on both ' + target.name + ' and ' + oldName + '.');
       renderCameras();
       remember();
       return;
@@ -4097,10 +4161,12 @@ prepareSpreadsheetRuntime();
     // back, and deleting it there waits under Not sent.
     const oldAway = device(camera.device)?.online === false;
     if (oldAway) { leaveBehind(camera); camera.movedAway = target.id; }
-    else await sendItems([camera], 'camera', true);
+    let oldRefused = '';
+    // The one failure card for it is the fail() below, with the old controller's reason.
+    if (!oldAway) await sendItems([camera], 'camera', true, null, false, list => { oldRefused = String(list[0]?.error ?? '').replace(/\.$/, ''); });
     movesInFlight.delete(moved);
     if (!oldAway && cameras.includes(camera)) {
-      fail('Camera ' + camera.number + ' is now on both ' + target.name + ' and ' + oldName + ': it could not be deleted from the old controller.');
+      fail('Camera ' + camera.number + ' is now on both ' + target.name + ' and ' + oldName + ': it could not be deleted from the old controller' + (oldRefused ? ' (' + oldRefused + ')' : '') + '.');
       renderCameras();
       return;
     }
@@ -4266,9 +4332,9 @@ prepareSpreadsheetRuntime();
     try {
       const reply = await moduleBridge.remiSend({ receiver: source, operation, source, key });
       const failed = (reply.results || []).find(result => result.error);
-      toast(failed ? failed.error : operation === 'retry' ? 'REMI refresh complete' : 'REMI refresh dismissed');
+      (failed ? failureToast : toast)(failed ? failed.error || 'The REMI refresh could not be settled' : operation === 'retry' ? 'REMI refresh complete' : 'REMI refresh dismissed');
       if (operation === 'retry') { try { await remiRefreshSheets(); } catch { /* Refresh all reads them again. */ } }
-    } catch (error) { toast(error.message || 'The REMI refresh could not be settled'); }
+    } catch (error) { failureToast(error.message || 'The REMI refresh could not be settled'); }
     remiJobBusy = false;
     await loadRemiJobs();
     renderCameras();
@@ -4687,10 +4753,10 @@ prepareSpreadsheetRuntime();
     if (['devices', 'setup', 'cameras', 'assignment', 'panel'].includes(tab)) schedulePendingSends();
   };
   const sendCameraItems = sendItems;
-  sendItems = async function(items, kind, deleting = false, fields = null, waited = false) {
+  sendItems = async function(items, kind, deleting = false, fields = null, waited = false, tellCaller = null) {
     if (kind === 'camera') items = items.filter(item => !unassigned(item));
     if (!items.length) return;
-    await sendCameraItems(items, kind, deleting, fields, waited);
+    await sendCameraItems(items, kind, deleting, fields, waited, tellCaller);
     if (kind !== 'camera' || deleting) return;
     for (const item of items) pruneSentValues(item);
     // A new camera can't be REMI'd until it exists on its controller.
@@ -4820,7 +4886,7 @@ prepareSpreadsheetRuntime();
       if (!result?.verified) {
         camera.result = 'Error';
         paintItem(camera);
-        toast('Camera ' + camera.number + ' was not deleted: ' + (result?.error || 'its REMI copies could not be removed'));
+        failureToast('Camera ' + camera.number + ' was not deleted: ' + (result?.error || 'its REMI copies could not be removed'));
         return;
       }
     }
@@ -4928,10 +4994,13 @@ prepareSpreadsheetRuntime();
       const reply = mode === 'refresh' ? await moduleBridge.cameraRefresh(camera.device, camera.elementKey) : await moduleBridge.cameraEnabled(camera.device, camera.elementKey, mode);
       const copies = Number(reply?.copies) || 0, unread = (reply?.unread || []).map(id => device(id)?.name || id);
       const done = mode === 'refresh' ? where + ' refreshed' : where + ' switched ' + (mode ? 'on' : 'off');
-      toast(done + (copies ? ' with ' + copies + (copies === 1 ? ' copy' : ' copies') : '') + (unread.length ? ' · could not reach ' + unread.join(', ') : ''));
+      // The camera itself took it. A copy that was missed is the one thing that did not happen, and the card says
+      // which, and what to do.
+      if (unread.length) failureToast(where + (mode === 'refresh' ? ' was refreshed. ' : ' is switched ' + (mode ? 'on' : 'off') + '. ') + (unread.length === 1 ? 'Its copy on ' + unread[0] + ' was' : 'Its copies on ' + unread.join(', ') + ' were') + ' not reached; press Refresh camera when ' + (unread.length === 1 ? unread[0] + ' is' : 'they are') + ' back.');
+      else toast(done + (copies ? ' with ' + copies + (copies === 1 ? ' copy' : ' copies') : ''));
     } catch (error) {
       if (mode !== 'refresh') camera.cameraEnabled = before;
-      toast(error.message || 'Camera Enabled could not be changed');
+      failureToast(error.message || 'Camera Enabled could not be changed');
     } finally {
       cameraEnabledSent.delete(camera.id);
       cameraRefreshing.delete(camera.id);
@@ -5034,10 +5103,10 @@ prepareSpreadsheetRuntime();
       const results = Array.isArray(reply?.results) ? reply.results : [], failed = results.filter(result => !result.ok);
       const done = rows.length - failed.length, what = cameraFirst ? 'Camera has priority' : 'Post has priority';
       const named = id => { const camera = cameras.find(row => row.id === id); return camera ? 'camera ' + camera.number : 'a camera'; };
-      toast((done ? what + ' on ' + (rows.length === 1 ? named(rows[0].id) : done + (done === 1 ? ' camera' : ' cameras')) : 'Priority not changed') +
+      (failed.length ? failureToast : toast)((done ? what + ' on ' + (rows.length === 1 ? named(rows[0].id) : done + (done === 1 ? ' camera' : ' cameras')) : 'Priority not changed') +
         (failed.length ? ' · ' + (failed.length === 1 ? named(failed[0].cameraId) + ': ' + failed[0].message : failed.length + ' not set: ' + [...new Set(failed.map(result => result.message))].slice(0, 2).join(', ')) : ''));
     } catch (error) {
-      toast(error.message || 'Priority could not be changed');
+      failureToast(error.message || 'Priority could not be changed');
     } finally {
       cameraPriorityBusy--;
       for (const camera of rows) cameraPriorityDrafts.delete(camera.id);
@@ -5302,7 +5371,7 @@ prepareSpreadsheetRuntime();
     if (!openableAddress(address) || pagesOpening.has(address)) return;
     pagesOpening.add(address);
     try { await moduleBridge.openDevicePage(address); }
-    catch (error) { toast(error.message || 'Could not open ' + address); }
+    catch (error) { failureToast(error.message || 'Could not open ' + address); }
     finally { pagesOpening.delete(address); }
   }
   function deviceConnectedOn(d) {
@@ -5611,7 +5680,7 @@ prepareSpreadsheetRuntime();
     try {
       if (moduleBridge && !moduleBridge.preview) await addLiveResults();
       else addResults();
-    } catch (error) { toast(error.message); }
+    } catch (error) { failureToast(error.message || 'The devices could not be added'); }
     finally { deviceAddBusy = false; renderResults(); renderLans(); }
   }
 
@@ -5628,7 +5697,7 @@ prepareSpreadsheetRuntime();
     // A number in # is taken by ui-defaults.js, which renumbers the device.
     if (field === 'name') {
       if (!value || value.length > 160) { refuse('Enter a device name'); return; }
-      if (value !== d.name) { const other = sameNamedDevice(value, d); d.name = value; syncFilter(); renderLans(); renderCameras(); remember(); if (other) toast(sameNameNote(value, other)); }
+      if (value !== d.name) { d.name = value; syncFilter(); renderLans(); renderCameras(); remember(); }
       else renderLans();
       return;
     }
@@ -5649,10 +5718,9 @@ prepareSpreadsheetRuntime();
       const planned = value.includes('/') ? value : value + '/' + maskOf(row?.current, mask);
       if (!cidr(planned)) { refuse('Enter an address such as 10.20.101.212/16'); return; }
       if (lans.some(other => other !== row && other.device === id && !lanRemoving(other) && plainAddress(other.planned) === plainAddress(planned))) { refuse(plainAddress(planned) + ' is already on ' + d.name); return; }
-      if (lans.some(other => other !== row && plainAddress(other.planned) === plainAddress(planned) && other.device !== id)) toast(plainAddress(planned) + ' is already set on ' + (device(lans.find(other => other !== row && plainAddress(other.planned) === plainAddress(planned)).device)?.name ?? 'another device'));
-      else { const waiting = blankDeviceList().find(blank => plainAddress(blank.lan) === plainAddress(planned)); if (waiting) toast(plainAddress(planned) + ' is already set on ' + waiting.name); }
+      // An address another device has is kept; its cell says so in the warning colour (deviceCellWarning).
       if (!row) {
-        if (lans.length >= 1024) { refuse('Network row capacity reached'); return; }
+        if (lans.length >= 1024) { refuse('A project holds 1024 addresses at most'); return; }
         lans.push({ id: 'new-lan-' + crypto.randomUUID(), device: id, type: 'LAN', iface: lans.find(item => item.device === id && item.readOnly)?.iface || d.interfaces?.[0] || 'LAN1', current: '', planned, operation: 'Add', pending: true, result: 'Pending', dhcp: false, gateway: '', dns1: '', dns2: '', dirty: new Set(['planned']), revision: 0, jobs: 0 });
       } else if (planned === row.current && row.elementKey) { if (row.pending) { cancelLanDrafts(id, row.id); return; } }
       else if (planned !== row.planned) stageCell(row, 'planned', planned, true);
@@ -5829,7 +5897,7 @@ prepareSpreadsheetRuntime();
       // That clear keeps your own cameras that were on the controller, to send again: what each had, and where its REMI went.
       const again = mode !== 'outside' ? own.filter(camera => !camera.foreign && !unsent.includes(camera)).map(camera => ({ camera, row: cameraToAddAgain(camera), route: wantedRoute(camera) })) : [];
       for (const camera of own) { if (unsent.includes(camera)) continue; delete camera.routeDraft; delete camera.removeStaged; }
-      await removeCameras(own.filter(camera => camera.elementKey));
+      await removeCameras(own.filter(camera => camera.elementKey), true);
       if (moduleBridge && !moduleBridge.preview) {
         routeTreeMemo = null;
         const copies = cameras.filter(camera => camera.device === id && importedCamera(camera) && camera.elementKey && clears(camera)), items = [], routed = new Map();
@@ -5872,8 +5940,8 @@ prepareSpreadsheetRuntime();
       remember();
       const remaining = cameras.filter(camera => camera.device === id && clears(camera) && camera.elementKey).length;
       // A 'prep' clear says how it went itself.
-      if (mode === 'all') toast(remaining ? remaining + (remaining === 1 ? ' camera is' : ' cameras are') + ' still on ' + d.name + '. Check that it is reachable, then try again.' : 'All cameras cleared from ' + d.name + (again.length ? ' · ' + cameraNumbersLabel(again.map(item => item.row)) + (again.length === 1 ? ' waits' : ' wait') + ' under Not sent' : ''));
-      else if (mode === 'outside') toast(remaining ? remaining + (remaining === 1 ? ' camera' : ' cameras') + ' not set up by Hubble ' + (remaining === 1 ? 'is' : 'are') + ' still on ' + d.name + '. Check that it is reachable, then try again.' : (rows.length === 1 ? 'The camera' : 'The ' + rows.length + ' cameras') + ' not set up by Hubble ' + (rows.length === 1 ? 'is' : 'are') + ' cleared from ' + d.name + '. Yours stay.');
+      if (mode === 'all') (remaining ? failureToast : toast)(remaining ? remaining + (remaining === 1 ? ' camera is' : ' cameras are') + ' still on ' + d.name + '. Check that it is reachable, then try again.' : 'All cameras cleared from ' + d.name + (again.length ? ' · ' + cameraNumbersLabel(again.map(item => item.row)) + (again.length === 1 ? ' waits' : ' wait') + ' under Not sent' : ''));
+      else if (mode === 'outside') (remaining ? failureToast : toast)(remaining ? remaining + (remaining === 1 ? ' camera' : ' cameras') + ' not set up by Hubble ' + (remaining === 1 ? 'is' : 'are') + ' still on ' + d.name + '. Check that it is reachable, then try again.' : (rows.length === 1 ? 'The camera' : 'The ' + rows.length + ' cameras') + ' not set up by Hubble ' + (rows.length === 1 ? 'is' : 'are') + ' cleared from ' + d.name + '. Yours stay.');
       void loadRemiJobs();
       return remaining;
     });
@@ -5920,7 +5988,7 @@ prepareSpreadsheetRuntime();
       remember();
       toast(candidate.serial + ' is left out of what is found in this project', { undo: () => { notOursControllers.delete(candidate.serial); renderLans(); remember(); } });
     }
-    else if (data.action === 'add-found-device') { deviceAddBusy = true; renderDeviceSheet(); void addFoundDevice(data.id).catch(error => toast(error.message)).finally(() => { deviceAddBusy = false; renderLans(); }); }
+    else if (data.action === 'add-found-device') { deviceAddBusy = true; renderDeviceSheet(); void addFoundDevice(data.id).catch(error => failureToast(error.message || 'The device could not be added')).finally(() => { deviceAddBusy = false; renderLans(); }); }
     else if (data.action === 'clear-device-cameras' && device(data.id)) reviewDeviceClear(data.id);
     else if (data.action === 'open-device-page') void openDevicePage(data.address);
     else if (data.clearDeviceConfirm) { const mode = modalLayer.querySelector('input[name="hc-device-clear"]:checked')?.value === 'outside' ? 'outside' : 'all'; closePageDialog(); void clearDeviceCameras(data.clearDeviceConfirm, mode); }
@@ -6033,7 +6101,7 @@ prepareSpreadsheetRuntime();
     } catch (error) {
       const reason = error?.message || 'it could not be cleared';
       setupClears.set(id, { phase: 'failed', error: reason });
-      toast((device(id)?.name || d.name) + ': ' + reason);
+      failureToast((device(id)?.name || d.name) + ': ' + reason);
     } finally {
       delete networkClears[id];
       routeTreeMemo = null;
@@ -6184,7 +6252,7 @@ prepareSpreadsheetRuntime();
       clearOnAdd = true;
       deviceAddBusy = true;
       renderDeviceSheet();
-      void addFoundDevice(data.id).catch(error => toast(error.message)).finally(() => { clearOnAdd = false; deviceAddBusy = false; renderLans(); });
+      void addFoundDevice(data.id).catch(error => { console.error('Cyanview:', error); failureToast((results.find(candidate => candidate.id === data.id)?.serial ?? 'The device') + ' could not be added. Press Discover and try again.'); }).finally(() => { clearOnAdd = false; deviceAddBusy = false; renderLans(); });
     }
     else if (data.action === 'review-setup-clear') void reviewSetupClear();
     else if (data.action === 'confirm-setup-clear') confirmSetupClear();
@@ -6263,8 +6331,8 @@ prepareSpreadsheetRuntime();
   }
   function addCameraRows(deviceId, count, own) {
     const room = cameraCountLimit - cameras.length;
-    if (room <= 0) { toast('Camera capacity reached'); paintCameraCounts(); return; }
-    if (count > room) toast('Only ' + room + ' more ' + (room === 1 ? 'camera fits' : 'cameras fit'));
+    if (room <= 0) { failureToast('A project holds 512 cameras at most.'); paintCameraCounts(); return; }
+    if (count > room) failureToast('Only ' + room + ' more ' + (room === 1 ? 'camera fits' : 'cameras fit') + ': a project holds 512 cameras at most.');
     // A new row starts with no model. It took the model of the last camera until Dec 4, 2026, when the user found new
     // cameras set to an FX3 (Alpha-USB) because camera 9 was one, and asked for that to stop. Choosing its model fills in
     // its name, address and login from Defaults, as it does on any camera whose name and address still follow them.
@@ -6473,9 +6541,10 @@ prepareSpreadsheetRuntime();
       queuedSends.delete(camera);
       const where = controllerName(camera.device), name = 'Camera ' + camera.number;
       if (!importedCamera(camera)) {
-        await removeCameras([camera]);
+        const causes = await removeCameras([camera], true);
         routeTreeMemo = null;
-        toast(cameras.includes(camera) ? name + ' was not cleared from ' + where + ': ' + (routeErrors.get(camera.id) || 'it could not be confirmed') : name + ' cleared from ' + where);
+        if (cameras.includes(camera) && !camera.leftBehind) failureToast(name + ' is still on ' + where + ': ' + String(causes?.get(camera) || where + ' did not confirm the delete').replace(/\.$/, '') + '. Press Refresh all, then delete it again.');
+        else if (!cameras.includes(camera)) toast(name + ' cleared from ' + where);
         return;
       }
       let errors;
@@ -6495,7 +6564,7 @@ prepareSpreadsheetRuntime();
       for (const row of plan.rows) if (cameras.includes(row)) { delete row.deleting; paintItem(row); }
       renderCameras();
       remember();
-      toast(errors.length ? 'The REMI copy of ' + name.toLowerCase() + ' was not cleared from ' + where + ': ' + errors[0] : 'The REMI copy of ' + name.toLowerCase() + ' cleared from ' + where);
+      (errors.length ? failureToast : toast)(errors.length ? 'The REMI copy of ' + name.toLowerCase() + ' was not cleared from ' + where + ': ' + errors[0] : 'The REMI copy of ' + name.toLowerCase() + ' cleared from ' + where);
     });
   }
 
@@ -6642,7 +6711,7 @@ prepareSpreadsheetRuntime();
       void mountSpreadsheetToolbar({ root: slot, textSize: { get: () => cameraLayout(sheetId).textSize ?? 13, onChange: setPageTextSize } }).then(tool => {
         if (!slot.isConnected) { tool.dispose(); textSizeTools.delete(slot); return; }
         textSizeTools.set(slot, tool);
-      }, error => { textSizeTools.delete(slot); toast(error.message); });
+      }, error => { textSizeTools.delete(slot); sheetProblem(error, 'The text-size control could not be set up. Close the Cyanview page and open it again.'); });
     }
   }
   // Hubble draws a sheet's text, at the size the page keeps (the page kit's sheet text size): each sheet on Hubble's
@@ -7168,13 +7237,18 @@ prepareSpreadsheetRuntime();
   }
   // Takes one value of Defaults, by its key, from a box or a cell of the tables. Returns what is kept, or undefined
   // when nothing is.
+  // A value a Defaults table would not take stays in its cell as typed, red, with why under it, until it is typed again
+  // or the cell changes another way (defaults-grid getCell). No toast (the owner's rule, Dec 14, 2026).
+  const defaultsRefused = new Map();
+  function refuseDefaultsCell(key, raw, reason, over) { defaultsRefused.set(key, { text: String(raw ?? ''), reason, over: String(over ?? '') }); }
   function commitDefaultsValue(key, raw) {
+    defaultsRefused.delete(key);
     const [scope, first, second] = key.split(':'), value = typeof raw === 'boolean' ? raw : defaultsText(raw).trim();
     let kept = value;
     if (scope === 'device') {
       const row = defaults.devices[first];
       if (!row || !(second in row)) return undefined;
-      if (second === 'mask' && value !== '' && (!/^\d{1,2}$/.test(value) || Number(value) > 32)) { toast('A mask is a number from 0 to 32, such as 16'); return row.mask; }
+      if (second === 'mask' && value !== '' && (!/^\d{1,2}$/.test(value) || Number(value) > 32)) { refuseDefaultsCell(key, raw, 'A mask is a number from 0 to 32, such as 16', row.mask); return row.mask; }
       if (row[second] === value) return value;
       row[second] = value;
       renderLans();
@@ -7374,7 +7448,7 @@ prepareSpreadsheetRuntime();
     const back = unsent.length + sent.length, notes = [];
     if (changed.length) notes.push(renameCount(changed.length) + ' changed since, so ' + (changed.length === 1 ? 'it keeps its' : 'they keep their') + ' name');
     if (busy.length) notes.push(renameCount(busy.length) + ' still sending, so ' + (busy.length === 1 ? 'it keeps its' : 'they keep their') + ' new name');
-    toast([back ? renameCount(back) + ' back to ' + (back === 1 ? 'its old name' : 'their old names') : 'No camera was renamed back', ...notes].join(' · '));
+    (back ? toast : failureToast)([back ? renameCount(back) + ' back to ' + (back === 1 ? 'its old name' : 'their old names') : 'No camera was renamed back', ...notes].join(' · '));
   }
   root.addEventListener('click', event => {
     const button = event.target.closest?.('button[data-action="confirm-camera-renames"]');
@@ -7686,7 +7760,7 @@ prepareSpreadsheetRuntime();
     const blank = blankDevice(id), here = blank ? null : device(id);
     if (here && (field === 'name' || field === 'row')) {
       const waiting = waitingDeviceFor(here, field, String(raw ?? '').trim());
-      if (waiting) { takeOverHere(waiting, here); return; }
+      if (waiting) { takeOverHere(waiting, here, field, raw); return; }
     }
     if (!blank) return commitDeviceCellBeforeBlank(id, field, raw);
     const text = String(raw ?? '').trim(), label = kindSingular[blank.kind] ?? blank.kind;
@@ -7699,9 +7773,8 @@ prepareSpreadsheetRuntime();
     }
     if (field === 'name') {
       if (!text) { refuseDeviceCell(id, field, raw, 'A device needs a name'); return; }
-      const other = text.slice(0, 160) !== blank.name ? sameNamedDevice(text.slice(0, 160), blank) : null;
+      // A name another device has is kept; its cell says so (deviceCellWarning).
       blank.name = text.slice(0, 160);
-      if (other) toast(sameNameNote(blank.name, other));
     } else if (field === 'row') {
       const number = /^\d{1,3}$/.test(text) ? Number(text) : NaN, other = Number.isInteger(number) && number >= 1 ? blankNumberOwner(blank.kind, number, blank) : null;
       if (!Number.isInteger(number) || number < 1) { refuseDeviceCell(id, field, raw, 'Enter a number from 1 to ' + highestNumber); return; }
@@ -7713,8 +7786,7 @@ prepareSpreadsheetRuntime();
         const [address, mask = String(defaults.devices[blank.kind]?.mask || '16')] = text.split('/');
         if (!ipv4(address) || !/^\d{1,2}$/.test(mask) || Number(mask) > 32) { refuseDeviceCell(id, field, raw, 'Enter a LAN IP such as 10.20.101.105/16'); return; }
         blank.lan = address + '/' + Number(mask);
-        const owner = lanOwnerName(address, blank);
-        if (owner) toast(address + ' is already set on ' + owner);
+        // An address another device has is kept; its cell says so (deviceCellWarning).
       }
     }
     blankKnown = true;
@@ -7738,26 +7810,29 @@ prepareSpreadsheetRuntime();
   async function takeOverByAddress(blank, address) {
     const label = kindSingular[blank.kind] ?? blank.kind;
     if (deviceAddBusy) { renderLans(); return; }
-    if (!ipv4(address)) { toast(address + ' is not a valid IP address'); renderLans(); return; }
+    // An address the page won't take stays in Base, red, with why under it: no toast (the owner's rule, Dec 14, 2026).
+    const refuse = reason => refuseDeviceCell(blank.id, 'base', address, reason);
+    if (!ipv4(address)) { refuse('Enter an IP address such as 10.192.1.20'); return; }
     const known = devices.find(d => [d.base, d.address, d.alias].includes(address) || lans.some(row => row.device === d.id && plainAddress(row.current) === address));
-    if (known) { toast(address + ' is already in the list as ' + known.name + '.'); renderLans(); return; }
+    if (known) { refuse(address + ' is already in the list as ' + known.name); return; }
     const other = blankDeviceList().find(item => item !== blank && item.expect === address);
-    if (other) { toast(other.name + ' is already waiting for the box at ' + address + '.'); renderLans(); return; }
+    if (other) { refuse(other.name + ' is already waiting for the box at ' + address); return; }
     // The address is kept at once, so the row shows it while Hubble looks, and stays if nothing answers yet (0.5.4).
     const had = blank.expect;
     blank.expect = address;
     blankKnown = true;
     remember();
-    if (!moduleBridge || moduleBridge.preview) { toast('Nothing answers at ' + address + ' yet. ' + blank.name + ' takes that box over when it is found there.'); renderLans(); return; }
+    // Nothing answers yet: the address waits on the row, and its Status says so (blankDeviceRow). Nothing failed.
+    if (!moduleBridge || moduleBridge.preview) { renderLans(); return; }
     deviceAddBusy = true;
     deviceAddNote = 'Looking for a ' + label + ' at ' + address + '…';
     renderDeviceSheet();
-    let candidate = null, note = '';
+    let candidate = null, note = '', refused = '';
     try {
       candidate = (await moduleBridge.probe(address)).device;
       const existing = devices.find(d => d.serial === candidate.serial);
-      if (existing) { note = address + ' is ' + existing.name + ', which is already in the list.'; candidate = null; }
-      else if (candidate.kind !== blank.kind) { note = address + ' is ' + aKind(candidate.kind) + ', and ' + blank.name + ' is ' + aKind(label) + '. Nothing was changed.'; candidate = null; }
+      if (existing) { refused = address + ' is ' + existing.name + ', which is already in the list'; candidate = null; }
+      else if (candidate.kind !== blank.kind) { refused = address + ' is ' + aKind(candidate.kind) + ', and ' + blank.name + ' is ' + aKind(label); candidate = null; }
       else { manualDiscoveries.set(candidate.serial, candidate); mergeDiscoveries(); }
       // A box that answers as something else is not the one expected there.
       if (!candidate) { if (had) blank.expect = had; else delete blank.expect; remember(); }
@@ -7766,9 +7841,10 @@ prepareSpreadsheetRuntime();
       note = 'Nothing answers at ' + address + ' yet. ' + blank.name + ' takes that box over when Refresh all or Discover finds it.';
     }
     deviceAddBusy = false;
+    // Said where it was typed: a box that is not this one is the Base cell red with why, and nothing answering yet is
+    // the add row's note and the row's Status. No toast.
     deviceAddNote = note;
-    if (note) toast(note);
-    renderLans();
+    if (refused) refuse(refused); else renderLans();
     if (candidate) await takeOver(blank, candidate.id);
   }
   // Adds the real controller, then asks about cameras it already holds before anything of the blank one is put on it.
@@ -7778,19 +7854,20 @@ prepareSpreadsheetRuntime();
     deviceAddBusy = true;
     renderDeviceSheet();
     try { await addFoundDevice(candidateId); }
-    catch (error) { toast(error.message || 'The device could not be added'); }
+    catch (error) { failureToast(error.message || 'The device could not be added'); }
     finally { deviceAddBusy = false; }
     const added = devices.find(d => !before.has(d.id));
     if (!added) { renderLans(); return; }
-    if (added.kind !== blank.kind) { toast(added.name + ' was added as ' + aKind(added.kind) + '. ' + blank.name + ' is still waiting for ' + aKind(blank.kind) + '.'); renderLans(); return; }
+    if (added.kind !== blank.kind) { failureToast(added.name + ' was added as ' + aKind(added.kind) + '. ' + blank.name + ' is still waiting for ' + aKind(blank.kind) + '.'); renderLans(); return; }
     const held = cameras.filter(camera => camera.device === added.id && camera.elementKey);
     if (!held.length) { finishTakeOver(blank, added); return; }
     takeoverPending = { blank: blank.id, device: added.id };
     reviewTakeoverCameras(blank, added, held);
   }
   // The box is on Devices already, so nothing is added and Cancel leaves it there.
-  function takeOverHere(blank, d) {
-    if (deviceBusy(d.id) || deviceAddBusy) { toast(d.name + ' is busy. Try again when its send is done.'); renderLans(); return; }
+  // From a Name or # typed on the box: one it can't take now stays in that cell, red, with why (no toast).
+  function takeOverHere(blank, d, field = '', raw = '') {
+    if (deviceBusy(d.id) || deviceAddBusy) { const why = d.name + ' is busy. Try again when its send is done.'; if (field) refuseDeviceCell(d.id, field, raw, why); else renderLans(); return; }
     const held = cameras.filter(camera => camera.device === d.id && camera.elementKey && (camera.foreign || importedCamera(camera)));
     if (!held.length) { finishTakeOver(blank, d); return; }
     takeoverPending = { blank: blank.id, device: d.id, here: true };
@@ -7818,7 +7895,7 @@ prepareSpreadsheetRuntime();
     deviceAliases = { ...deviceAliases, [blank.id]: d.id };
     renamePresetTarget(blank.id, d.id);
     const other = numberTaken(d, blank.number);
-    if (other) toast(label + ' ' + blank.number + ' is already ' + other.name + ', so ' + d.serial + ' keeps number ' + d.number + '.');
+    if (other) failureToast(label + ' ' + blank.number + ' is already ' + other.name + ', so ' + d.serial + ' keeps number ' + d.number + '.');
     else d.number = blank.number;
     d.name = blank.name;
     orderByNumber();
@@ -7871,7 +7948,7 @@ prepareSpreadsheetRuntime();
     if (select.tagName === 'SELECT' && select.hasAttribute('data-blank-add')) {
       const kind = select.value;
       if (!deviceKinds.includes(kind)) return;
-      if (blankDeviceList().length >= 128) { toast('That is as many devices as can wait at once'); renderLans(); return; }
+      if (blankDeviceList().length >= 128) { failureToast('A project holds 128 planned devices at most. Remove one to plan another.'); renderLans(); return; }
       // Which camera it is for, its number, name, LAN IP and box are asked first (ui-prep-assign.js).
       select.value = '';
       openBlankAddDialog(kind);
@@ -8629,7 +8706,7 @@ prepareSpreadsheetRuntime();
     const f = blankAdd, camera = cameras.find(row => row.id === f.camera) ?? null, box = f.box.trim();
     let target = check.owner;
     if (!target) {
-      if (blankDeviceList().length >= 128) { toast('That is as many devices as can wait at once'); return; }
+      if (blankDeviceList().length >= 128) { failureToast('A project holds 128 planned devices at most. Remove one to plan another.'); return; }
       target = addBlankDevice(f.kind, Number(f.number));
       target.name = f.name.trim().slice(0, 160);
       target.lan = f.lan.trim() ? lanWithMask(f.lan, f.kind).value : '';
@@ -8672,7 +8749,7 @@ prepareSpreadsheetRuntime();
     if (!button || !blankAdd) return;
     const plural = kindPlural[blankAdd.kind] ?? blankAdd.kind;
     boxMenu = mountMenu({ anchor: button, items: boxMenuItems, label: 'Saved and found ' + plural,
-      groupLabels: { [savedBoxesGroup(plural)]: savedBoxesGroup(plural), 'Found by Discover': 'Found by Discover' }, onError: error => toast(error.message) });
+      groupLabels: { [savedBoxesGroup(plural)]: savedBoxesGroup(plural), 'Found by Discover': 'Found by Discover' }, onError: error => sheetProblem(error, 'The list of boxes hit a problem. Type the box’s 10.192 IP instead.') });
   }
   root.addEventListener('input', event => {
     const element = event.target;
@@ -8893,7 +8970,7 @@ prepareSpreadsheetRuntime();
     const part = { slot: document.createElement('div'), controls: null, gone: false };
     part.slot.className = 'cv-lane-slot';
     const keep = mounted => { if (part.gone) mounted.dispose(); else { part.controls = mounted; mounted.refresh(); } };
-    if (type === 'heading') void mountSpreadsheetLaneHeading({ root: part.slot, getHeading: () => deviceLaneHeading(id), onError: error => toast(error.message) }).then(keep, () => {});
+    if (type === 'heading') void mountSpreadsheetLaneHeading({ root: part.slot, getHeading: () => deviceLaneHeading(id), onError: error => sheetProblem(error, sheetHitProblem('Devices')) }).then(keep, () => {});
     else if (type === 'header') {
       // The header and the footer of a lane are one control. The footer's slot is placed like the header's.
       const footer = { slot: document.createElement('div'), controls: null, gone: false };
@@ -8903,7 +8980,7 @@ prepareSpreadsheetRuntime();
         onChange(next) {
           if (id !== 'lan' && id !== 'wan' || next.expanded === deviceSheet[id + 'Open']) return;
           deviceSheet[id + 'Open'] = next.expanded; renderDeviceSheet(); remember();
-        }, onError: error => toast(error.message) }).then(keep, () => {});
+        }, onError: error => sheetProblem(error, sheetHitProblem('Devices')) }).then(keep, () => {});
     }
     return part;
   }
@@ -8996,15 +9073,15 @@ prepareSpreadsheetRuntime();
       default: return null;
     }
   }
-  // A value the page would not take (an address that isn't one, a number another device has) stays in its cell as it was
-  // typed, outlined, with the reason, until it is mended: Enter, Enter on it asks again (the page kit's refused value).
+  // A value the page would not take (an address that isn't one, a number another device has, a Name or # emptied by
+  // Delete) stays in its cell as it was typed, outlined, with the reason under it, until it is mended: Enter, Enter on it
+  // asks again (the page kit's refused value). No toast: the cell says it (the owner's rule, Dec 14, 2026).
   // It stands over what the cell held when it was refused: once that changes another way (a name that renumbers the
   // device, a controller's report), the refusal is about a value no longer there, and the cell shows what it holds.
   const deviceRefused = new Map();
   const deviceModelValue = (id, field) => { const blank = blankDevice(id), d = blank ? null : device(id); return (blank ? blankDeviceCellModel(blank, field) : d ? deviceCellModel(d, field) : null)?.value; };
   function refuseDeviceCell(id, field, raw, message) {
     deviceRefused.set(id + ':' + field, { text: String(raw ?? ''), reason: message, over: deviceModelValue(id, field) });
-    toast(message);
     renderLans();
   }
   // The cell being typed in, from Hubble's editor (onEditStart and onEditEnd).
@@ -9032,7 +9109,18 @@ prepareSpreadsheetRuntime();
     const refused = deviceRefused.get(rowId + ':' + columnId);
     if (refused && refused.over !== model.value) deviceRefused.delete(rowId + ':' + columnId);
     else if (refused) Object.assign(cell, { value: refused.text, invalid: refused.reason });
+    if (!cell.invalid && !cell.attention) { const warning = deviceCellWarning(blank ?? d, columnId, !!blank); if (warning) cell.attention = warning; }
     return cell;
+  }
+  // Two devices may share a name, and a LAN IP may be typed that another device has: neither is refused, since the
+  // other one may be about to change. The cell says so in the warning colour, with the reason under it; until Dec 14,
+  // 2026 a toast said it once, when it was typed.
+  function deviceCellWarning(item, columnId, planned) {
+    if (columnId === 'name') { const other = sameNamedDevice(item.name, item); return other ? sameNameNote(item.name, other) : ''; }
+    const address = planned ? columnId === 'lan1' ? item.lan : '' : lanIndex(columnId) >= 0 ? deviceNetwork(item).lan[lanIndex(columnId)]?.planned : '';
+    if (!address || (!planned && lanRemoving(deviceNetwork(item).lan[lanIndex(columnId)]))) return '';
+    const owner = lanOwnerName(address, item);
+    return owner ? plainAddress(address) + ' is already set on ' + owner : '';
   }
   function commitDeviceGridEdits(batch) {
     newestRemovedDevice = '';
@@ -9086,11 +9174,11 @@ prepareSpreadsheetRuntime();
         deviceGrid?.refresh();
       },
       onSelection(address) { if (address && address.rowId !== selectedDeviceId) { selectedDeviceId = address.rowId; paintDeviceSheet(); } },
-      onError: error => toast(error.message),
+      onError: error => sheetProblem(error, sheetHitProblem('Devices')),
     };
     try {
       deviceGrid = await mountSpreadsheetControls({ ...options, history: true });
-    } catch (error) { toast(error.message); return; }
+    } catch (error) { sheetProblem(error, sheetNotSetUp('Devices')); return; }
     // Hubble draws the sheet's text at the size the page keeps (ui-text-size.js).
     followSheetTextSize(deviceGrid, host);
     deviceGrid.refresh();
@@ -9456,11 +9544,11 @@ prepareSpreadsheetRuntime();
     deviceAddBusy = true;
     renderDeviceSheet();
     try { await addFoundDevice(pending.candidate); }
-    catch (error) { toast(error.message || 'The device could not be added'); }
+    catch (error) { failureToast(error.message || 'The device could not be added'); }
     finally { deviceAddBusy = false; }
     const added = devices.find(d => !before.has(d.id));
     if (!added) { renderLans(); return; }
-    if (kindOf(added) !== kindOf(from) || !device(from.id)) { toast(added.name + ' was added as ' + (kindSingular[kindOf(added)] ?? kindOf(added)) + '. ' + from.name + ' is as it was.'); renderLans(); return; }
+    if (kindOf(added) !== kindOf(from) || !device(from.id)) { failureToast(added.name + ' was added as ' + (kindSingular[kindOf(added)] ?? kindOf(added)) + '. ' + from.name + ' is as it was.'); renderLans(); return; }
     // What was set up on the box before goes first, so the project's cameras don't land beside it.
     const cleared = await clearBoxCameras(added, projectCamerasOn(from));
     if (!device(added.id) || !device(from.id)) { renderLans(); renderCameras(); return; }
@@ -9541,7 +9629,7 @@ prepareSpreadsheetRuntime();
   async function clearBoxCameras(d, goingOn = []) {
     const held = cameras.filter(camera => camera.device === d.id && camera.foreign && camera.elementKey && !camera.deleting);
     if (!held.length || await askHeldCameras(d, held, goingOn) !== 'clear' || !device(d.id)) return 0;
-    try { await clearDeviceCameras(d.id, 'outside'); } catch (error) { toast(error.message || 'The cameras on ' + d.serial + ' could not be cleared'); }
+    try { await clearDeviceCameras(d.id, 'outside'); } catch (error) { failureToast(error.message || 'The cameras on ' + d.serial + ' could not be cleared'); }
     return held.length;
   }
   function reviewUseForCamera(candidate, camera) {
@@ -9580,7 +9668,7 @@ prepareSpreadsheetRuntime();
     deviceAddBusy = true;
     renderDeviceSheet();
     try { await addFoundDevice(candidate.id); }
-    catch (error) { toast(error.message || 'The device could not be added'); }
+    catch (error) { failureToast(error.message || 'The device could not be added'); }
     finally { deviceAddBusy = false; }
     const added = devices.find(d => !before.has(d.id));
     if (!added) { renderLans(); return; }
@@ -9667,7 +9755,7 @@ prepareSpreadsheetRuntime();
     closeFoundForCamera();
     foundMenu = mountMenu({ anchor: foundMenuAnchor, label: group, groupLabels: { [group]: group },
       items: [...found.map(choice => ({ id: choice.value, label: choice.label, group, onSelect: pick(choice.value) })), { id: DISCOVER_SOURCE, label: 'Discover again', group: 'again', onSelect: pick(DISCOVER_SOURCE) }],
-      onError: error => toast(error.message) });
+      onError: error => sheetProblem(error, 'The list of found devices hit a problem. Close it and open it again.') });
     foundMenu.element.classList.add('hc-pick-menu');
     // Closed with Escape, the keyboard goes back to the sheet the camera is on, not to the button nobody sees.
     foundMenuAnchor.onfocus = () => { if (!foundMenu?.isOpen()) table?.focus({ preventScroll: true }); };
@@ -9820,7 +9908,7 @@ prepareSpreadsheetRuntime();
     }).then(view => {
       if (deviceViewport !== sheet) { view.dispose(); return; }
       sheet.view = view;
-    }, error => toast(error.message));
+    }, error => sheetProblem(error, sheetNotSetUp('Devices')));
   }
   const renderDeviceSheetBeforeZoom = renderDeviceSheet;
   renderDeviceSheet = function(...args) {
@@ -9936,7 +10024,7 @@ prepareSpreadsheetRuntime();
     void mountSpreadsheetViewport({
       root: table, viewport, sheet: sheetZoomName(grid.spec.zoom), zoomControl: grid.zoomSlot ?? undefined,
       onZoom() { grid.controls?.refresh(); },
-    }).then(view => { grid.view = view; }, error => { grid.view = null; toast(error.message); });
+    }).then(view => { grid.view = view; }, error => { grid.view = null; sheetProblem(error, sheetNotSetUp(grid.spec.label)); });
   }
   // The cell an operator was last in, in Name or LAN IP of the device table: where + %number% writes.
   let lastDevicePatternCell = null;
@@ -9961,7 +10049,9 @@ prepareSpreadsheetRuntime();
       getCell({ rowId, columnId }) {
         const cell = defaultsCell(spec.table, rowId, columnId);
         if (!cell) return null;
-        const { shown, problem, ...state } = cell;
+        const { shown, problem, ...state } = cell, key = spec.key(rowId, columnId), refused = key && defaultsRefused.get(key);
+        if (refused && refused.over !== String(cell.value ?? '')) defaultsRefused.delete(key);
+        else if (refused) return { ...state, value: refused.text, invalid: refused.reason };
         return { ...state, ...(!cell.value && shown && !cell.readOnly ? { inherited: true } : {}), ...(problem ? { invalid: problem } : {}) };
       },
       onEdit(batch) {
@@ -9969,7 +10059,7 @@ prepareSpreadsheetRuntime();
           const key = spec.key(edit.rowId, edit.columnId), cell = defaultsCell(spec.table, edit.rowId, edit.columnId);
           if (!key || !cell || cell.readOnly || cell.disabledReason) continue;
           // A model pasted or filled in is one of the list's, as it was when the cell was a list of its own.
-          if (cell.choices && edit.value && !cell.choices.some(choice => choice.value === edit.value)) { toast(edit.value + ' is not a camera model here, or another row has it'); continue; }
+          if (cell.choices && edit.value && !cell.choices.some(choice => choice.value === edit.value)) { refuseDefaultsCell(key, edit.value, edit.value + ' is not a camera model here, or another row has it', cell.value); continue; }
           commitDefaultsValue(key, edit.value);
         }
         renderDefaults();
@@ -9977,12 +10067,12 @@ prepareSpreadsheetRuntime();
       onSelection(address) {
         if (spec.table === 'devices' && address && devicePatternColumn(address)) lastDevicePatternCell = { ...address };
       },
-      onError: error => toast(error.message),
+      onError: error => sheetProblem(error, sheetHitProblem(spec.label)),
     };
     try {
       grid.controls = await mountSpreadsheetControls({ ...options, history: true });
       followSheetTextSize(grid.controls, host);
-    } catch (error) { toast(error.message); }
+    } catch (error) { sheetProblem(error, sheetNotSetUp(spec.label)); }
   }
   const typesGrid = () => defaultsGrids.find(grid => grid.spec.table === 'types')?.controls;
   const devicesGrid = () => defaultsGrids.find(grid => grid.spec.table === 'devices')?.controls;
@@ -10136,7 +10226,7 @@ prepareSpreadsheetRuntime();
     if (!feedbackDefaultsAvailable()) return;
     moduleBridge.onFeedbackDefaults(value => { feedbackDefaults = value; renderFeedbackDefaults(); });
     try { feedbackDefaults = await moduleBridge.feedbackDefaults(); renderFeedbackDefaults(); }
-    catch (error) { toast(error.message || 'Feedback defaults could not be read'); }
+    catch (error) { failureToast(error.message || 'Feedback defaults could not be read'); }
   }
   // A change shows at once; Hubble's answer, here or from another window, then replaces it.
   function changeFeedbackDefaults(changes, local) {
@@ -10144,10 +10234,12 @@ prepareSpreadsheetRuntime();
     if (local) { feedbackDefaults = local(JSON.parse(JSON.stringify(feedbackDefaults))); renderFeedbackDefaults(); }
     return moduleBridge.changeFeedbackDefaults(changes).catch(error => {
       if (feedbackDefaults !== before && local) { feedbackDefaults = before; renderFeedbackDefaults(); }
-      toast(error.message || 'The feedback defaults were not changed');
+      // A name Hubble refuses is said on its box by the caller (refuseField), not in a toast: a refused typed value.
+      if (!feedbackNameRefused(error)) failureToast(error.message || 'The feedback defaults were not changed');
       throw error;
     });
   }
+  const feedbackNameRefused = error => /is already called/.test(String(error?.message ?? ''));
   const findFeedbackDefault = id => {
     for (const action of feedbackDefaults?.actions ?? []) { const entry = action.defaults.find(item => item.id === id); if (entry) return { action, entry }; }
     return null;
@@ -10155,23 +10247,27 @@ prepareSpreadsheetRuntime();
   function commitFeedbackName(input) {
     const found = findFeedbackDefault(input.dataset.feedbackName), name = input.value.trim();
     if (!found || name === found.entry.name) return;
-    if (!name) { input.value = found.entry.name; toast('A default needs a name'); return; }
+    // An emptied name goes back to the one it had: no toast.
+    if (!name) { input.value = found.entry.name; return; }
     void changeFeedbackDefaults([{ kind: 'rename', id: found.entry.id, name }], value => {
       for (const action of value.actions) for (const entry of action.defaults) if (entry.id === found.entry.id) entry.name = name;
       return value;
-    }).catch(() => {
-      // The box was drawn again meanwhile, keeping what was typed; a refused name goes back.
+    }).catch(error => {
+      // The box was drawn again meanwhile. A name Hubble refused stays as typed, red, with why; after any other failure
+      // the old name goes back.
       const box = defaultsPanel?.querySelector('[data-feedback-name="' + CSS.escape(found.entry.id) + '"]');
-      if (box) box.value = found.entry.name;
+      if (!box) return;
+      if (feedbackNameRefused(error)) { box.value = name; refuseField(box, error.message); }
+      else box.value = found.entry.name;
     });
   }
   function confirmFeedbackAdd() {
     const box = defaultsPanel.querySelector('[data-feedback-add="name"]'), select = defaultsPanel.querySelector('[data-feedback-add="action"]');
     const name = box?.value.trim() ?? '', actionType = select?.value ?? feedbackAdding?.actionType ?? '';
-    if (!name) { toast('Give the default a name, such as Studio'); box?.focus(); return; }
+    if (!name) { refuseField(box, 'Give the default a name, such as Studio'); box?.focus(); return; }
     feedbackAdding = null;
     renderFeedbackDefaults();
-    void changeFeedbackDefaults([{ kind: 'add', actionType, name }]).catch(() => { feedbackAdding = { actionType, name }; renderFeedbackDefaults(); });
+    void changeFeedbackDefaults([{ kind: 'add', actionType, name }]).catch(error => { feedbackAdding = { actionType, name }; renderFeedbackDefaults(); if (feedbackNameRefused(error)) refuseField(defaultsPanel.querySelector('[data-feedback-add="name"]'), error.message); });
   }
   function bindFeedbackDefaults(panel) {
     panel.addEventListener('click', event => {
@@ -10192,7 +10288,7 @@ prepareSpreadsheetRuntime();
         }).catch(() => undefined);
       } else if (action === 'edit-feedback-default') {
         const box = button.getBoundingClientRect();
-        void moduleBridge.editFeedbackDefault(button.dataset.id, { left: box.left, top: box.top, width: box.width, height: box.height }).catch(error => toast(error.message || 'The feedback editor could not open'));
+        void moduleBridge.editFeedbackDefault(button.dataset.id, { left: box.left, top: box.top, width: box.width, height: box.height }).catch(error => failureToast(error.message || 'The feedback editor could not open'));
       }
     });
     panel.addEventListener('change', event => {
@@ -10929,7 +11025,7 @@ prepareSpreadsheetRuntime();
       if (reply.placed || reply.load !== moduleBridge.projectLoad) await reloadOpenProject();
       done?.(reply);
     } catch (error) {
-      toast(error?.message || 'That could not be done');
+      failureToast(error?.message || 'That could not be done');
       try { takeProjectList(await moduleBridge.projects({ op: 'list' })); } catch { /* The next state from the worker brings the list. */ }
     } finally {
       projectBusy = false;
@@ -10982,7 +11078,7 @@ prepareSpreadsheetRuntime();
         readOpenedControllers();
       } while (projectReloadAgain);
     } catch (error) {
-      toast(error?.message || 'The project could not be loaded');
+      failureToast(error?.message || 'The project could not be loaded');
     } finally {
       projectReloading = false;
     }
@@ -11093,6 +11189,8 @@ prepareSpreadsheetRuntime();
       projectDifferenceTimer = setTimeout(() => {
         const count = projectDifferences;
         projectDifferences = 0;
+        // News about the project that was opened, and a plain pill: nothing failed (until Dec 14, 2026 its first words
+        // made it a failure card). The header keeps the count.
         toast('Nothing was sent. ' + count + (count === 1 ? ' thing this project wants is' : ' things this project wants are') + ' not on the controllers yet, and ' + (count === 1 ? 'waits' : 'wait') + ' under Not sent.');
       }, 400);
     }
@@ -11175,9 +11273,10 @@ prepareSpreadsheetRuntime();
   function commitProjectName(input) {
     const project = projectById(input.dataset.projectName), name = input.value.replace(/\s+/g, ' ').trim();
     if (!project) return;
-    if (!name) { input.value = project.name; toast('Give the project a name'); return; }
+    // An emptied name goes back to the one it had, which is the answer: no toast.
+    if (!name) { input.value = project.name; return; }
     if (name === project.name) { input.value = project.name; return; }
-    if (projectList.projects.some(other => other !== project && other.name.toLocaleLowerCase() === name.toLocaleLowerCase())) { input.value = project.name; toast('There is already a project called ' + name); return; }
+    if (projectList.projects.some(other => other !== project && other.name.toLocaleLowerCase() === name.toLocaleLowerCase())) { refuseField(input, 'There is already a project called ' + name); return; }
     // The name shows at once, here and in the header. A rename the worker refuses is put back.
     const before = project.name;
     project.name = name;
@@ -11189,7 +11288,7 @@ prepareSpreadsheetRuntime();
       if (current && current.name === name) current.name = before;
       projectsMarkup = '';
       paintProjects();
-      toast(error?.message || 'The project could not be renamed');
+      failureToast(error?.message || 'The project could not be renamed');
     });
   }
   function reviewNewProject() {
@@ -11216,8 +11315,8 @@ prepareSpreadsheetRuntime();
     const layer = modalLayer, input = layer.querySelector('[data-role="new-project-name"]');
     if (!input) return;
     const name = input.value.replace(/\s+/g, ' ').trim(), kind = layer.querySelector('input[name="hc-project-start"]:checked')?.value ?? 'empty';
-    if (!name) { toast('Give the project a name'); input.focus(); return; }
-    if (projectList.projects.some(project => project.name.toLocaleLowerCase() === name.toLocaleLowerCase())) { toast('There is already a project called ' + name); input.focus(); input.select(); return; }
+    if (!name) { refuseField(input, 'Give the project a name'); input.focus(); return; }
+    if (projectList.projects.some(project => project.name.toLocaleLowerCase() === name.toLocaleLowerCase())) { refuseField(input, 'There is already a project called ' + name); input.focus(); input.select(); return; }
     closePageDialog();
     void runProject({ op: 'new', name, kind }, () => toast(name + ' is open. Nothing was sent to any controller.'));
   }
@@ -11280,7 +11379,7 @@ prepareSpreadsheetRuntime();
       const input = event.target;
       if (!input.dataset?.projectName) return;
       if (event.key === 'Enter') { event.preventDefault(); input.blur(); }
-      else if (event.key === 'Escape') { event.stopPropagation(); input.value = input.defaultValue; input.blur(); }
+      else if (event.key === 'Escape') { event.stopPropagation(); input.value = input.defaultValue; setAttr(input, 'aria-invalid', null); setTip(input, ''); input.blur(); }
     });
     panel.addEventListener('click', event => {
       const button = event.target.closest('button[data-action]');
@@ -11370,13 +11469,13 @@ prepareSpreadsheetRuntime();
     const part = { slot: document.createElement('div'), controls: null, gone: false };
     part.slot.className = 'cv-lane-slot';
     const keep = mounted => { if (part.gone) mounted.dispose(); else { part.controls = mounted; mounted.refresh(); } };
-    if (type === 'heading') void mountSpreadsheetLaneHeading({ root: part.slot, getHeading: () => ({ label: id, ...(panelSectionNotes[id] ? { subLabel: panelSectionNotes[id] } : {}) }), onError: error => toast(error.message) }).then(keep, () => {});
+    if (type === 'heading') void mountSpreadsheetLaneHeading({ root: part.slot, getHeading: () => ({ label: id, ...(panelSectionNotes[id] ? { subLabel: panelSectionNotes[id] } : {}) }), onError: error => sheetProblem(error, sheetHitProblem('Panel settings')) }).then(keep, () => {});
     else if (type === 'header') {
       // A lane's header and footer are one control. The footer's slot is placed like the header's.
       const footer = { slot: document.createElement('div'), controls: null, gone: false };
       footer.slot.className = 'cv-lane-slot';
       panelLaneParts.set('footer:' + id, footer);
-      void mountSpreadsheetColumnGroup({ root: part.slot, footer: footer.slot, getGroup: () => panelLaneGroup(id), onChange() { /* A lane of one column has nothing to collapse. */ }, onError: error => toast(error.message) }).then(keep, () => {});
+      void mountSpreadsheetColumnGroup({ root: part.slot, footer: footer.slot, getGroup: () => panelLaneGroup(id), onChange() { /* A lane of one column has nothing to collapse. */ }, onError: error => sheetProblem(error, sheetHitProblem('Panel settings')) }).then(keep, () => {});
     }
     return part;
   }
@@ -11547,7 +11646,17 @@ prepareSpreadsheetRuntime();
   const panelAddress = ({ rowId, columnId }) => panelView.layout === 'columns' ? { setting: rowId, device: columnId } : { setting: columnId, device: rowId };
   const panelGridRows = () => panelView.layout === 'columns' ? panelSections().flatMap(section => section.rows.map(row => row.id)) : panelRcps().map(d => d.id);
   const panelGridColumns = () => panelView.layout === 'columns' ? panelRcps().map(d => ({ id: d.id, label: d.name, fill: 'copy' })) : panelSections().flatMap(section => section.rows.map(row => ({ id: row.id, label: row.status ? row.status.label : row.def.label, fill: 'copy' })));
+  // A value a panel's cell would not take stays in that cell as typed, red, with why under it, until it is typed again
+  // or the panel reports another value. No toast (the owner's rule, Dec 14, 2026; until then the first reason was a toast
+  // and nothing was drawn on the cell).
+  const panelRefused = new Map();
   function panelGridCell(address) {
+    const shown = panelGridCellAsIs(address), { setting, device: id } = panelAddress(address), key = setting + '|' + id, refused = panelRefused.get(key);
+    if (!refused || !shown) return shown;
+    if (refused.over !== String(shown.value ?? '')) { panelRefused.delete(key); return shown; }
+    return { ...shown, value: refused.text, invalid: refused.reason };
+  }
+  function panelGridCellAsIs(address) {
     const { setting, device: id } = panelAddress(address);
     const d = panelDevice(id), status = panelStatusRows.find(row => row.id === setting);
     if (!d) return null;
@@ -11593,15 +11702,17 @@ prepareSpreadsheetRuntime();
     return '';
   }
   function applyPanelEdits(edits) {
-    const touched = new Set(), problems = [];
+    const touched = new Set();
     for (const edit of edits) {
       const { setting, device: id } = panelAddress(edit);
       const def = PANEL_SETTING_BY_ID.get(setting);
       if (!def || !panelDevice(id)) continue;
+      const key = setting + '|' + id;
+      panelRefused.delete(key);
+      const over = String(panelGridCellAsIs(edit)?.value ?? '');
       const problem = stagePanelEdit(id, def, edit.value);
-      if (problem) problems.push(problem); else touched.add(id);
+      if (problem) panelRefused.set(key, { text: String(edit.value ?? ''), reason: problem, over }); else touched.add(id);
     }
-    if (problems.length) toast(problems[0]);
     redrawPanelSettings();
     schedulePendingSends();
     if (ui.sendMode === 'Auto send') for (const id of touched) void sendPanelDrafts(id);
@@ -11773,7 +11884,7 @@ prepareSpreadsheetRuntime();
       }
     } catch (error) {
       for (const [, draft] of items) { draft.state = 'failed'; draft.error = error?.message || 'The RCP didn’t take it'; }
-      toast((panelDevice(id)?.name ?? 'The RCP') + ': ' + (error?.message || 'the settings could not be sent'));
+      failureToast((panelDevice(id)?.name ?? 'The RCP') + ': ' + (error?.message || 'the settings could not be sent'));
     }
     settlePanelDrafts();
     redrawPanelSettings(); schedulePendingSends();
@@ -11845,7 +11956,7 @@ prepareSpreadsheetRuntime();
       onSelection() { requestAnimationFrame(() => setTimeout(() => { panelCopySource = panelSelectionSource(); syncPanelCopyButton(); }, 0)); },
       onEdit(batch) { applyPanelEdits(batch.edits); },
       onEditEnd() { if (panelRedrawQueued) queueMicrotask(redrawPanelSettings); },
-      onError: error => toast(error.message),
+      onError: error => sheetProblem(error, sheetHitProblem('Panel settings')),
     };
     // The sheet zooms in its one scroller, as the other sheets do (ui-sheet-zoom.js): Hubble's control first in the tab's
     // view tools, a pinch or Control-scroll over it, and the zoom Hubble keeps for it. The settings' names stay put. The
@@ -11858,11 +11969,11 @@ prepareSpreadsheetRuntime();
       root: table, viewport: host, sheet: sheetZoomName('panel-settings'), zoomControl: panelSection.querySelector('[data-sheet-zoom="panel-settings"]') ?? undefined,
       getFrozen: () => frozenCellsOf(table),
       onZoom() { panelControls?.refresh(); },
-    }).catch(error => { toast(error.message); return null; });
+    }).catch(error => { sheetProblem(error, sheetNotSetUp('Panel settings')); return null; });
     try {
       panelControls = await mountSpreadsheetControls({ ...options, history: true });
       followSheetTextSize(panelControls, host);
-    } catch (error) { toast(error.message); }
+    } catch (error) { sheetProblem(error, sheetNotSetUp('Panel settings')); }
     panelControls?.refresh();
     panelViewport = await viewportReady;
   }
@@ -12292,6 +12403,14 @@ prepareSpreadsheetRuntime();
     const d = captureDevice(capture.unit);
     if (!d || capture.busy) return;
     const minutes = String(captureSection.querySelector('[data-role="capture-minutes"]').value).trim(), target = String(captureSection.querySelector('[data-role="capture-target"]').value).trim();
+    // The form is checked before the question, as the unit checks it (support-capture/protocol.ts): a box that is not
+    // filled in right says why on itself, and nothing is asked or sent. No toast (the owner's rule, Dec 14, 2026).
+    const targetBox = captureSection.querySelector('[data-role="capture-target"]'), minutesBox = captureSection.querySelector('[data-role="capture-minutes"]');
+    const [targetIp, targetPort] = target.split(':');
+    const targetWrong = capture.filter === 'easy' ? (!ipv4(targetIp ?? '') ? 'Enter the IP address of the device' : targetPort !== undefined && !(/^\d{1,5}$/.test(targetPort) && Number(targetPort) >= 1 && Number(targetPort) <= 65535) ? 'Port must be between 1 and 65535' : '') : capture.filter === 'advanced' && !target ? 'Enter a tcpdump filter expression' : '';
+    const minutesWrong = minutes && !(/^\d{1,4}$/.test(minutes) && Number(minutes) >= 1 && Number(minutes) <= 1440) ? 'Time limit is 1 to 1,440 minutes' : '';
+    if (targetWrong) { refuseField(targetBox, targetWrong); targetBox.focus(); return; }
+    if (minutesWrong) { refuseField(minutesBox, minutesWrong); minutesBox.focus(); return; }
     const filter = capture.filter === 'easy' ? { mode: 'easy', ...(() => { const [ip, port] = target.split(':'); return { ip, ...(port ? { port: Number(port) } : {}) }; })() } : capture.filter === 'advanced' ? { mode: 'advanced', expr: target } : { mode: 'all' };
     const ok = await askFirst({ title: 'Start a capture on ' + d.name + '?', message: d.name + ' (' + (d.base || d.address) + ') records its network traffic and logs until the capture reaches ' + capture.maxMb + ' MB' + (minutes ? ' or ' + minutes + ' minutes' : '') + ' or you press Stop capture. The panel keeps working while it records, but only run a capture on a unit that isn’t on air.', confirmLabel: 'Start capture' });
     if (!ok) return;
@@ -12362,7 +12481,7 @@ prepareSpreadsheetRuntime();
       if (button?.dataset.action === 'capture-start') void captureStart();
       else if (button?.dataset.action === 'capture-stop') void captureCommand('stop', () => moduleBridge.captureStop(capture.unit), 'Capture stopped');
       else if (button?.dataset.action === 'capture-download') void captureDownload();
-      else if (button?.dataset.action === 'capture-reveal' && capture.saved) void captureCommand('reveal', () => moduleBridge.captureReveal(capture.saved.path));
+      else if (button?.dataset.action === 'capture-reveal' && capture.saved) void captureCommand('reveal', () => moduleBridge.captureReveal(capture.saved.path).catch(() => { throw new Error('Finder could not show the capture. It is in Downloads › Cyanview captures.'); }));
       else if (button?.dataset.action === 'capture-delete') void captureDelete();
       const row = event.target.closest('tr[data-capture-unit]');
       if (row && !button && !capture.busy && !['running', 'stopping'].includes(capture.status?.phase)) { capture.unit = row.dataset.captureUnit; capture.chosen = true; capture.saved = capture.units[capture.unit]?.saved ?? null; renderCapture(); void captureRead(); }
@@ -12579,15 +12698,23 @@ prepareSpreadsheetRuntime();
     setText($('cameras-part-summary'), [none ? none + (none === 1 ? ' needs a controller' : ' need a controller') : '', waiting ? waiting + ' waiting for a device' : '',
       incomplete ? incomplete + (incomplete === 1 ? ' needs a model' : ' need a model') : '', taken ? taken + (taken === 1 ? ' has a number its device already uses' : ' have a number their device already uses') : '',
       // A camera that couldn't come off its device when asked: its cell says why (ui-blank-devices.js).
-      refusedRoutesLine()].filter(Boolean).join(' · '));
+      refusedRoutesLine(), refusedValuesLine([...cameraRefused.entries()].map(([key, refused]) => ({ name: 'Camera ' + (cameras.find(camera => key.startsWith(camera.id + ':'))?.number ?? ''), reason: refused.reason })))].filter(Boolean).join(' · '));
     // A camera whose Type is Master with no Master RCP chosen: the Master RCP box at the top is what is missing, so it
     // is marked.
     const masterBox = root.querySelector('[data-role="master-rcp"]'), needsMaster = rows.some(camera => camera.followMaster === true && unassigned(camera) && !cameraWaits(camera));
     if (masterBox && (masterBox.getAttribute('aria-invalid') === 'true') !== needsMaster) { if (needsMaster) masterBox.setAttribute('aria-invalid', 'true'); else masterBox.removeAttribute('aria-invalid'); }
     const planned = blankDeviceList().length, offline = devices.filter(d => d.online === false).length;
     count('devices', devices.length, devices.length === 1 ? 'device' : 'devices');
-    setText($('devices-part-summary'), [planned ? planned + ' planned' : '', offline ? offline + ' offline' : '', cameraDeviceShown].filter(Boolean).join(' · '));
+    // A value a Devices cell would not take: its cell is red with why, and the line says it too (the owner's rule,
+    // Dec 14, 2026: the cell and the status line, no toast).
+    const refusedDevices = [...deviceRefused.entries()].filter(([key, refused]) => { const [id, field] = splitDeviceKey(key); return deviceModelValue(id, field) === refused.over; })
+      .map(([key, refused]) => { const id = splitDeviceKey(key)[0]; return { name: device(id)?.name ?? blankDevice(id)?.name ?? '', reason: refused.reason }; });
+    setText($('devices-part-summary'), [planned ? planned + ' planned' : '', offline ? offline + ' offline' : '', refusedValuesLine(refusedDevices), cameraDeviceShown].filter(Boolean).join(' · '));
   }
+  // One refused value is said with its reason; more are counted, and each cell says its own.
+  const refusedValuesLine = list => list.length === 1 ? (list[0].name ? list[0].name + ': ' : '') + list[0].reason : list.length ? list.length + ' values not taken' : '';
+  // A Devices cell's key is the row's id and the column's, joined by the last colon (an id may hold one).
+  const splitDeviceKey = key => { const at = key.lastIndexOf(':'); return [key.slice(0, at), key.slice(at + 1)]; };
   // Choosing a camera marks its device's row in Devices, and the Devices line names it: on a long show that row is
   // out of sight (Dec 12, 2026).
   let cameraDeviceShown = '';
@@ -12629,7 +12756,7 @@ prepareSpreadsheetRuntime();
   function openPartWindow(view) {
     const part = windowParts.find(item => item.view === view);
     if (!part || !moduleBridge?.canOpenWindows) return;
-    moduleBridge.openWindow(part.view, part.title).catch(() => toast('Hubble could not open ' + part.title + ' in its own window.'));
+    moduleBridge.openWindow(part.view, part.title).catch(() => failureToast('Hubble could not open ' + part.title + ' in its own window.'));
   }
   if (partWindow) {
     root.classList.add('cv-part-window');

@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import { showUndo } from "./failure-toast.js";
+import { withoutFullStop } from "./sheet-refusal.js";
 import { KitSegmented, KitStepper } from "./kit-controls.js";
 import { pinnedStrip } from "./pinned-strip.js";
 import {
@@ -49,6 +50,7 @@ import {
 import { ColumnsMenuButton, KitMenuButton } from "./router-kit-adapter.js";
 import {
   useSalvos,
+  type SalvoEditOutcome,
   type SalvoModel,
   type SalvoRecallOutcome,
 } from "./salvo-client.js";
@@ -194,9 +196,24 @@ export function SalvosWorkspace({
   const [armedSource, setArmedSource] = useState<number | null>(null);
   const truthReady = routeTruthIsReady(state);
 
+  // A value the salvos did not take (a name another salvo has, a destination already in the
+  // salvo, one more than a limit holds): no toast. It stays where it was typed, and the last line
+  // says why until the next change is taken.
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const refuse = useCallback((reason: string | null): void => {
+    setRefusal(reason === null ? null : withoutFullStop(reason));
+  }, []);
+  const apply = useCallback(
+    (edits: readonly SalvoEdit[]): SalvoEditOutcome => {
+      const outcome = salvos.apply(edits);
+      refuse(outcome.applied ? null : outcome.refused);
+      return outcome;
+    },
+    [refuse, salvos],
+  );
   const edit = useCallback(
-    (edits: readonly SalvoEdit[]): boolean => salvos.edit(edits),
-    [salvos],
+    (edits: readonly SalvoEdit[]): boolean => apply(edits).applied,
+    [apply],
   );
   const failed = (message: string): void => onFailure?.(message);
 
@@ -233,6 +250,7 @@ export function SalvosWorkspace({
   const choose = (next: SalvoChoice): void => {
     setChosen(next);
     setArmedSource(null);
+    refuse(null);
   };
 
   const addSalvo = (): void => {
@@ -261,10 +279,18 @@ export function SalvosWorkspace({
     const copy = duplicateSalvoEdit(list, target, uuid);
     if (edit([copy])) choose({ kind: "hubble", id: copy.salvo.id });
   };
-  const renameSalvo = (target: Salvo, name: string): void => {
+  /** Null once the name box can close; else why the name was not taken, and the box stays. */
+  const renameSalvo = (target: Salvo, name: string): string | null => {
+    if (name.trim() !== "" && name.trim() !== target.name) {
+      const outcome = apply([{ type: "rename-salvo", salvoId: target.id, name }]);
+      if (!outcome.applied && outcome.refused !== null) return outcome.refused;
+    } else refuse(null);
     setRenamingId(null);
-    if (name.trim() !== "" && name.trim() !== target.name)
-      edit([{ type: "rename-salvo", salvoId: target.id, name }]);
+    return null;
+  };
+  const cancelRename = (): void => {
+    setRenamingId(null);
+    refuse(null);
   };
   const setRowCount = (target: Salvo, next: number): void => {
     const wanted = Math.max(0, Math.min(256, Math.floor(next)));
@@ -364,7 +390,7 @@ export function SalvosWorkspace({
       <SalvoNameInput
         id={salvo.id}
         name={salvo.name}
-        onCancel={() => setRenamingId(null)}
+        onCancel={cancelRename}
         onCommit={(name) => renameSalvo(salvo, name)}
       />
     ) : (
@@ -523,6 +549,7 @@ export function SalvosWorkspace({
               onTickedLevelsChange={setTickedLevels}
               onLevelsPanelOpenChange={setLevelsPanelOpen}
               onError={failed}
+              onRefusal={refuse}
               toolbarStart={
                 <>
                   {title}
@@ -539,7 +566,8 @@ export function SalvosWorkspace({
       <SalvoDestinationsPane
         columns={sheetColumns}
         destinations={destinationModel.items}
-        edit={edit}
+        edit={apply}
+        onRefusal={refuse}
         failures={failureCells}
         layout={layout}
         live={live}
@@ -578,7 +606,7 @@ export function SalvosWorkspace({
           onDelete={deleteSalvo}
           onRename={renameSalvo}
           onRenameStart={setRenamingId}
-          onRenameCancel={() => setRenamingId(null)}
+          onRenameCancel={cancelRename}
           onSelect={choose}
         />
       )}
@@ -647,9 +675,10 @@ export function SalvosWorkspace({
           <span
             data-hubble-strip-text
             className="router-take-summary"
-            data-tone={shownFailure === null ? undefined : "failure"}
+            data-tone={shownFailure === null && refusal === null ? undefined : "failure"}
+            role={refusal === null ? undefined : "status"}
           >
-            {lastLine}
+            {refusal ?? lastLine}
           </span>
         )}
         <button
@@ -789,6 +818,7 @@ function SalvoDestinationsPane({
   locked,
   compact,
   onFailure,
+  onRefusal,
   onLayoutChange,
   onRowCount,
   salvo,
@@ -801,7 +831,7 @@ function SalvoDestinationsPane({
   readonly columns: ReturnType<typeof routesSheetColumns>;
   readonly deleteButton: React.ReactNode;
   readonly destinations: ReturnType<typeof destinationListModel>["items"];
-  readonly edit: (edits: readonly SalvoEdit[]) => boolean;
+  readonly edit: (edits: readonly SalvoEdit[]) => SalvoEditOutcome;
   readonly failures: ReturnType<typeof recallFailureCells>;
   readonly layout: DestinationsLayout;
   readonly live: (destination: number, level: number) => number | null;
@@ -809,6 +839,7 @@ function SalvoDestinationsPane({
   readonly locked: ReadonlySet<number>;
   readonly compact: boolean;
   readonly onFailure: (message: string) => void;
+  readonly onRefusal: (reason: string | null) => void;
   readonly onLayoutChange: (layout: DestinationsLayout) => void;
   readonly onRowCount: (salvo: Salvo, count: number) => void;
   readonly salvo: Salvo | null;
@@ -871,7 +902,7 @@ function SalvoDestinationsPane({
                 ),
               );
             }}
-            onError={onFailure}
+            onError={(message) => onFailure(`Columns weren't changed: ${message}`)}
           />
         ) : null}
         {/* Hubble draws the sheet's zoom control here. */}
@@ -899,6 +930,7 @@ function SalvoDestinationsPane({
             failures={failures}
             compact={compact}
             onError={onFailure}
+            onRefusal={onRefusal}
             zoomSlot={zoomSlot}
           />
         )}
@@ -1098,7 +1130,7 @@ function SalvoListPane({
   readonly loaded: boolean;
   readonly onAdd: () => void;
   readonly onDelete: (salvo: Salvo) => void;
-  readonly onRename: (salvo: Salvo, name: string) => void;
+  readonly onRename: (salvo: Salvo, name: string) => string | null;
   readonly onRenameCancel: () => void;
   readonly onRenameStart: (id: string) => void;
   readonly onSelect: (choice: SalvoChoice) => void;
@@ -1314,10 +1346,19 @@ function SalvoNameInput({
   readonly id: string;
   readonly name: string;
   readonly onCancel: () => void;
-  readonly onCommit: (name: string) => void;
+  /** Null when the name was taken (or left as it was); else why not, and the box stays open. */
+  readonly onCommit: (name: string) => string | null;
 }): React.JSX.Element {
   const [draft, setDraft] = useState(name);
   const done = useRef(false);
+  // A name another salvo has: the box stays open with what was typed, red, and says why under
+  // the pointer and on the last line. No toast.
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const commit = (): void => {
+    const reason = onCommit(draft);
+    done.current = reason === null;
+    setRefusal(reason);
+  };
   const input = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
     input.current?.focus();
@@ -1331,22 +1372,25 @@ function SalvoNameInput({
       data-hubble-key={`salvo-${id}-name`}
       aria-label="Salvo name"
       maxLength={64}
+      aria-invalid={refusal === null ? undefined : "true"}
+      data-hubble-tip={refusal ?? undefined}
       value={draft}
       onClick={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}
-      onChange={(event) => setDraft(event.currentTarget.value)}
+      onChange={(event) => {
+        setRefusal(null);
+        setDraft(event.currentTarget.value);
+      }}
       onKeyDown={(event) => {
         event.stopPropagation();
-        if (event.key === "Enter") {
-          done.current = true;
-          onCommit(draft);
-        } else if (event.key === "Escape") {
+        if (event.key === "Enter") commit();
+        else if (event.key === "Escape") {
           done.current = true;
           onCancel();
         }
       }}
       onBlur={() => {
-        if (!done.current) onCommit(draft);
+        if (!done.current) commit();
       }}
     />
   );

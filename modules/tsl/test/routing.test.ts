@@ -9,14 +9,18 @@ import type {
   ModuleExchangeNotification,
   ModuleJsonValue,
   ModulePeerBinding,
+  ModuleDocumentMigrationInput,
   ModulePeerDescription,
 } from "@hubble/module-sdk";
 import { routingChange } from "../src/changes.js";
+import { migrateDocument } from "../src/module.js";
+import { notSetUp, unset } from "../src/routing-blank.js";
 import {
   defaultRoutingDocument,
   ROUTING_DOCUMENT_ID,
   RoutingChangeSchema,
   RoutingDocumentSchema,
+  RoutingRowSchema,
   TslRouting,
   type RoutingDocument,
   type RoutingRow,
@@ -289,7 +293,7 @@ it("saves the camera mappings with the workspace, and routes by them at once", a
   await test.routing.follow("follow");
   await settle();
   expect(test.routed()).toEqual([21]);
-  const moved = cameras.map((row) => ({ ...row, source: row.source + 10 }));
+  const moved = cameras.map((row) => ({ ...row, source: row.source! + 10 }));
   const signal = new AbortController().signal;
   const saved = await test.routing.save(routingChange(cameras, moved), signal);
   expect(saved).toEqual({ status: "saved", rows: moved, revision: "rev-1", missing: [], kept: [] });
@@ -482,4 +486,71 @@ it("shows what the router really has on each camera's output, read only for the 
   await settle();
   expect(shows("camera-2")).toEqual(["✓ Routed · source 22", "ok", true]);
   expect(test.routing.live().problem).toBe("");
+});
+
+it("reads a version 1 routing document as it stands, and holds a cell left blank as null from version 2", () => {
+  const v1 = { rows: cameras } as unknown as ModuleDocumentMigrationInput["value"];
+  expect(migrateDocument({ id: ROUTING_DOCUMENT_ID, fromVersion: 1, toVersion: 2, value: v1 })).toEqual(v1);
+  expect(() => migrateDocument({ id: ROUTING_DOCUMENT_ID, fromVersion: 2, toVersion: 1, value: v1 })).toThrow(/can't move/);
+  expect(() => migrateDocument({ id: "switcher", fromVersion: 1, toVersion: 2, value: v1 })).toThrow(/no versions/);
+  expect(() => migrateDocument({ id: ROUTING_DOCUMENT_ID, fromVersion: 1, toVersion: 2, value: { cameras: [] } })).toThrow();
+
+  // A blank is saved as null, never as a number.
+  const blank = RoutingRowSchema.parse({ id: "camera-blank", screen: null, address: null, indicator: null, destination: null, source: null, level: null });
+  expect(blank).toMatchObject({ screen: null, address: null, indicator: null, destination: null, source: null, level: null });
+  expect(unset(blank)).toEqual(["address", "screen", "indicator", "destination", "source", "level"]);
+  expect(notSetUp(blank)).toBe("Not set up · no Address, Screen, On-air lamp, Output, Source or Level");
+  expect(notSetUp({ ...cameras[0]!, destination: null })).toBe("Not set up · no Output");
+  // A row that names no value still starts as a new camera does: null is only what was left blank.
+  expect(RoutingRowSchema.parse({ id: "camera-new" })).toMatchObject({ screen: 0, address: 1, indicator: "default", destination: 1, source: 1, level: 1 });
+  expect(unset(RoutingRowSchema.parse({ id: "camera-new" }))).toEqual([]);
+  // A wrong value is still refused.
+  expect(RoutingRowSchema.safeParse({ id: "camera-new", destination: 0 }).success).toBe(false);
+  // A change that blanks a cell is a change like any other.
+  expect(RoutingChangeSchema.parse(routingChange(cameras, [{ ...cameras[0]!, source: null }, cameras[1]!])).changed).toEqual([
+    { id: "camera-1", fields: { source: null } },
+  ]);
+});
+
+it("a camera with a cell left blank is saved, is not routed, and never holds the cameras that share its output", async () => {
+  // Camera 2 shares camera 1's output and has no address. Its tally can't be known, which used to
+  // hold the output for every camera on it.
+  const rows: RoutingRow[] = [cameras[0]!, { ...cameras[1]!, address: null }];
+  const test = await world({ rows });
+  await test.setTally(onAir(1));
+  await test.routing.start();
+  await test.router(true);
+  await test.routing.follow("follow");
+  await settle();
+  expect(test.routed()).toEqual([21]);
+  expect(test.routing.live().statuses.find((status) => status.id === "camera-2")).toEqual({
+    id: "camera-2",
+    program: "Unknown",
+    status: "Not set up · no Address",
+    router: "",
+    routerTone: "idle",
+    onOutput: false,
+  });
+  expect(test.routing.live().problem).toBe("");
+
+  // Blanking a cell is saved like any other change: nothing is refused.
+  const signal = new AbortController().signal;
+  const blanked: RoutingRow[] = [cameras[0]!, { ...cameras[1]!, address: null, destination: null, source: null }];
+  const saved = await test.routing.save(routingChange(rows, blanked), signal);
+  expect(saved.rows[1]).toMatchObject({ address: null, destination: null, source: null, level: 1 });
+  expect((test.document().value as RoutingDocument).rows[1]).toMatchObject({ address: null, destination: null, source: null });
+  expect(test.routing.live().statuses.find((status) => status.id === "camera-2")?.status).toBe("Not set up · no Address, Output or Source");
+
+  // Camera 2 going on air routes nothing for it, and a blank is never sent as a number.
+  await test.setTally(onAir(2));
+  await settle();
+  expect(test.routed()).toEqual([21]);
+
+  // Filled in, it is a camera like any other and is routed.
+  // As after any change to the cameras, routing starts again at the next cut.
+  await test.routing.save(routingChange(blanked, cameras), signal);
+  await test.setTally(onAir(1));
+  await test.setTally(onAir(2));
+  expect(test.routed().at(-1)).toBe(22);
+  expect(test.routing.live().statuses.find((status) => status.id === "camera-2")?.status).not.toMatch(/Not set up/);
 });

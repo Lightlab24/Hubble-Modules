@@ -12,7 +12,7 @@
   function openPartWindow(view) {
     const part = windowParts.find(item => item.view === view);
     if (!part || !moduleBridge?.canOpenWindows) return;
-    moduleBridge.openWindow(part.view, part.title).catch(() => toast('Hubble could not open ' + part.title + ' in its own window.'));
+    moduleBridge.openWindow(part.view, part.title).catch(() => failureToast('Hubble could not open ' + part.title + ' in its own window.'));
   }
   if (partWindow) {
     root.classList.add('cv-part-window');

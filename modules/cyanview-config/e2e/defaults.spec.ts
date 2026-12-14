@@ -69,10 +69,12 @@ test('RCPs and RIOs are numbered separately with gaps, and a new number brings t
   await expect(cell(f, LEAF, 'name')).toHaveText('Downstream RCP');
   // A number its kind already has is refused and says whose it is. The RIO can still be 5.
   await type(cell(f, MASTER, 'row'), '5');
-  await expect(f.locator('[data-hubble-toasts]')).toContainText('RCP 5 is already Downstream RCP');
-  // The refused number stays in its cell as typed, outlined with the reason, and the device keeps its own.
+  // The refused number stays in its cell as typed, outlined with the reason under it, and the device keeps its own.
+  // No toast says it (the owner's rule, Dec 14, 2026).
   await expect(cell(f, MASTER, 'row')).toHaveText('5');
   await expect(cell(f, MASTER, 'row')).toHaveAttribute('data-hubble-cell-invalid', 'true');
+  await expect(cell(f, MASTER, 'row')).toHaveAttribute('title', 'RCP 5 is already Downstream RCP');
+  await expect(f.locator('[data-hubble-toast]').filter({ hasText: 'RCP 5 is already Downstream RCP' })).toHaveCount(0);
   await expect.poll(async () => (await rpc(request)('read-plan')).plan.devices.find((d: { id: string }) => d.id === MASTER)?.number).toBe(1);
   // A name that fits the pattern renumbers the device, and the LAN IP its old number made follows.
   await type(cell(f, MASTER, 'name'), 'RCP 12');
