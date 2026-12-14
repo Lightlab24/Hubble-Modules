@@ -12,7 +12,8 @@ export interface RouteSendClock {
 }
 
 export interface RouteSendQueueOptions {
-  send(pick: RoutePick): Promise<RouteSendOutcome>;
+  /** Sends picks as one router command; the outcomes come back in the picks' order. */
+  send(picks: readonly RoutePick[]): Promise<readonly RouteSendOutcome[]>;
   /** The router's current source for a target, as last observed. */
   read(destination: number, level: number): number | null;
   /** How long an acknowledged route may wait to be observed. */
@@ -47,10 +48,16 @@ const DEFAULT_CLOCK: RouteSendClock = {
   },
 };
 
+/** Router commands the queue has out at once; picks made meanwhile go together in the next. */
+export const MAX_ROUTE_SENDS_IN_FLIGHT = 4;
+/** Picks in one command, one per destination. */
+export const MAX_ROUTE_SEND_PICKS = 64;
+
 /**
- * Sends sheet picks one at a time so each cell can change at once while earlier
- * routes are still going out. The newest pick for a target replaces one that
- * hasn't been sent, and a target waits until its last route has been observed.
+ * Sends sheet picks so each cell can change at once while earlier routes are still going out.
+ * Picks for different destinations go together: every pick waiting goes in one command, and a
+ * few commands may be out at once. The newest pick for a target replaces one that hasn't been
+ * sent, and a destination waits until its last route has been answered and observed.
  */
 export class RouteSendQueue {
   readonly #options: RouteSendQueueOptions;
@@ -58,9 +65,10 @@ export class RouteSendQueue {
   readonly #desired = new Map<string, DesiredRoute>();
   readonly #confirming = new Map<string, ConfirmingRoute>();
   #waiting: RoutePick[] = [];
-  #active: RoutePick | null = null;
+  readonly #active = new Set<readonly RoutePick[]>();
   #timer: unknown = undefined;
   #timerScheduled = false;
+  #holding = false;
 
   constructor(options: RouteSendQueueOptions) {
     this.#options = options;
@@ -108,6 +116,20 @@ export class RouteSendQueue {
         source: pick.source,
         phase: "queued",
       });
+    if (this.#holding) return;
+    this.#options.onChange();
+    this.#pump();
+  }
+
+  /** Several picks made by one press or one paste: they go as one command. */
+  enqueueAll(picks: readonly RoutePick[]): void {
+    if (picks.length === 0) return;
+    this.#holding = true;
+    try {
+      for (const pick of picks) this.enqueue(pick);
+    } finally {
+      this.#holding = false;
+    }
     this.#options.onChange();
     this.#pump();
   }
@@ -129,13 +151,10 @@ export class RouteSendQueue {
 
   /** Drop everything unsent. A queued route must never fire after a reconnect. */
   cancel(message: string | null): void {
-    const dropped = [
-      ...(this.#active === null ? [] : [this.#active]),
-      ...this.#waiting,
-    ];
+    const dropped = [...[...this.#active].flat(), ...this.#waiting];
     const unsent = dropped.length > 0;
     this.#waiting = [];
-    this.#active = null;
+    this.#active.clear();
     const hadRoutes = this.#desired.size > 0 || this.#confirming.size > 0;
     this.#desired.clear();
     this.#confirming.clear();
@@ -149,71 +168,98 @@ export class RouteSendQueue {
   }
 
   #pump(): void {
-    if (this.#active !== null) return;
-    const index = this.#waiting.findIndex((pick) =>
-      pick.levels.every(
-        (level) => !this.#confirming.has(routeCellKey(pick.destination, level)),
-      ),
-    );
-    if (index < 0) return;
-    const [pick] = this.#waiting.splice(index, 1);
-    if (pick === undefined) return;
-    this.#active = pick;
-    for (const level of pick.levels) {
-      const desired = this.#desired.get(routeCellKey(pick.destination, level));
-      if (desired?.pick === pick) desired.phase = "sending";
-    }
-    this.#options.onChange();
-    let sent: Promise<RouteSendOutcome>;
-    try {
-      sent = this.#options.send(pick);
-    } catch (error) {
-      sent = Promise.reject(
-        error instanceof Error ? error : new Error(String(error)),
+    while (this.#active.size < MAX_ROUTE_SENDS_IN_FLIGHT) {
+      // One pick per destination, and none for a destination with a route still out or unseen.
+      const busy = new Set<number>();
+      for (const batch of this.#active)
+        for (const { destination } of batch) busy.add(destination);
+      for (const { destination } of this.#confirming.values())
+        busy.add(destination);
+      const batch: RoutePick[] = [];
+      const later: RoutePick[] = [];
+      for (const pick of this.#waiting) {
+        if (batch.length >= MAX_ROUTE_SEND_PICKS || busy.has(pick.destination))
+          later.push(pick);
+        else {
+          busy.add(pick.destination);
+          batch.push(pick);
+        }
+      }
+      if (batch.length === 0) return;
+      this.#waiting = later;
+      this.#active.add(batch);
+      for (const pick of batch)
+        for (const level of pick.levels) {
+          const desired = this.#desired.get(
+            routeCellKey(pick.destination, level),
+          );
+          if (desired?.pick === pick) desired.phase = "sending";
+        }
+      this.#options.onChange();
+      let sent: Promise<readonly RouteSendOutcome[]>;
+      try {
+        sent = this.#options.send(batch);
+      } catch (error) {
+        sent = Promise.reject(
+          error instanceof Error ? error : new Error(String(error)),
+        );
+      }
+      const unavailable = (pick: RoutePick): RouteSendOutcome => ({
+        succeededLevels: [],
+        failedLevels: pick.levels,
+        message: `Destination ${String(pick.destination)} wasn't routed: the router command is unavailable.`,
+      });
+      void sent.then(
+        (outcomes) => {
+          this.#finish(
+            batch,
+            batch.map((pick, index) => outcomes[index] ?? unavailable(pick)),
+          );
+        },
+        () => {
+          this.#finish(batch, batch.map(unavailable));
+        },
       );
     }
-    void sent.then(
-      (outcome) => {
-        this.#finish(pick, outcome);
-      },
-      () => {
-        this.#finish(pick, {
-          succeededLevels: [],
-          failedLevels: pick.levels,
-          message: `Destination ${String(pick.destination)} wasn't routed: the router command is unavailable.`,
-        });
-      },
-    );
   }
 
-  #finish(pick: RoutePick, outcome: RouteSendOutcome): void {
-    if (this.#active !== pick) return;
-    this.#active = null;
+  #finish(
+    batch: readonly RoutePick[],
+    outcomes: readonly RouteSendOutcome[],
+  ): void {
+    if (!this.#active.delete(batch)) return;
     const deadline = this.#clock.now() + this.#options.confirmTimeoutMs();
-    const clearIfCurrent = (level: number): void => {
-      const key = routeCellKey(pick.destination, level);
-      if (this.#desired.get(key)?.pick === pick) this.#desired.delete(key);
-    };
-    for (const level of outcome.failedLevels) clearIfCurrent(level);
-    for (const level of outcome.succeededLevels) {
-      clearIfCurrent(level);
-      if (this.#options.read(pick.destination, level) !== pick.source)
-        this.#confirming.set(routeCellKey(pick.destination, level), {
-          destination: pick.destination,
-          level,
-          source: pick.source,
-          deadline,
-        });
+    for (const [index, pick] of batch.entries()) {
+      const outcome = outcomes[index];
+      if (outcome === undefined) continue;
+      const clearIfCurrent = (level: number): void => {
+        const key = routeCellKey(pick.destination, level);
+        if (this.#desired.get(key)?.pick === pick) this.#desired.delete(key);
+      };
+      for (const level of outcome.failedLevels) clearIfCurrent(level);
+      for (const level of outcome.succeededLevels) {
+        clearIfCurrent(level);
+        if (this.#options.read(pick.destination, level) !== pick.source)
+          this.#confirming.set(routeCellKey(pick.destination, level), {
+            destination: pick.destination,
+            level,
+            source: pick.source,
+            deadline,
+          });
+      }
     }
     this.#schedule();
     this.#options.onChange();
-    if (outcome.message !== null)
+    for (const [index, pick] of batch.entries()) {
+      const outcome = outcomes[index];
+      if (outcome === undefined || outcome.message === null) continue;
       this.#options.onFailure(
         outcome.message,
         outcome.failedLevels.length === 0
           ? []
           : [{ ...pick, levels: outcome.failedLevels }],
       );
+    }
     this.#pump();
   }
 

@@ -456,10 +456,15 @@ export function routerModule(
                   );
                 }
                 case "routeCrosspoints":
-                  return manager.routeCrosspoints({
-                    ...RouteCrosspointsRequestSchema.parse(value),
-                    connectionId,
-                  });
+                  // Hubble's own router view checks for a result that stops at the first
+                  // failure, so its command goes one crosspoint at a time, as before.
+                  return manager.routeCrosspoints(
+                    {
+                      ...RouteCrosspointsRequestSchema.parse(value),
+                      connectionId,
+                    },
+                    { inOrder: true },
+                  );
                 case "interrogateRouteTargets":
                   return manager.interrogateRouteTargets({
                     ...InterrogateRouterTargetsRequestSchema.parse(value),

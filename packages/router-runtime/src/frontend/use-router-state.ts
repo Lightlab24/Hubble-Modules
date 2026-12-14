@@ -123,8 +123,9 @@ export interface RouterConnection {
    * Send one route now, leaving anything staged for Take alone. Resolves to
    * null when the page changed or a target's current route isn't known yet.
    */
-  sendRoute(
-    input: StageRouterMappingInput,
+  /** Routes at once, as one command; give one mapping per destination. */
+  sendRoutes(
+    inputs: readonly StageRouterMappingInput[],
   ): Promise<RouteCrosspointsResult | null>;
   refreshSelectedDestinations(): void;
 }
@@ -887,9 +888,9 @@ export function useRouterState(
     }
   }, [api, commitState, currentSession, sessionMatches]);
 
-  const sendRoute = useCallback(
+  const sendRoutes = useCallback(
     async (
-      input: StageRouterMappingInput,
+      inputs: readonly StageRouterMappingInput[],
     ): Promise<RouteCrosspointsResult | null> => {
       const session = currentSession();
       if (session === null) return null;
@@ -898,18 +899,16 @@ export function useRouterState(
         operationId: randomUuidRef.current(),
         connectionId: current.connectionId,
         version: current.version,
-        mappings: [
-          {
-            mappingId: randomUuidRef.current(),
-            source: input.source,
-            destination: input.destination,
-            levels: input.levels,
-            expected: input.levels.map((level) => ({
-              level,
-              source: sourceAt(current, input.destination, level),
-            })),
-          },
-        ],
+        mappings: inputs.map((input) => ({
+          mappingId: randomUuidRef.current(),
+          source: input.source,
+          destination: input.destination,
+          levels: input.levels,
+          expected: input.levels.map((level) => ({
+            level,
+            source: sourceAt(current, input.destination, level),
+          })),
+        })),
       });
       return request.success ? api.routeCrosspoints(request.data) : null;
     },
@@ -954,7 +953,7 @@ export function useRouterState(
     removeStagedMapping,
     clearStaged,
     submitTake,
-    sendRoute,
+    sendRoutes,
     refreshSelectedDestinations,
   };
 }

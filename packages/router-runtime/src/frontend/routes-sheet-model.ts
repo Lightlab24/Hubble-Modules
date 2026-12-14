@@ -409,7 +409,9 @@ export function routeSendOutcome(
   const succeededLevels: number[] = [];
   const failedLevels: number[] = [];
   let reason: string | null = null;
-  for (const { level, outcome } of result.outcomes) {
+  // The command may carry other destinations' picks: only this pick's outcomes count.
+  for (const { destination, level, outcome } of result.outcomes) {
+    if (destination !== pick.destination) continue;
     if (outcome === "acknowledged" || outcome === "already_confirmed") {
       succeededLevels.push(level);
     } else {
