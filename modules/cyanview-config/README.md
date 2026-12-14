@@ -117,6 +117,32 @@ make it broken, if its something that affects function just leave it red but don
 `e2e/take-off-controller.spec.ts` does each with real keys and a real pointer on the simulated rig. No physical Cyanview
 device was used.
 
+Also in 0.9.0, a box comes off its name on Devices (asked Dec 14, 2026: "i need to be about to delete a Rio from a Roi
+Name which would then delete it from the camera its attached to, when deleting the rio form the rio name, we have to say
+its a local change", "our RIO names should stay the same and rios are attached to them"). A name on Devices (Rio C1, its
+number, its LAN IP, its cameras) is the project's, and a box is attached to it. **Not here yet** in a device's Serial
+list, and Delete or Backspace on that cell, take the box off, for a RIO, an RCP or a Gateway.
+- The name stays on Devices as a device that isn't here yet, with the same number, name and LAN IP, and reads Planned.
+  The box leaves Devices, and is under Found again once Discover sees it.
+- The project's cameras on it stay in the project and wait on the name: Type and Device read as before. The Master RCP,
+  when the name was it, stays the master, not here yet. REMI set ahead to it waits too.
+- It is a change in Hubble only, which is our reading of "a local change": nothing is sent to the box and nothing waits
+  under Not sent. The box keeps its own name, addresses and cameras. The Serial cell's tip says so, and so does the
+  toast (`CY-RIO-1-10 taken off Stage RIO` · "A change in Hubble only: nothing is sent to the box…"), which has Undo.
+- **⌘Z**, or Undo on the toast, puts the box back on the name with what it held, and ⇧⌘Z takes it off again.
+- The same box given the name again (Use as…, its IP typed in the name's Base IP, or its name or number typed on the
+  box) finds its cameras: one the box still reports as the project left it is the project's camera again, with no
+  question and nothing deleted or made on the box. One changed since is asked about, as for any box that holds cameras.
+- It can't come off while a send to it runs (the cell says why), or while another planned device of its kind has its
+  number. Anything else typed or pasted into Serial is refused in the cell: a serial is the box's own.
+- What is lost, as when a device is removed with its bin: changes to the box that were waiting under Not sent (a WAN
+  change, a camera's delete), and the cameras on it that Hubble didn't set up. ⌘Z brings them back. A key that named the
+  box by its serial finds nothing until a box is there; one that named it by name, number or LAN IP finds the name.
+- Saved data: nothing new. The name is a `blankDevices` entry and each camera waits with `blankDevice`, as for any
+  planned device, so Hubble's documents and a saved project carry it as before.
+`e2e/box-off-name.spec.ts` does each with real keys and a real pointer on the simulated rig. No physical Cyanview
+device was used.
+
 Also in 0.9.0, ⌘Z brings back a planned device its edit removed (found Dec 14, 2026, while testing the above). A
 camera's **Type** makes its planned RIO, and **Plan an RCP** its planned RCP; changing Type to Not set, Master, RCP or
 RIO takes the camera off it, and a planned device Defaults made goes with its last camera. The sheet's undo step held the

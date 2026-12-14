@@ -137,7 +137,8 @@
       case 'row': return deviceText(held('row') ?? deviceNumber(d.number) ?? '');
       case 'name': return deviceText(d.name);
       case 'type': return deviceReadOnly(d.kind);
-      case 'serial': return deviceReadOnly(d.serial);
+      // The box on this name. Not here yet, or Delete, takes it off (ui-box-off-name.js).
+      case 'serial': return deviceSerialCell(d);
       case 'status': return deviceReadOnly(connectionText(d.online));
       case 'base': return deviceReadOnly(d.base);
       case 'wan': return deviceReadOnly(net.wan ? net.wan.dhcp ? 'DHCP' : net.wan.planned || 'Static' : '');
@@ -205,13 +206,16 @@
   function commitDeviceGridEdits(batch) {
     newestRemovedDevice = '';
     let refused = 0;
+    newestBoxOff = '';
     for (const edit of batch.edits) {
       const key = edit.rowId + ':' + edit.columnId;
       // A value typed or pasted over a refused one is the operator's next try.
       deviceRefused.delete(key);
       if (edit.columnId === 'cameras') { if (!pickDeviceCameras(edit.rowId, edit.value)) refused++; continue; }
+      const listed = !!device(edit.rowId);
       commitDeviceCell(edit.rowId, edit.columnId, edit.value);
-      if (deviceRefused.has(key)) refused++;
+      // A box taken off its name is a step of its own (ui-box-off-name.js): its row is another row afterwards.
+      if (deviceRefused.has(key) || (edit.columnId === 'serial' && listed && !device(edit.rowId))) refused++;
     }
     // A step that changed nothing is not one Undo should bring back.
     if (refused === batch.edits.length) deviceGrid?.history?.forget(batch);
