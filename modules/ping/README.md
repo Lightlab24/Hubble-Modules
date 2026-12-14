@@ -1,6 +1,6 @@
 # Ping
 
-Module ID `network-ping`, version 0.5.0. Pings network devices, keeps a timeline of each one, and
+Module ID `network-ping`, version 0.5.1. Pings network devices, keeps a timeline of each one, and
 alerts when a device stops answering or answers slowly. It is a workspace module: add it once, and
 its **Ping** page lists every device. It needs a Hubble with module windows and the page kit
 (`module-page-windows-v1` and `module-page-kit-v1`, Hubble 2.4.0 beta 14 or later); 0.1.8 is the
@@ -32,8 +32,8 @@ covers the newest bars.
 | Now, Average, Best, Worst, Jitter, Lost | Over the time chosen in Show last. Best and Jitter start hidden. |
 | Last 10 Min | A small history strip; its heading follows Show last. |
 
-The page is built from Hubble's pieces (`module-page-kit-v1`, Hubble 2.4.0 beta 14 or later), and
-requires them and these features, with no look of its own for a Hubble without them:
+From 0.5.1 the page is built from Hubble's pieces (`module-page-kit-v1`, Hubble 2.4.0 beta 14 or
+later), and requires them and these features, with no look of its own for a Hubble without them:
 
 - **A lane** (`module-spreadsheet-lanes-v1`): the list is one plane called **Devices** on bare
   sheet, with no grid lines, the row numbers beside it and the column names in small grey type. A
