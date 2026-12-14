@@ -68,6 +68,8 @@ export const MODULE_SPREADSHEET_SEARCH_FEATURE = "module-spreadsheet-search-v1";
 export const MODULE_SPREADSHEET_CELL_STATES_FEATURE =
   "module-spreadsheet-cell-states-v1";
 export const MODULE_SPREADSHEET_LANES_FEATURE = "module-spreadsheet-lanes-v1";
+export const MODULE_SPREADSHEET_EMPTY_LANES_FEATURE =
+  "module-spreadsheet-empty-lanes-v1";
 export const MODULE_SPREADSHEET_HISTORY_FEATURE =
   "module-spreadsheet-history-v1";
 /** Clear all columns in the Columns menu: Hubble asks first, then offers Undo and ⌘Z. */
@@ -196,6 +198,14 @@ export interface SpreadsheetColumnGroup {
    * onChange with `checked` flipped; `label` is the switch's name.
    */
   readonly toggle?: { readonly checked: boolean; readonly label: string };
+  /**
+   * The lane shows none of its columns (module-spreadsheet-empty-lanes-v1), such as when every
+   * column it would show is hidden. A lane that is collapsed and keeps no column shows none
+   * without it. Hubble draws such a lane as its header alone, on two lines: the collapse box,
+   * dot, name, "+N" and state words, with the switch under the name. Give the lane's one track
+   * `emptyWidth()` from its controls, so the lane is that header and nothing wider.
+   */
+  readonly empty?: boolean;
 }
 export interface SpreadsheetLaneStatus {
   readonly tone: "healthy" | "attention" | "off";
@@ -270,6 +280,14 @@ export interface SpreadsheetColumnGroupOptions {
 }
 export interface SpreadsheetColumnGroupControls {
   refresh(): void;
+  /**
+   * How wide a lane that shows no column is (module-spreadsheet-empty-lanes-v1): its header
+   * alone, as Hubble draws it then, in the grid's own pixels at any zoom. Draws the header from
+   * `getGroup()` first, so call it while laying out and give the result to the lane's one track.
+   * A lane that shows columns answers 0: its columns say its width. Absent on a Hubble without
+   * the feature, and on a lane heading's controls.
+   */
+  emptyWidth?(): number;
   dispose(): void;
 }
 export interface SpreadsheetEdit extends SpreadsheetAddress {
@@ -627,6 +645,7 @@ async function importRuntime() {
     columnClearSupported?: boolean;
     cellStatesSupported?: boolean;
     lanesSupported?: boolean;
+    emptyLanesSupported?: boolean;
     mountLaneHeading?: (
       options: SpreadsheetLaneHeadingOptions,
     ) => SpreadsheetColumnGroupControls;
@@ -1171,6 +1190,15 @@ export async function spreadsheetCellStatesSupported(): Promise<boolean> {
 export async function spreadsheetLanesSupported(): Promise<boolean> {
   const runtime = await loadRuntime();
   return runtime.lanesSupported === true;
+}
+/**
+ * Whether this Hubble draws a lane that shows no column as its header alone and says how wide
+ * that is (module-spreadsheet-empty-lanes-v1). Where it does not, a page keeps a width of its own
+ * for such a lane.
+ */
+export async function spreadsheetEmptyLanesSupported(): Promise<boolean> {
+  const runtime = await loadRuntime();
+  return runtime.emptyLanesSupported === true;
 }
 /** A heading across the grid for the rows under it, in a cell that carries `data-hubble-lane-heading`. */
 export async function mountSpreadsheetLaneHeading(

@@ -736,6 +736,13 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "A grid marked data-hubble-lanes is drawn as lanes: planes, gaps, a header with a status and a switch, a footer and row headings.",
   ),
   feature(
+    "module-spreadsheet-empty-lanes-v1",
+    "2.4.0-beta.14",
+    "spreadsheet",
+    "spreadsheet-controls.md",
+    "A lane that shows no column is its header alone, with the switch under the name, and its controls say how wide that is.",
+  ),
+  feature(
     "module-spreadsheet-history-v1",
     "2.4.0-beta.1",
     "spreadsheet",
