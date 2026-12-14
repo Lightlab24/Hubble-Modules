@@ -62,6 +62,12 @@ still hears "Not sent. Waiting for RIO 2", a change not sent for another reason 
 with no controller yet that waits for a planned box or the Master RCP still says **Waiting**, which means something
 else. The result codes underneath are unchanged, so saved workspaces read as before.
 
+Also in 0.9.0, a sheet kept at another zoom no longer shows at 100% first. Camera Configuration, the REMI Matrix, each
+controller's sheet and Panel settings asked Hubble for their kept zoom only once its spreadsheet controls had loaded, so
+while they loaded the sheet was drawn at 100% and then jumped to its zoom (97 frames with the controls 800 ms late). Each
+now asks as it is first drawn, as Devices always did, and Hubble keeps it hidden until it is laid out at its zoom.
+`e2e/zoom-flash.spec.ts` checks every drawn frame with the controls, the requests or HubDash's zoom answer held late.
+
 From 0.8.3 a camera's **#** and **Camera name** stay frozen at the left of a camera sheet when they wait under Not sent, with the
 row's eye and bin beside them (Dec 11, 2026, on 0.8.2: "the trash icon is going over EVERYTHING else"). A cell too narrow
 for Hubble's Not sent tag, # always and a Camera name narrowed below 130 px, is marked with the Not sent fill and a corner

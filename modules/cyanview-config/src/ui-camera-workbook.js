@@ -181,6 +181,17 @@
     const listeners = new AbortController();
     const sheet = { listeners, controls: null, viewport: table.closest('.hc-scroll'), strip: selectionStripOf(table), presentation: [], scale: 1 };
     cameraSheets.set(table, sheet);
+    // Hubble's zoom (ui-sheet-zoom.js) is asked for as the sheet is first drawn, before its controls load, as Devices'
+    // is: the SDK hides a sheet kept at another zoom until Hubble has laid it out at it, so it is never shown at 100%
+    // first. Its control goes in the place the sheet's toolbar keeps for it, and the zoom is kept under the sheet's
+    // name. The column handles measure in the sheet's own pixels at its zoom (sheet.scale).
+    const viewportReady = mountSpreadsheetViewport({
+      root: table, viewport: sheet.viewport, sheet: sheetZoomName(deviceId), zoomControl: sheet.strip?.querySelector('[data-sheet-zoom]') ?? table.closest('.hc-panel')?.querySelector('[data-sheet-zoom="' + CSS.escape(deviceId) + '"]') ?? undefined,
+      getFrozen: () => frozenCellsOf(table),
+      onZoom(ratio) { sheet.scale = ratio; sheet.controls?.refresh(); sheet.layout?.refresh(); },
+    });
+    const dropViewport = () => void viewportReady.then(view => view.dispose(), () => {});
+    viewportReady.catch(() => {});
 
     function indexSheet() {
       const flipped = cameraSheetView(deviceId) === 'columns';
@@ -207,7 +218,7 @@
       providers.clear();
       markCameraLane(table);
     }
-    if (!table.isConnected || listeners.signal.aborted) return;
+    if (!table.isConnected || listeners.signal.aborted) { dropViewport(); return; }
     table.dataset.cvStates = 'hubble';
     indexSheet();
 
@@ -325,10 +336,11 @@
         spreadsheetUnavailable = true;
         toast(error.message);
       }
+      dropViewport();
       return;
     }
     const controls = sheet.controls;
-    if (!table.isConnected || listeners.signal.aborted) { controls.dispose(); return; }
+    if (!table.isConnected || listeners.signal.aborted) { controls.dispose(); dropViewport(); return; }
     followSheetTextSize(controls, table, () => cameraLayout(deviceId).textSize ?? 13);
     listeners.signal.addEventListener('abort', () => forgetSheetTextSize(controls), { once: true });
     const activeCellObserver = new MutationObserver(() => {
@@ -355,13 +367,7 @@
     sheet.refresh();
     const presentation = await Promise.all([
       mountSpreadsheetColumnEditor({ root: sheet.strip.querySelector('[data-camera-columns]'), getItems: () => cameraColumnItems(deviceId), onVisibilityChange: (id, visible) => changeCameraVisibility(deviceId, [{ id, visible }]), onVisibilityChanges: changes => changeCameraVisibility(deviceId, changes), ...cameraColumnSectionHandlers(deviceId) }),
-      // Hubble's zoom (ui-sheet-zoom.js): its control in the place the sheet's toolbar keeps for it, and the zoom kept
-      // under the sheet's name. The column handles measure in the sheet's own pixels at its zoom (sheet.scale).
-      mountSpreadsheetViewport({
-        root: table, viewport: sheet.viewport, sheet: sheetZoomName(deviceId), zoomControl: sheet.strip.querySelector('[data-sheet-zoom]') ?? table.closest('.hc-panel')?.querySelector('[data-sheet-zoom="' + CSS.escape(deviceId) + '"]') ?? undefined,
-        getFrozen: () => frozenCellsOf(table),
-        onZoom(ratio) { sheet.scale = ratio; controls.refresh(); sheet.layout?.refresh(); },
-      }),
+      viewportReady,
     ]);
     if (listeners.signal.aborted) { presentation.forEach(control => control.dispose()); return; }
     sheet.presentation = presentation;
