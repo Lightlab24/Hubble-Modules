@@ -244,6 +244,7 @@ prepareSpreadsheetRuntime();
     if (deviceId === allCamerasSheet) columns = arrangeAllCameraColumns(columns);
     if (deviceId === cameraSetupSheet) columns = arrangeSetupColumns(columns);
     columns = columns.filter(column => column.id === 'row' || column.group || column.tool || cameraColumnVisible(deviceId, column.id));
+    if (deviceId === cameraSetupSheet) columns = finishSetupColumns(columns);
     let frozenLeft = 0;
     for (const column of columns) {
       column.width = cameraColumnWidth(deviceId, column);
@@ -257,6 +258,7 @@ prepareSpreadsheetRuntime();
     if (lastFrozen) lastFrozen.edge = true;
     const header = cameraGridHeader(columns, deviceId);
     function cell(camera,column){
+      if(column.gap)return '<td aria-hidden="true" '+SPREADSHEET_LANE_ATTRIBUTES.gap+'></td>';
       if(column.placeholder)return '<td class="hc-empty-axis" aria-hidden="true"></td>';
       if(column.tool)return removeCell(camera,column,deviceId);
       const p=lensCapabilities(camera),field=column.id,changed=camera.dirty.has(cameraField(camera,field))||routeChanged(camera,field),inactive=isLensSetting(field)&&!lensFieldUsed(camera,field)&&!irisSwapCell(camera,field);
@@ -569,7 +571,7 @@ prepareSpreadsheetRuntime();
     remember();
   }
   function updateDesign(){renderLans();renderCameras();remember();}
-  function restore(snapshot){const data=snapshot?.privateContent;if(!data||![2,3,4,5,6].includes(data.revision))return;if(data.ui)for(const k of Object.keys(ui))if(typeof data.ui[k]===typeof ui[k])ui[k]=data.ui[k];if(data.revision<5){ui.cameraCore=true;ui.cameraCredentials=true;}restoreColumnVisibility(data);restoreCameraSorting(data);restoreCameraLayouts(data);restoreRemiDrafts(data);restoreRemiView(data);if(data.axisGroupsByDevice&&typeof data.axisGroupsByDevice==='object'){for(const [id,groups] of Object.entries(data.axisGroupsByDevice)){if(!sheetOwner(id)||!groups||typeof groups!=='object')continue;for(const axis of ['iris','zoom','focus'])if(typeof groups[axis]==='boolean')axisGroups(id)[axis]=groups[axis];}}restoreCameraSheets(data);if(Array.isArray(data.deviceOrder)){const known=new Set(devices.map(d=>d.id));deviceOrder=[...new Set(data.deviceOrder.filter(id=>known.has(id)))];devices.forEach(d=>{if(!deviceOrder.includes(d.id))deviceOrder.push(d.id);});}if(Array.isArray(data.openControllers)){openControllers.clear();data.openControllers.forEach(id=>{if(device(id))openControllers.add(id);});}if(['devices','discovery','setup','cameras','assignment'].includes(data.tab))setTab(data.tab,false);if(['','10.192.0.0/16','10.20.0.0/16','custom'].includes(data.scanRange))$('scan-range').value=data.scanRange;$('custom-range').hidden=$('scan-range').value!=='custom';action('scan').disabled=!$('scan-range').value;syncFilter();if(data.deviceFilter==='all'||devices.some(item=>item.id===data.deviceFilter))$('device-filter').value=data.deviceFilter;renderLans();renderCameras();}
+  function restore(snapshot){const data=snapshot?.privateContent;if(!data||![2,3,4,5,6].includes(data.revision))return;if(data.ui)for(const k of Object.keys(ui))if(typeof data.ui[k]===typeof ui[k])ui[k]=data.ui[k];if(data.revision<5){ui.cameraCore=true;ui.cameraCredentials=true;}restoreColumnVisibility(data);restoreCameraSorting(data);restoreCameraLayouts(data);restoreRemiDrafts(data);restoreRemiView(data);if(data.axisGroupsByDevice&&typeof data.axisGroupsByDevice==='object'){for(const [id,groups] of Object.entries(data.axisGroupsByDevice)){if(!sheetOwner(id)||!groups||typeof groups!=='object')continue;for(const axis of [...cameraAxes,...(id===cameraSetupSheet?foldingSetupLanes:[])])if(typeof groups[axis]==='boolean')axisGroups(id)[axis]=groups[axis];}}restoreCameraSheets(data);if(Array.isArray(data.deviceOrder)){const known=new Set(devices.map(d=>d.id));deviceOrder=[...new Set(data.deviceOrder.filter(id=>known.has(id)))];devices.forEach(d=>{if(!deviceOrder.includes(d.id))deviceOrder.push(d.id);});}if(Array.isArray(data.openControllers)){openControllers.clear();data.openControllers.forEach(id=>{if(device(id))openControllers.add(id);});}if(['devices','discovery','setup','cameras','assignment'].includes(data.tab))setTab(data.tab,false);if(['','10.192.0.0/16','10.20.0.0/16','custom'].includes(data.scanRange))$('scan-range').value=data.scanRange;$('custom-range').hidden=$('scan-range').value!=='custom';action('scan').disabled=!$('scan-range').value;syncFilter();if(data.deviceFilter==='all'||devices.some(item=>item.id===data.deviceFilter))$('device-filter').value=data.deviceFilter;renderLans();renderCameras();}
   root.addEventListener('click',event=>{
     const b=event.target.closest('button');if(!b||!root.contains(b))return;
     if(b.dataset.tab){setTab(b.dataset.tab);return;}
@@ -1219,6 +1221,16 @@ prepareSpreadsheetRuntime();
   const setupLaneLabels = { camera: 'Camera', controller: 'Controller', remi: 'REMI', control: 'Control', lens: 'Lens', iris: 'Iris', zoom: 'Zoom', focus: 'Focus', sync: 'Sync' };
   const movableSetupLanes = ['controller', 'remi', 'control', 'lens', 'iris', 'zoom', 'focus', 'sync'];
   const setupLaneFields = { camera: ['number', 'name', 'remove', 'model', 'ip', 'port', 'login', 'password'], controller: ['sourceType', 'source'], control: ['control', 'cameraEnabled', 'priority', 'recording', 'cameraStatus'], lens: ['lens', 'connection'], sync: ['sync'] };
+  // Each lane stands apart, with a gap before it, and folds as Iris, Zoom and Focus do, as the owner's mockup draws the
+  // sheet (Dec 12, 2026: "it was more about the lanes"). Folded, Camera keeps its model and address (the number and name
+  // always stay: they are frozen), REMI its Master RCP, Control its Control and Enabled, and Lens its model; the + says
+  // how many more it holds. Controller and Sync keep every column, so their box is grayed. A lane opens unfolded, so a
+  // sheet shows every column it showed before lanes folded (the REMI circles above all); the mockup draws them folded,
+  // one press each. The fold and what stays are saved with the sheet's layout (groups), as an axis's are.
+  const foldingSetupLanes = ['camera', 'remi', 'control', 'lens'];
+  const setupLaneKept = { camera: ['model', 'ip'], remi: ['remiMaster'], control: ['control', 'cameraEnabled'], lens: ['lens'] };
+  const setupLaneFixed = new Set(['number', 'name', 'remove']);
+  const setupLaneOwns = (lane, field) => lane === 'remi' ? field === 'remiMaster' || String(field).startsWith('remi:') : setupLaneFields[lane].includes(field) && !setupLaneFixed.has(field);
   const cleanLaneOrder = saved => [...new Set([...(Array.isArray(saved) ? saved.filter(lane => movableSetupLanes.includes(lane)) : []), ...movableSetupLanes])];
   const setupLaneOrder = () => cleanLaneOrder(cameraLayout(cameraSetupSheet).laneOrder);
   function setupLaneOf(column) {
@@ -1235,7 +1247,60 @@ prepareSpreadsheetRuntime();
       // RCPs and Gateways that are only planned have a column each, after the ones that are here.
       ...blankReceivers().map(blank => ({ id: 'remi:' + blank.id, label: blank.name, width: receiverWidth(blank.name, false) }))];
     const all = [...columns.filter(column => !offConfiguration.has(column.id)), ...remi].map(column => ({ ...column, lane: setupLaneOf(column) }));
-    return ['gutter', 'camera', ...setupLaneOrder()].flatMap(lane => all.filter(column => column.lane === lane));
+    // A folding lane's columns in the order its header's menu put them in, the frozen number and name first.
+    const ordered = lane => {
+      const mine = all.filter(column => column.lane === lane), order = foldingSetupLanes.includes(lane) ? cameraLayout(cameraSetupSheet).groups[lane]?.order ?? [] : [];
+      const rank = column => setupLaneFixed.has(column.id) ? -1 : order.includes(column.id) ? order.indexOf(column.id) : order.length;
+      return order.length ? mine.map((column, index) => [column, index]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([column]) => column) : mine;
+    };
+    // A folded lane shows only what it keeps.
+    const shown = column => !foldingSetupLanes.includes(column.lane) || setupLaneExpanded(cameraSetupSheet, column.lane) || !setupLaneOwns(column.lane, column.id) || setupLaneKeptIds(cameraSetupSheet, column.lane).includes(column.id);
+    return ['gutter', 'camera', ...setupLaneOrder()].flatMap(ordered).filter(shown);
+  }
+  /**
+   * After Show has had its say: a folding lane left with nothing to show keeps a blank column, so its header stays to
+   * open it, and a gap of bare sheet stands before every lane after the first (module-spreadsheet-lanes-v1). The row
+   * number's gutter is part of the Camera lane.
+   */
+  function finishSetupColumns(columns) {
+    const hidden = cameraLayout(cameraSetupSheet).hiddenGroups, out = [];
+    for (const lane of ['gutter', 'camera', ...setupLaneOrder()]) {
+      let mine = columns.filter(column => column.lane === lane);
+      if (!mine.length && foldingSetupLanes.includes(lane) && !hidden.includes(lane)) mine = [{ id: lane + 'Placeholder', lane, placeholder: true, label: '', width: Math.max(130, setupLaneLabels[lane].length * 12 + 50) }];
+      if (!mine.length) continue;
+      // 12px is HUBBLE_LANE_GAP (DESIGN.md, Spacing), in pixels: the table's width is the sum of its columns' (ui-camera-workbook.js).
+      if (out.length && out.at(-1).lane !== 'gutter') out.push({ id: 'gap:' + lane, lane: 'gap', gap: true, label: '', width: 12 });
+      out.push(...mine);
+    }
+    return out;
+  }
+  const setupLaneExpanded = (id, lane) => axisGroups(id)[lane] !== false;
+  const setupLaneKeptIds = (id, lane) => cameraLayout(id).groups[lane]?.collapsed ?? setupLaneKept[lane];
+  /** A Configuration lane as the group Hubble draws its header from: Iris, Zoom and Focus as on every sheet. */
+  function setupLaneGroup(id, lane) {
+    if (cameraAxes.includes(lane)) return { ...cameraAxisGroup(id, lane), separate: true };
+    const section = setupSheetSections().find(item => item.id === (lane === 'controller' ? 'source' : lane));
+    const order = cameraLayout(id).groups[lane]?.order ?? [];
+    const rank = field => order.includes(field.id) ? order.indexOf(field.id) : order.length;
+    // The columns its fold can hide or keep: the ones Show leaves on the sheet, not the frozen number and name.
+    const columns = (section?.fields ?? []).filter(field => !setupLaneFixed.has(field.id) && !offConfiguration.has(field.id) && cameraFieldVisible(id, field.id, true))
+      .map((field, index) => [field, index]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([field]) => ({ id: field.id, label: field.label }));
+    const folds = foldingSetupLanes.includes(lane);
+    return {
+      id: lane, label: setupLaneLabels[lane], columns, expanded: folds ? setupLaneExpanded(id, lane) : true,
+      collapsedColumnIds: folds ? setupLaneKeptIds(id, lane).filter(field => columns.some(column => column.id === field)) : columns.map(column => column.id),
+      ...(lane === 'camera' ? {} : { separate: true }),
+    };
+  }
+  /** A fold or a choice of what stays, from a Configuration lane's header. */
+  function changeSetupLaneGroup(id, lane, next) {
+    const listed = new Set(next.columns.map(column => column.id)), saved = cameraLayout(id).groups[lane];
+    axisGroups(id)[lane] = next.expanded;
+    cameraLayout(id).groups[lane] = {
+      order: [...listed, ...(saved?.order ?? []).filter(field => !listed.has(field))],
+      // A kept column Show hides is not listed, and stays kept.
+      collapsed: [...setupLaneKeptIds(id, lane).filter(field => !listed.has(field)), ...next.collapsedColumnIds],
+    };
   }
   function setupSheetSections() {
     const sections = cameraSheetSections(), fieldsOf = ids => sections.flatMap(section => section.fields).filter(field => ids.includes(field.id)).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
@@ -1357,6 +1422,11 @@ prepareSpreadsheetRuntime();
       // A layout saved before those were lanes hid them with Camera, so they stay hidden with it.
       if (id === cameraSetupSheet && !Array.isArray(saved.laneOrder) && layout.hiddenGroups.includes('camera')) layout.hiddenGroups.push(...['control', 'sync'].filter(group => !layout.hiddenGroups.includes(group)));
     }
+    // Configuration's folding lanes keep their order and what stays when folded, as an axis does.
+    if (id === cameraSetupSheet) for (const lane of foldingSetupLanes) {
+      const group = saved.groups?.[lane], valid = values => [...new Set(values.filter(value => typeof value === 'string' && setupLaneOwns(lane, value)))];
+      if (Array.isArray(group?.order) && Array.isArray(group.collapsed)) layout.groups[lane] = { order: valid(group.order), collapsed: valid(group.collapsed) };
+    }
     if (within(saved.textSize, 9, 24)) layout.textSize = saved.textSize;
     // The order Configuration's lanes were dragged into. A layout saved before lanes could move has none, and opens in
     // the first order. A lane this version doesn't know is dropped, and one the saved order lacks goes at its end.
@@ -1375,6 +1445,8 @@ prepareSpreadsheetRuntime();
     const second = 'var(--hubble-lane-header-height)', third = 'calc(var(--hubble-lane-header-height) * 2)';
     for (const [index, column] of columns.entries()) {
       const id = column.id;
+      // The gap before a lane is bare sheet, in every row (module-spreadsheet-lanes-v1).
+      if (column.gap) { top.push('<th aria-hidden="true" ' + SPREADSHEET_LANE_ATTRIBUTES.gap + pinnedAt(second) + '></th>'); continue; }
       const quiet = column.placeholder || column.tool;
       // A field's name is the column's heading; the row gutter's place is the corner where the gutters meet the headings.
       const attributes = quiet ? ' aria-hidden="true"' + (column.tool ? '' : ' data-hubble-corner') : ' data-field-header="' + id + '"' + (id === 'row' ? ' data-hubble-corner' : ' data-hubble-column-heading data-hubble-column="' + esc(id) + '"') + cameraSortAria(column, deviceId);
@@ -1389,7 +1461,7 @@ prepareSpreadsheetRuntime();
         top.push('<th scope="col" rowspan="' + (hasGroups ? 2 : 1) + '"' + frozen + attributes + place + '>' + heading + '</th>');
       }
     }
-    return '<colgroup>' + columns.map(column => '<col' + (column.placeholder || column.tool ? '' : ' data-hubble-column="' + column.id + '" data-label="' + esc(column.label) + '"') + ' style="width:' + column.width + 'px">').join('') + '</colgroup><thead>' + cameraColumnBands(columns, deviceId) + '<tr>' + top.join('') + '</tr>' + (fields.length ? '<tr>' + fields.join('') + '</tr>' : '') + '</thead>';
+    return '<colgroup>' + columns.map(column => '<col' + (column.gap ? ' data-camera-gap' : column.placeholder || column.tool ? '' : ' data-hubble-column="' + column.id + '" data-label="' + esc(column.label) + '"') + ' style="width:' + column.width + 'px">').join('') + '</colgroup><thead>' + cameraColumnBands(columns, deviceId) + '<tr>' + top.join('') + '</tr>' + (fields.length ? '<tr>' + fields.join('') + '</tr>' : '') + '</thead>';
   }
   // The sheet's sections as the page draws them, Iris, Zoom and Focus in their saved order.
   function cameraColumnSectionList(id) {
@@ -1447,9 +1519,16 @@ prepareSpreadsheetRuntime();
       }
       for (const [axis, slot] of slots) {
         const group = { slot }; groups.set(axis, group);
-        void mountSpreadsheetColumnGroup({ root: slot, getGroup: () => cameraAxisGroup(id, axis),
+        // On Configuration every lane's header is Hubble's: its name, its fold and how many more it holds.
+        const setup = id === cameraSetupSheet;
+        void mountSpreadsheetColumnGroup({ root: slot, getGroup: () => setup ? setupLaneGroup(id, axis) : cameraAxisGroup(id, axis),
           onChange(next) {
             const focused = slot.contains(document.activeElement) ? document.activeElement : null;
+            if (setup && !cameraAxes.includes(axis)) {
+              if (foldingSetupLanes.includes(axis)) changeCameraPresentation(id, () => changeSetupLaneGroup(id, axis, next));
+              focused?.focus({ preventScroll: true });
+              return;
+            }
             changeCameraPresentation(id, () => {
               axisGroups(id)[axis] = next.expanded;
               cameraLayout(id).groups[axis] = { order: next.columns.map(column => column.id), collapsed: [...next.collapsedColumnIds] };
@@ -1482,14 +1561,16 @@ prepareSpreadsheetRuntime();
     refresh();
     return { refresh: refreshAll, dispose() { disposed = true; for (const group of groups.values()) group.controls?.dispose(); resize?.dispose(); reorder?.dispose(); } };
   }
-  // Configuration: a header for each lane. Iris, Zoom and Focus hold Hubble's group control (its collapse box and
-  // Columns); the others say their name. A lane is dragged by its header (data-camera-lane, mountCameraLayoutControls).
+  // Configuration: a header for each lane, each holding Hubble's group control (its name, its collapse box and how many
+  // more columns it holds), with the gap's bare sheet between. A lane is dragged by its header (data-camera-lane,
+  // mountCameraLayoutControls).
   function setupLaneHeads(columns){
     const lanes=[];
     for(const column of columns){const last=lanes.at(-1);if(last?.id===column.lane)last.count++;else lanes.push({id:column.lane,count:1});}
     return '<tr class="hc-camera-bands">'+lanes.map(lane=>lane.id==='gutter'
       ?'<th colspan="'+lane.count+'" scope="colgroup" class="hc-camera-band hc-camera-band-gutter" data-hubble-lane-header data-hubble-pinned></th>'
-      :'<th colspan="'+lane.count+'" scope="colgroup" class="hc-camera-band hc-camera-band-'+lane.id+'" data-hubble-lane-header data-hubble-pinned data-camera-lane="'+lane.id+'"'+(lane.id==='camera'?'':' data-hubble-tip="Drag to move the '+setupLaneLabels[lane.id]+' lane"')+'>'+(cameraAxes.includes(lane.id)?'<div data-axis-header="'+lane.id+'"></div>':esc(setupLaneLabels[lane.id]))+'</th>').join('')+'</tr>';
+      :lane.id==='gap'?'<th aria-hidden="true" '+SPREADSHEET_LANE_ATTRIBUTES.gap+' data-hubble-pinned></th>'
+      :'<th colspan="'+lane.count+'" scope="colgroup" class="hc-camera-band hc-camera-band-'+lane.id+'" data-hubble-lane-header data-hubble-pinned data-camera-lane="'+lane.id+'"'+(lane.id==='camera'?'':' data-hubble-tip="Drag to move the '+setupLaneLabels[lane.id]+' lane"')+'><div data-axis-header="'+lane.id+'"></div></th>').join('')+'</tr>';
   }
   function cameraColumnBands(columns,deviceId){
     if(deviceId===cameraSetupSheet)return setupLaneHeads(columns);
@@ -1593,7 +1674,7 @@ prepareSpreadsheetRuntime();
       for (const sheet of saved.sheets) {
         const name = typeof sheet?.name === 'string' ? sheet.name.trim() : '';
         if (typeof sheet?.id !== 'string' || !sheet.id || !name || sheets.some(item => item.id === sheet.id)) continue;
-        const expanded = Object.fromEntries(cameraAxes.map(axis => [axis, sheet.expanded?.[axis] === true]));
+        const expanded = Object.fromEntries([...cameraAxes, ...(d.id === cameraSetupSheet ? foldingSetupLanes : [])].map(axis => [axis, cameraAxes.includes(axis) ? sheet.expanded?.[axis] === true : sheet.expanded?.[axis] !== false]));
         sheets.push({ id: sheet.id, name, view: sheet.view === 'columns' ? 'columns' : 'rows', layout: cleanCameraLayout(d.id, sheet.layout), hidden: Array.isArray(sheet.hidden) ? sheet.hidden.filter(field => known.has(field)) : [], expanded });
       }
       if (!sheets.length) continue;
@@ -1614,7 +1695,7 @@ prepareSpreadsheetRuntime();
   function paintCameraView() { placeControls(); }
   const cameraHeading = camera => '<strong>' + esc(camera.number) + '</strong><span>' + esc(camera.name) + '</span>';
   function cameraColumnSection(field) {
-    if (field.lane && !field.group) return { id: field.lane, label: setupLaneLabels[field.lane] ?? '' };
+    if (field.lane && !field.group) return { id: field.lane, label: setupLaneLabels[field.lane] ?? '', ...(foldingSetupLanes.includes(field.lane) ? { axis: field.lane } : {}) };
     if (field.group) return { id: field.group, label: axisName(field.group), axis: field.group };
     if (isAssignmentField(field.id)) return { id: 'route', label: 'REMI' };
     if (field.id === 'sync') return { id: 'sync', label: 'Sync' };
@@ -1623,7 +1704,7 @@ prepareSpreadsheetRuntime();
   }
   function flippedCameraGrid(rows, columns, deviceId, cell) {
     const layout = cameraLayout(deviceId), width = camera => layout.cameraWidths?.[camera.id] ?? 168;
-    const fields = columns.filter(column => column.id !== 'row' && !column.tool).map(({ frozen, ...field }) => ({ ...field, label: cameraSortLabels[field.id] ?? field.label }));
+    const fields = columns.filter(column => column.id !== 'row' && !column.tool && !column.gap).map(({ frozen, ...field }) => ({ ...field, label: cameraSortLabels[field.id] ?? field.label }));
     // The settings' names stay at the left (frozen, casting the shadow) and the cameras' headings at the top (pinned).
     const frozen = ' class="hc-camera-frozen" data-hubble-frozen="edge" style="left:0;--hubble-frozen-left:0px"';
     const head = '<colgroup><col style="width:' + (layout.settingWidth ?? 190) + 'px">' + rows.map(camera => '<col data-hubble-column="' + esc(camera.id) + '" data-label="Camera ' + esc(camera.number) + '" style="width:' + width(camera) + 'px">').join('') + '</colgroup>' +
@@ -2668,9 +2749,9 @@ prepareSpreadsheetRuntime();
   // ── Hubble's design on the camera sheets (Camera Configuration, REMI Matrix and each controller's sheet) ──
   // Hubble draws each cell's state (module-spreadsheet-cell-states-v1): a change its controller does not
   // have yet carries Not sent, or Pending while that controller is offline, and what an offline controller last reported
-  // is dimmed. It also draws the sheet as one lane of joined groups (module-spreadsheet-lanes-v1): a plane with no grid
-  // lines and a divider between Camera, Lens, Iris, Zoom, Focus, Source, REMI and Sync. A sheet is one row per camera with
-  // its columns grouped by topic, so it is one table, not a lane per group (DESIGN.md, Lanes).
+  // is dimmed. It also draws the sheet as lanes (module-spreadsheet-lanes-v1): planes with no grid lines. Configuration
+  // draws each group as its own lane with a gap before it, as the owner's mockup does (Dec 12, 2026; DESIGN.md, Lanes);
+  // the REMI Matrix and a controller's sheet are one lane of joined groups, with a divider between them.
   // What a camera's controller reports about it, dimmed while that controller is offline.
   const cameraReportedColumns = new Set(['control', 'cameraStatus', 'sync', 'recording', 'cameraEnabled']);
   // Hubble fits the Not sent tag to a cell too narrow for all of it (#, Port, an iris limit), over the row's tint, so
@@ -2687,22 +2768,28 @@ prepareSpreadsheetRuntime();
     }
     return state;
   }
-  /** A camera sheet is one lane, with a divider before each group of columns (the bands over them). */
+  /** A camera sheet's lanes: a divider before each group of columns (the bands over them) that is not after a gap. */
   function markCameraLane(table) {
     const marked = table.isConnected;
     table.closest('.hc-scroll')?.toggleAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, marked);
     if (marked) markLaneCells(table);
   }
-  /** Marks every cell of a table as one lane: corners at the table's, a divider at the first column of each band. */
+  /**
+   * Marks every cell of a table with its place in its lane: corners at the table's edges and at each gap (a column
+   * marked data-camera-gap, whose cells are bare sheet), and a divider at the first column of each band that joins the
+   * one before it.
+   */
   function markLaneCells(table) {
-    const total = table.querySelectorAll(':scope > colgroup > col').length || Math.max(0, ...[...table.rows].map(row => [...row.cells].reduce((sum, cell) => sum + (cell.colSpan || 1), 0)));
+    const cols = [...table.querySelectorAll(':scope > colgroup > col')];
+    const total = cols.length || Math.max(0, ...[...table.rows].map(row => [...row.cells].reduce((sum, cell) => sum + (cell.colSpan || 1), 0)));
+    const gaps = new Set(cols.flatMap((col, index) => col.hasAttribute('data-camera-gap') ? [index] : []));
     const rows = [...table.rows], last = rows.length - 1, taken = [], dividers = new Set();
     const bands = table.tHead?.querySelector('tr.hc-camera-bands');
     if (bands) {
       let index = 0;
       for (const band of bands.cells) {
         // The row number's narrow gutter joins the Camera group: no divider straight after it.
-        if (index && !band.previousElementSibling?.classList.contains('hc-camera-band-gutter')) dividers.add(index);
+        if (index && !gaps.has(index) && !gaps.has(index - 1) && !band.previousElementSibling?.classList.contains('hc-camera-band-gutter')) dividers.add(index);
         index += band.colSpan || 1;
       }
     }
@@ -2712,7 +2799,8 @@ prepareSpreadsheetRuntime();
         while (taken[rowIndex]?.[index]) index++;
         const span = cell.colSpan || 1, down = cell.rowSpan || 1;
         for (let r = rowIndex; r < rowIndex + down; r++) for (let c = index; c < index + span; c++) (taken[r] ??= [])[c] = true;
-        const words = [index === 0 ? 'start' : '', index + span >= total ? 'end' : '', rowIndex === 0 ? 'top' : '', rowIndex + down - 1 >= last ? 'bottom' : '', dividers.has(index) ? 'divider' : ''].filter(Boolean).join(' ');
+        if (gaps.has(index)) { cell.removeAttribute(SPREADSHEET_LANE_ATTRIBUTES.cell); index += span; continue; }
+        const words = [index === 0 || gaps.has(index - 1) ? 'start' : '', index + span >= total || gaps.has(index + span) ? 'end' : '', rowIndex === 0 ? 'top' : '', rowIndex + down - 1 >= last ? 'bottom' : '', dividers.has(index) ? 'divider' : ''].filter(Boolean).join(' ');
         if (cell.getAttribute(SPREADSHEET_LANE_ATTRIBUTES.cell) !== words) cell.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.cell, words);
         index += span;
       }
@@ -2840,6 +2928,17 @@ prepareSpreadsheetRuntime();
     const listeners = new AbortController();
     const sheet = { listeners, controls: null, viewport: table.closest('.hc-scroll'), strip: selectionStripOf(table), presentation: [], scale: 1 };
     cameraSheets.set(table, sheet);
+    // Hubble's zoom (ui-sheet-zoom.js) is asked for as the sheet is first drawn, before its controls load, as Devices'
+    // is: the SDK hides a sheet kept at another zoom until Hubble has laid it out at it, so it is never shown at 100%
+    // first. Its control goes in the place the sheet's toolbar keeps for it, and the zoom is kept under the sheet's
+    // name. The column handles measure in the sheet's own pixels at its zoom (sheet.scale).
+    const viewportReady = mountSpreadsheetViewport({
+      root: table, viewport: sheet.viewport, sheet: sheetZoomName(deviceId), zoomControl: sheet.strip?.querySelector('[data-sheet-zoom]') ?? table.closest('.hc-panel')?.querySelector('[data-sheet-zoom="' + CSS.escape(deviceId) + '"]') ?? undefined,
+      getFrozen: () => frozenCellsOf(table),
+      onZoom(ratio) { sheet.scale = ratio; sheet.controls?.refresh(); sheet.layout?.refresh(); },
+    });
+    const dropViewport = () => void viewportReady.then(view => view.dispose(), () => {});
+    viewportReady.catch(() => {});
 
     function indexSheet() {
       const flipped = cameraSheetView(deviceId) === 'columns';
@@ -2866,7 +2965,7 @@ prepareSpreadsheetRuntime();
       providers.clear();
       markCameraLane(table);
     }
-    if (!table.isConnected || listeners.signal.aborted) return;
+    if (!table.isConnected || listeners.signal.aborted) { dropViewport(); return; }
     table.dataset.cvStates = 'hubble';
     indexSheet();
 
@@ -2984,10 +3083,11 @@ prepareSpreadsheetRuntime();
         spreadsheetUnavailable = true;
         toast(error.message);
       }
+      dropViewport();
       return;
     }
     const controls = sheet.controls;
-    if (!table.isConnected || listeners.signal.aborted) { controls.dispose(); return; }
+    if (!table.isConnected || listeners.signal.aborted) { controls.dispose(); dropViewport(); return; }
     followSheetTextSize(controls, table, () => cameraLayout(deviceId).textSize ?? 13);
     listeners.signal.addEventListener('abort', () => forgetSheetTextSize(controls), { once: true });
     const activeCellObserver = new MutationObserver(() => {
@@ -3014,13 +3114,7 @@ prepareSpreadsheetRuntime();
     sheet.refresh();
     const presentation = await Promise.all([
       mountSpreadsheetColumnEditor({ root: sheet.strip.querySelector('[data-camera-columns]'), getItems: () => cameraColumnItems(deviceId), onVisibilityChange: (id, visible) => changeCameraVisibility(deviceId, [{ id, visible }]), onVisibilityChanges: changes => changeCameraVisibility(deviceId, changes), ...cameraColumnSectionHandlers(deviceId) }),
-      // Hubble's zoom (ui-sheet-zoom.js): its control in the place the sheet's toolbar keeps for it, and the zoom kept
-      // under the sheet's name. The column handles measure in the sheet's own pixels at its zoom (sheet.scale).
-      mountSpreadsheetViewport({
-        root: table, viewport: sheet.viewport, sheet: sheetZoomName(deviceId), zoomControl: sheet.strip.querySelector('[data-sheet-zoom]') ?? table.closest('.hc-panel')?.querySelector('[data-sheet-zoom="' + CSS.escape(deviceId) + '"]') ?? undefined,
-        getFrozen: () => frozenCellsOf(table),
-        onZoom(ratio) { sheet.scale = ratio; controls.refresh(); sheet.layout?.refresh(); },
-      }),
+      viewportReady,
     ]);
     if (listeners.signal.aborted) { presentation.forEach(control => control.dispose()); return; }
     sheet.presentation = presentation;
@@ -3244,6 +3338,9 @@ prepareSpreadsheetRuntime();
   let remiByController = false;
   // Configuration's two parts, each open or folded (ui-configuration.js). Where the page is, so it is this copy's own.
   const configurationParts = { cameras: true, devices: true };
+  // How tall the Devices part is, in px, once the line between the parts has been dragged; null until then, when the
+  // devices take what their rows need up to under half the work area (ui-configuration.js). Kept with the folds.
+  let devicesPartHeight = null;
   const queuedSends = new Set();
   const routeErrors = new Map();
   // A camera with no Source yet isn't on any controller, so it is only ever saved with the page.
@@ -4511,13 +4608,14 @@ prepareSpreadsheetRuntime();
     paintPendingSends();
     if (save) remember();
   };
-  const saveRemiView = () => ({ panelOpen: pendingSendsOpen, byController: remiByController, parts: { ...configurationParts }, unassigned: cameras.filter(unassigned).map(plainRow), devices: { ...deviceSheet },
+  const saveRemiView = () => ({ panelOpen: pendingSendsOpen, byController: remiByController, parts: { ...configurationParts }, ...(devicesPartHeight === null ? {} : { devicesHeight: devicesPartHeight }), unassigned: cameras.filter(unassigned).map(plainRow), devices: { ...deviceSheet },
     ignored: [...ignoredControllers].filter(serial => !devices.some(d => d.serial === serial)).slice(0, 256), notOurs: [...notOursControllers].filter(serial => !devices.some(d => d.serial === serial)).slice(0, 256), cleared: saveClearedFromWorkspace() });
   function restoreRemiView(data) {
     const view = data.remiView, saved = Array.isArray(view?.unassigned) ? view.unassigned.filter(row => typeof row?.id === 'string' && row.device === '') : [];
     pendingSendsOpen = view?.panelOpen === true;
     remiByController = view?.byController === true;
     for (const part of Object.keys(configurationParts)) configurationParts[part] = view?.parts?.[part] !== false;
+    devicesPartHeight = typeof view?.devicesHeight === 'number' && Number.isFinite(view.devicesHeight) && view.devicesHeight > 0 ? Math.round(view.devicesHeight) : null;
     ignoredControllers.clear();
     for (const serial of Array.isArray(view?.ignored) ? view.ignored : []) if (typeof serial === 'string' && serial && serial.length <= 160) ignoredControllers.add(serial);
     notOursControllers.clear();
@@ -11500,21 +11598,24 @@ prepareSpreadsheetRuntime();
       onEditEnd() { if (panelRedrawQueued) queueMicrotask(redrawPanelSettings); },
       onError: error => toast(error.message),
     };
+    // The sheet zooms in its one scroller, as the other sheets do (ui-sheet-zoom.js): Hubble's control first in the tab's
+    // view tools, a pinch or Control-scroll over it, and the zoom Hubble keeps for it. The settings' names stay put. The
+    // control comes before Layout, as it comes before Rows and Columns on the camera sheets: the toolbar's arrow keys go
+    // round inside a segmented control and never past it, so nothing after Layout could be reached from the keyboard.
+    // The zoom is asked for as the sheet is drawn, before its controls load, as on Devices: the SDK hides a sheet kept at
+    // another zoom until Hubble has laid it out at it, so a tab opened while the controls load never shows it at 100%.
+    const table = host.querySelector('table.cv-panel-grid');
+    const viewportReady = mountSpreadsheetViewport({
+      root: table, viewport: host, sheet: sheetZoomName('panel-settings'), zoomControl: panelSection.querySelector('[data-sheet-zoom="panel-settings"]') ?? undefined,
+      getFrozen: () => frozenCellsOf(table),
+      onZoom() { panelControls?.refresh(); },
+    }).catch(error => { toast(error.message); return null; });
     try {
       panelControls = await mountSpreadsheetControls({ ...options, history: true });
       followSheetTextSize(panelControls, host);
     } catch (error) { toast(error.message); }
     panelControls?.refresh();
-    // The sheet zooms in its one scroller, as the other sheets do (ui-sheet-zoom.js): Hubble's control first in the tab's
-    // view tools, a pinch or Control-scroll over it, and the zoom Hubble keeps for it. The settings' names stay put. The
-    // control comes before Layout, as it comes before Rows and Columns on the camera sheets: the toolbar's arrow keys go
-    // round inside a segmented control and never past it, so nothing after Layout could be reached from the keyboard.
-    const table = host.querySelector('table.cv-panel-grid');
-    panelViewport = await mountSpreadsheetViewport({
-      root: table, viewport: host, sheet: sheetZoomName('panel-settings'), zoomControl: panelSection.querySelector('[data-sheet-zoom="panel-settings"]') ?? undefined,
-      getFrozen: () => frozenCellsOf(table),
-      onZoom() { panelControls?.refresh(); },
-    }).catch(error => { toast(error.message); return null; });
+    panelViewport = await viewportReady;
   }
   function initializePanelSettingsTab() {
     const nav = root.querySelector('.hc-tabs'), main = root.querySelector('.hc-main');
@@ -12063,6 +12164,91 @@ prepareSpreadsheetRuntime();
     '<button type="button" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="toggle-part:' + part + '" data-action="toggle-part" data-part="' + part + '" aria-expanded="true" aria-controls="' + partBodyId[part] + '" aria-label="Fold ' + partNames[part] + '">' + icon('chevron-down') + '</button>' +
     '<h2 class="cv-part-name" data-hubble-strip-title data-hubble-count="0" data-role="' + part + '-part-name">' + partNames[part] + '</h2><span data-hubble-strip-text data-role="' + part + '-part-summary"></span><span data-hubble-spacer></span></div>';
   const partGroup = part => $(part === 'cameras' ? 'setup-group' : 'device-sheet-group');
+  // ── The line between the cameras and the devices (asked Dec 14, 2026) ──
+  // "I need to be able to move devices and cameras divider just like I can with advanced buttons": a bar across the page
+  // with a grip, as the Button Matrix's Advanced action panel has, dragged up or down. Up gives the devices more room,
+  // down gives it to the cameras. Arrow Up and Down move it 24px, as the panel's do, Home and End to its ends, and a
+  // double-click puts it back where the page puts it (the devices taking what their rows need, up to under half).
+  // Where it is left is kept with the folds, so the page opens with it there. It shows while Cameras is open; folding
+  // Devices leaves it where it is.
+  const DIVIDER_STEP = 24, DEVICES_MIN = 96, CAMERAS_MIN = 132;
+  const partsDivider = () => root.querySelector('.cv-parts-divider');
+  /** The tallest the devices can be: the work area less the line, the cameras' least and anything else in between. */
+  function devicesMaxHeight() {
+    const divider = partsDivider(), list = divider?.parentElement;
+    if (!list) return DEVICES_MIN;
+    let taken = divider.offsetHeight + CAMERAS_MIN;
+    for (const child of list.children) if (child !== divider && child !== partGroup('devices') && child !== partGroup('cameras') && !child.hidden) taken += child.offsetHeight;
+    return Math.max(DEVICES_MIN, list.clientHeight - taken);
+  }
+  // Folding Devices hides its rows and leaves its line and this bar where they were (asked Dec 14, 2026: "when i
+  // collapse the devices the divider moves up, it shouldn't it should stay in the same spot"). Folded, the part keeps the
+  // height it had: the one the bar was left at, or, if it was never moved, the height it had as it folded (not saved).
+  let devicesFoldHeight = null;
+  function foldedDevicesHeight() {
+    const list = partGroup('devices').parentElement, box = list.getBoundingClientRect(), style = getComputedStyle(list);
+    const end = box.bottom - parseFloat(style.borderBottomWidth) - parseFloat(style.paddingBottom);
+    return Math.round(end - partGroup('devices').getBoundingClientRect().top);
+  }
+  const clampDevicesHeight = height => Math.round(Math.min(devicesMaxHeight(), Math.max(DEVICES_MIN, height)));
+  function paintPartsDivider() {
+    const divider = partsDivider(), group = partGroup('devices');
+    if (!divider || !group) return;
+    const shown = configurationParts.cameras !== false, folded = configurationParts.devices === false;
+    const kept = devicesPartHeight ?? (folded ? devicesFoldHeight : null), sized = shown && kept !== null;
+    if (divider.hidden === shown) divider.hidden = !shown;
+    divider.parentElement.toggleAttribute('data-devices-sized', sized);
+    const height = sized ? kept + 'px' : '';
+    if (group.style.height !== height) group.style.height = height;
+    const now = Math.round(sized ? kept : group.getBoundingClientRect().height);
+    setAttr(divider, 'aria-valuenow', String(now));
+    setAttr(divider, 'aria-valuemin', String(DEVICES_MIN));
+    setAttr(divider, 'aria-valuemax', String(Math.round(devicesMaxHeight())));
+    setAttr(divider, 'aria-valuetext', 'Devices ' + now + ' pixels tall');
+  }
+  function setDevicesHeight(height, save) {
+    const next = height === null ? null : clampDevicesHeight(height);
+    if (next !== devicesPartHeight) { devicesPartHeight = next; paintPartsDivider(); }
+    if (save) remember();
+  }
+  function beginPartsDrag(event) {
+    const divider = event.target.closest?.('.cv-parts-divider');
+    if (!divider || event.button !== 0) return;
+    event.preventDefault();
+    const pointerId = event.pointerId, startY = event.clientY, startHeight = partGroup('devices').getBoundingClientRect().height;
+    let dragging = false;
+    divider.setPointerCapture?.(pointerId);
+    const move = moveEvent => {
+      if (moveEvent.pointerId !== pointerId) return;
+      const distance = startY - moveEvent.clientY;
+      if (!dragging && Math.abs(distance) < 4) return;
+      if (!dragging) { dragging = true; divider.setAttribute('data-dragging', 'true'); }
+      setDevicesHeight(startHeight + distance, false);
+    };
+    const finish = finishEvent => {
+      if (finishEvent && finishEvent.pointerId !== undefined && finishEvent.pointerId !== pointerId) return;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+      window.removeEventListener('blur', finish);
+      divider.removeAttribute('data-dragging');
+      if (dragging) remember();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+    window.addEventListener('blur', finish);
+  }
+  root.addEventListener('pointerdown', beginPartsDrag);
+  root.addEventListener('dblclick', event => { if (event.target.closest?.('.cv-parts-divider')) setDevicesHeight(null, true); });
+  root.addEventListener('keydown', event => {
+    if (!event.target.matches?.('.cv-parts-divider')) return;
+    const now = partGroup('devices').getBoundingClientRect().height;
+    const next = { ArrowUp: now + DIVIDER_STEP, ArrowDown: now - DIVIDER_STEP, Home: DEVICES_MIN, End: devicesMaxHeight() }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    setDevicesHeight(next, true);
+  });
   function paintConfigurationParts() {
     for (const part of Object.keys(partNames)) {
       const group = partGroup(part), open = configurationParts[part] !== false, button = group?.querySelector('[data-action="toggle-part"]');
@@ -12073,6 +12259,7 @@ prepareSpreadsheetRuntime();
       const glyph = open ? 'chevron-down' : 'chevron-right';
       if (button.dataset.glyph !== glyph) { button.dataset.glyph = glyph; button.innerHTML = icon(glyph); icons(); }
     }
+    paintPartsDivider();
   }
   function buildConfigurationPage() {
     const tabButton = root.querySelector('#hc-tab-cameras'), panel = root.querySelector('#hc-setup'), strip = panel.querySelector('.cv-strip'), list = panel.querySelector('.hc-controller-list');
@@ -12098,6 +12285,7 @@ prepareSpreadsheetRuntime();
     $('device-sheet').id = partBodyId.devices;
     list.classList.add('cv-config-parts');
     list.append(devicesGroup);
+    devicesGroup.insertAdjacentHTML('beforebegin', '<div class="cv-parts-divider" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Resize Cameras and Devices" aria-controls="' + partBodyId.devices + '" title="Drag to give Cameras or Devices more room; double-click to put it back"><span aria-hidden="true"></span></div>');
     const devicesHead = devicesGroup.querySelector('.cv-part-head'), undoRemoval = $('devices-strip').querySelector('[data-action="undo-remove-device"]');
     if (undoRemoval) { const group = document.createElement('div'); group.setAttribute('data-hubble-group', ''); group.append(undoRemoval); devicesHead.append(group); }
     // The page has one text size, and its control is on the toolbar with the cameras' zoom (ui-text-size.js). The
@@ -12165,6 +12353,10 @@ prepareSpreadsheetRuntime();
     const button = event.target.closest?.('button[data-action="toggle-part"]');
     if (!button) return;
     const part = button.dataset.part;
+    // Devices folding keeps the height it has now, so its line stays where it is (see devicesFoldHeight).
+    // It is measured to the end of the parts' box, not its own end: with the bar never moved the cameras take only what their
+    // rows need, and folded, the cameras take the rest, which would move the line by the room left under the devices.
+    if (part === 'devices') devicesFoldHeight = configurationParts.devices !== false ? foldedDevicesHeight() : null;
     configurationParts[part] = configurationParts[part] === false;
     paintConfigurationParts();
     // A sheet shown again is measured again: its pinned headings and frozen columns are laid out for its box.

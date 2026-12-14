@@ -137,9 +137,10 @@ test('a lane is dragged by its header, and its place is saved with the project',
   const f = await open(page, request);
   expect(await lanes(f)).toEqual(['camera', 'controller', 'remi', 'control', 'lens', 'iris', 'zoom', 'focus', 'sync']);
   const head = (lane: string) => setup(f).locator('thead th[data-camera-lane="' + lane + '"]');
-  const from = (await head('remi').boundingBox())!, to = (await head('lens').boundingBox())!;
+  // A lane is held by its name: the collapse box before it is a button of its own.
+  const from = (await head('remi').locator('.hubble-spreadsheet-lane-name').boundingBox())!, to = (await head('lens').boundingBox())!;
   // Hold, then drag, as an action column of the Button Matrix is moved.
-  await page.mouse.move(from.x + 20, from.y + from.height / 2);
+  await page.mouse.move(from.x + 10, from.y + from.height / 2);
   await page.mouse.down();
   await page.waitForTimeout(700);
   await page.mouse.move(from.x + 60, from.y + from.height / 2, { steps: 4 });
@@ -160,8 +161,8 @@ test('a lane is dragged by its header, and its place is saved with the project',
 test('⌘Z puts a dragged lane back', async ({ page, request }) => {
   const f = await open(page, request);
   const head = (lane: string) => setup(f).locator('thead th[data-camera-lane="' + lane + '"]');
-  const from = (await head('controller').boundingBox())!, to = (await head('control').boundingBox())!;
-  await page.mouse.move(from.x + 20, from.y + from.height / 2);
+  const from = (await head('controller').locator('.hubble-spreadsheet-lane-name').boundingBox())!, to = (await head('control').boundingBox())!;
+  await page.mouse.move(from.x + 10, from.y + from.height / 2);
   await page.mouse.down();
   await page.waitForTimeout(700);
   await page.mouse.move(from.x + 60, from.y + from.height / 2, { steps: 4 });

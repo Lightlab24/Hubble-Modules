@@ -29,7 +29,8 @@ function configurationPlan(): Plan {
     axisGroupsByDevice: { '__camera-setup__': { iris: true, zoom: false, focus: true } },
     // Cameras with no device yet are kept with the page's state. One waits on a planned RIO, one says RCP and has none.
     // A found device said to be another production's is left out of what Discover finds, for this project.
-    remiView: { notOurs: ['CY-RIO-9-99'], unassigned: [
+    // Where the line between Cameras and Devices was left (Dec 14, 2026): the Devices part's height.
+    remiView: { notOurs: ['CY-RIO-9-99'], devicesHeight: 312, unassigned: [
       { id: 'new-camera-a', device: '', number: '3', name: 'Jib', model: 'Venice-IP', isNew: true, pending: true, blankDevice: 'blank-rio-3', dirty: ['number', 'name'] },
       { id: 'new-camera-b', device: '', number: '4', name: 'Crane', model: 'Choose model…', isNew: true, pending: true, wantedKind: 'RCP', dirty: ['number', 'name'] },
     ] },
@@ -85,6 +86,8 @@ test('a saved project keeps what Configuration saves, and a new project keeps it
   assert.deepEqual(content.cameraLayouts['__camera-setup__'].hiddenGroups, ['control', 'sync']);
   assert.equal(content.remiView.unassigned, undefined);
   assert.equal(content.remiView.notOurs, undefined);
+  // The page's layout comes along, the line between the parts with it.
+  assert.equal(content.remiView.devicesHeight, 312);
   assert.deepEqual(started.cameras, []);
 });
 

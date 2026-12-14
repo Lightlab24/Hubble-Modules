@@ -62,6 +62,21 @@ still hears "Not sent. Waiting for RIO 2", a change not sent for another reason 
 with no controller yet that waits for a planned box or the Master RCP still says **Waiting**, which means something
 else. The result codes underneath are unchanged, so saved workspaces read as before.
 
+Also in 0.9.0, the line between Configuration's **Cameras** and **Devices** moves (asked Dec 14, 2026: "I need to be
+able to move devices and cameras divider just like I can with advanced buttons"). It is a bar with a grip, as the Button
+Matrix's Advanced action panel has: drag it up for more devices, down for more cameras; with it focused, Arrow Up and Down
+move it 24px, Home and End to its ends; a double-click puts it back where the page puts it. Where it is left is saved
+with the page's folds (`remiView.devicesHeight`), so the page opens with it there. It shows while Cameras is open, and
+folding Devices leaves it and the Devices line where they were.
+On a Hubble from Dec 14, 2026 a change not sent is Hubble's yellow highlight on the cell, not a tag, so a new camera's
+name shows in full.
+
+Also in 0.9.0, a sheet kept at another zoom no longer shows at 100% first. Camera Configuration, the REMI Matrix, each
+controller's sheet and Panel settings asked Hubble for their kept zoom only once its spreadsheet controls had loaded, so
+while they loaded the sheet was drawn at 100% and then jumped to its zoom (97 frames with the controls 800 ms late). Each
+now asks as it is first drawn, as Devices always did, and Hubble keeps it hidden until it is laid out at its zoom.
+`e2e/zoom-flash.spec.ts` checks every drawn frame with the controls, the requests or HubDash's zoom answer held late.
+
 From 0.8.3 a camera's **#** and **Camera name** stay frozen at the left of a camera sheet when they wait under Not sent, with the
 row's eye and bin beside them (Dec 11, 2026, on 0.8.2: "the trash icon is going over EVERYTHING else"). A cell too narrow
 for Hubble's Not sent tag, # always and a Camera name narrowed below 130 px, is marked with the Not sent fill and a corner
@@ -104,6 +119,14 @@ still checked when the page opens, and on an older Hubble the page looks as it d
   lines, a divider before each group of columns, column names in field-name grey, and Hubble's cell states: a change
   carries **Not sent**, or **Pending** while its controller is offline, and what an offline controller last reported is
   dimmed. Defaults' two tables are lanes too, and Projects, Firmware and Support capture's lists are one plane each.
+- **Configuration's camera sheet** (0.9.0) draws each group as its own lane, as the owner's mockup does (Dec 12, 2026;
+  "it was more about the lanes", Dec 14): Camera, Controller, REMI, Control, Lens, Iris, Zoom, Focus and Sync each have
+  rounded corners and a 12px gap before them, under Hubble's lane header with its bold name and collapse box. Camera, REMI,
+  Control and Lens now fold as Iris, Zoom and Focus do, saying how many more columns they hold: folded, Camera keeps its
+  model and address (the number and name always stay), REMI its Master RCP, Control its Control and Enabled, and Lens its
+  model, and the header's right-click menu picks what stays. They open unfolded, so nothing that was shown is hidden;
+  the fold and what stays are saved with the sheet. Controller and Sync keep every column, so their box is grayed. In
+  Cameras in columns the folds are on the section rows. The REMI Matrix and a controller's sheet are still one lane.
 - **Panel settings:** a section's heading (Panel, System › Settings) is a row of the lanes, so each RCP's lane runs on
   unbroken from its header to its footer.
 - **Colours that mean something are Hubble's:** Online, warnings, failures, the Not sent fill and the selected row. The
