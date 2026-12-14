@@ -1,0 +1,118 @@
+import { test, expect, type Page, type APIRequestContext, type FrameLocator } from '@playwright/test';
+
+// Configuration's camera sheet as the owner's mockup draws it (Dec 12, 2026; "it was more about the lanes", Dec 14):
+// each group of columns is its own lane, a plane with rounded corners and 12px of bare sheet before it, under a bold
+// header that Hubble draws with the lane's collapse box and, folded, how many more columns it holds. Camera, REMI,
+// Control and Lens fold as Iris, Zoom and Focus do; Controller and Sync keep every column. Real clicks on the preview's
+// simulated rig.
+const ui = (page: Page) => page.frameLocator('iframe');
+const setup = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
+const grid = (f: FrameLocator) => setup(f).locator('table[role="grid"]');
+const head = (f: FrameLocator, lane: string) => setup(f).locator('thead tr.hc-camera-bands th[data-camera-lane="' + lane + '"]');
+const box = (f: FrameLocator, lane: string) => head(f, lane).locator('button.hubble-action-disclosure-button');
+const column = (f: FrameLocator, field: string) => setup(f).locator('col[data-hubble-column="' + field + '"]');
+const settled = (request: APIRequestContext) => expect.poll(async () => (await (await request.get('/__inspect')).json()).planSavePending).toBe(0);
+const rpc = (request: APIRequestContext) => async (commandId: string, value: unknown = null) => (await (await request.post('/__rpc', { data: { commandId, value } })).json()).result;
+const savedContent = async (request: APIRequestContext) => (await rpc(request)('read-plan')).plan.uiState?.privateContent ?? {};
+const lanes = ['camera', 'controller', 'remi', 'control', 'lens', 'iris', 'zoom', 'focus', 'sync'];
+
+async function open(page: Page, request: APIRequestContext) {
+  await request.post('/__reset', { data: { sample: false, remi: true } });
+  await page.goto('/');
+  const f = ui(page);
+  await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  await settled(request);
+  await expect(grid(f)).toBeVisible();
+  for (const lane of lanes) await expect(head(f, lane).locator('.hubble-spreadsheet-lane-header')).toBeVisible();
+  return f;
+}
+
+test('every group is its own lane, with bare sheet between, and its header names it in bold', async ({ page, request }) => {
+  const f = await open(page, request);
+  // A gap before every lane after Camera, in every row: the header row, the column names and each camera.
+  const table = grid(f);
+  const perRow = await table.evaluate(element => [...(element as HTMLTableElement).rows].map(row => row.querySelectorAll(':scope > [data-hubble-lane-gap]').length));
+  expect(new Set(perRow)).toEqual(new Set([lanes.length - 1]));
+  // A gap is the bare sheet, 12px wide; a lane is the plane. Its corners are rounded where it meets a gap.
+  const look = await table.evaluate(element => {
+    const row = (element as HTMLTableElement).tBodies[0].rows[0], gap = row.querySelector('[data-hubble-lane-gap]') as HTMLElement;
+    const before = gap.previousElementSibling as HTMLElement, after = gap.nextElementSibling as HTMLElement;
+    const header = (element as HTMLTableElement).tHead!.rows[0].querySelector('th[data-camera-lane="controller"]') as HTMLElement;
+    return {
+      gapWidth: Math.round(gap.getBoundingClientRect().width), gapBackground: getComputedStyle(gap).backgroundColor,
+      laneBackground: getComputedStyle(after).backgroundColor, beforeMark: before.getAttribute('data-hubble-lane'), afterMark: after.getAttribute('data-hubble-lane'),
+      headerMark: header.getAttribute('data-hubble-lane'), headerRadius: getComputedStyle(header).borderTopLeftRadius,
+    };
+  });
+  expect(look.gapWidth).toBe(12);
+  expect(look.gapBackground).not.toBe(look.laneBackground);
+  expect(look.beforeMark).toContain('end');
+  expect(look.afterMark).toContain('start');
+  expect(look.headerMark).toBe('start end top');
+  expect(look.headerRadius).not.toBe('0px');
+  // The name is Hubble's lane name: bold.
+  const name = head(f, 'controller').locator('.hubble-spreadsheet-lane-header');
+  await expect(name).toContainText('Controller');
+  expect(Number(await name.evaluate(element => getComputedStyle(element.querySelector('[class*="name"]') ?? element).fontWeight))).toBeGreaterThanOrEqual(600);
+  await page.screenshot({ path: test.info().outputPath('configuration-lanes.png'), clip: { x: 0, y: 0, width: 1600, height: 620 } });
+});
+
+test('Camera, REMI, Control and Lens fold, say how many more they hold, and open again', async ({ page, request }) => {
+  const f = await open(page, request);
+  // They open unfolded: every column the sheet showed before is still there.
+  for (const field of ['port', 'login', 'password', 'priority', 'recording', 'cameraStatus', 'connection']) await expect(column(f, field)).toHaveCount(1);
+  // Controller and Sync have nothing to hide: their box is grayed.
+  await expect(box(f, 'controller')).toBeDisabled();
+  await expect(box(f, 'sync')).toBeDisabled();
+  // Folded as the mockup draws them: Camera keeps its model and address, Control its Control and Enabled, Lens its model.
+  for (const lane of ['camera', 'control', 'lens']) await box(f, lane).click();
+  for (const field of ['number', 'name', 'model', 'ip', 'control', 'cameraEnabled', 'lens']) await expect(column(f, field)).toHaveCount(1);
+  for (const field of ['port', 'login', 'password', 'priority', 'recording', 'cameraStatus', 'connection']) await expect(column(f, field)).toHaveCount(0);
+  await expect(head(f, 'camera')).toContainText('+3');
+  await expect(head(f, 'control')).toContainText('+3');
+  await expect(head(f, 'lens')).toContainText('+1');
+  await expect(box(f, 'camera')).toHaveAttribute('aria-expanded', 'false');
+  await settled(request);
+  // The fold is saved with the sheet's layout, as an axis's is, and a reload keeps it.
+  expect((await savedContent(request)).axisGroupsByDevice?.['__camera-setup__']?.camera).toBe(false);
+  await page.reload();
+  await expect(grid(ui(page))).toBeVisible();
+  await expect(column(ui(page), 'port')).toHaveCount(0);
+  // A second press opens it: Port, Username and Password come back, and the count goes.
+  await box(ui(page), 'camera').click();
+  for (const field of ['port', 'login', 'password']) await expect(column(ui(page), field)).toHaveCount(1);
+  await expect(head(ui(page), 'camera')).not.toContainText('+3');
+});
+
+test('what a folded lane keeps is picked from its header’s menu and saved', async ({ page, request }) => {
+  const f = await open(page, request);
+  await box(f, 'camera').click();
+  // Right-click Camera's header, Shown when collapsed, and untick Camera model: the folded lane drops it and holds 4 more.
+  await head(f, 'camera').locator('.hubble-spreadsheet-lane-header').click({ button: 'right' });
+  await f.getByRole('menuitem', { name: /Shown when collapsed/ }).click();
+  await f.getByRole('menuitemcheckbox', { name: 'Camera model' }).click();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(column(f, 'model')).toHaveCount(0);
+  await expect(column(f, 'ip')).toHaveCount(1);
+  await expect(head(f, 'camera')).toContainText('+4');
+  await settled(request);
+  expect((await savedContent(request)).cameraLayouts?.['__camera-setup__']?.groups?.camera?.collapsed).toEqual(['ip']);
+  await page.reload();
+  await expect(grid(ui(page))).toBeVisible();
+  await expect(column(ui(page), 'model')).toHaveCount(0);
+  await expect(head(ui(page), 'camera')).toContainText('+4');
+});
+
+test('cameras in columns keep each lane’s fold on its section', async ({ page, request }) => {
+  const f = await open(page, request);
+  await f.getByRole('radio', { name: 'Cameras in columns' }).click();
+  const sections = setup(f).locator('tr.hc-camera-section-row');
+  await expect(sections.first()).toBeVisible();
+  // No gap turns into a row, and Camera's section holds its fold: opening it brings Port back.
+  await expect(setup(f).locator('[data-hubble-lane-gap]')).toHaveCount(0);
+  await expect(setup(f).locator('tr[data-setting="port"]')).toHaveCount(1);
+  await sections.filter({ hasText: 'Camera' }).first().getByRole('button', { name: 'Collapse Camera' }).click();
+  await expect(setup(f).locator('tr[data-setting="port"]')).toHaveCount(0);
+  await expect(setup(f).locator('tr[data-setting="model"]')).toHaveCount(1);
+});

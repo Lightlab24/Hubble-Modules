@@ -104,6 +104,14 @@ still checked when the page opens, and on an older Hubble the page looks as it d
   lines, a divider before each group of columns, column names in field-name grey, and Hubble's cell states: a change
   carries **Not sent**, or **Pending** while its controller is offline, and what an offline controller last reported is
   dimmed. Defaults' two tables are lanes too, and Projects, Firmware and Support capture's lists are one plane each.
+- **Configuration's camera sheet** (0.9.0) draws each group as its own lane, as the owner's mockup does (Dec 12, 2026;
+  "it was more about the lanes", Dec 14): Camera, Controller, REMI, Control, Lens, Iris, Zoom, Focus and Sync each have
+  rounded corners and a 12px gap before them, under Hubble's lane header with its bold name and collapse box. Camera, REMI,
+  Control and Lens now fold as Iris, Zoom and Focus do, saying how many more columns they hold: folded, Camera keeps its
+  model and address (the number and name always stay), REMI its Master RCP, Control its Control and Enabled, and Lens its
+  model, and the header's right-click menu picks what stays. They open unfolded, so nothing that was shown is hidden;
+  the fold and what stays are saved with the sheet. Controller and Sync keep every column, so their box is grayed. In
+  Cameras in columns the folds are on the section rows. The REMI Matrix and a controller's sheet are still one lane.
 - **Panel settings:** a section's heading (Panel, System › Settings) is a row of the lanes, so each RCP's lane runs on
   unbroken from its header to its footer.
 - **Colours that mean something are Hubble's:** Online, warnings, failures, the Not sent fill and the selected row. The

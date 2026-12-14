@@ -42,18 +42,22 @@ test('lane headers, bands and section headings are the Button Matrix’s lane he
   }
   await expect(deviceHeads.first().locator('.hubble-spreadsheet-lane-header')).toHaveCount(1);
 
-  // Configuration's cameras: one row of lane headers, Iris, Zoom and Focus among them with Hubble's group control in
-  // theirs, and the field names pinned one lane header down.
+  // Configuration's cameras: one row of lane headers, each lane's holding Hubble's group control (its own lane, with a
+  // gap of bare sheet before it), and the field names pinned one lane header down.
   await f.locator('[data-tab="setup"]').click();
   const setup = f.locator('[data-controller="__camera-setup__"] table');
-  const bands = setup.locator('tr.hc-camera-bands > th');
+  const bands = setup.locator('tr.hc-camera-bands > th:not([data-hubble-lane-gap])');
   await expect(bands.nth(1)).toHaveText('Camera');
   for (const band of await bands.all()) {
     await expect(band).toHaveAttribute('data-hubble-lane-header', '');
     await expect.poll(() => height(band)).toBe(38);
   }
-  expect(await look(bands.nth(1))).toEqual({ padding: '8px 8px', ...laneName });
+  for (const band of await setup.locator('tr.hc-camera-bands > th[data-camera-lane]').all()) {
+    await expect(band.locator('.hubble-spreadsheet-lane-header')).toHaveCount(1);
+    expect((await look(band)).padding).toBe('0px 0px');
+  }
   await expect(bands).toHaveText(['', 'Camera', 'Controller', 'REMI', 'Control', 'Lens', /^Iris/, /^Zoom/, /^Focus/, 'Sync']);
+  await expect(setup.locator('tr.hc-camera-bands > th[data-hubble-lane-gap]')).toHaveCount(8);
   const group = setup.locator('th[data-camera-lane="iris"]');
   await expect(group.locator('.hubble-spreadsheet-lane-header')).toHaveCount(1);
   await expect(group).toHaveAttribute('data-hubble-lane-header', '');

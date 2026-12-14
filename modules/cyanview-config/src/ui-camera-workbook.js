@@ -9,9 +9,9 @@
   // ── Hubble's design on the camera sheets (Camera Configuration, REMI Matrix and each controller's sheet) ──
   // Hubble draws each cell's state (module-spreadsheet-cell-states-v1): a change its controller does not
   // have yet carries Not sent, or Pending while that controller is offline, and what an offline controller last reported
-  // is dimmed. It also draws the sheet as one lane of joined groups (module-spreadsheet-lanes-v1): a plane with no grid
-  // lines and a divider between Camera, Lens, Iris, Zoom, Focus, Source, REMI and Sync. A sheet is one row per camera with
-  // its columns grouped by topic, so it is one table, not a lane per group (DESIGN.md, Lanes).
+  // is dimmed. It also draws the sheet as lanes (module-spreadsheet-lanes-v1): planes with no grid lines. Configuration
+  // draws each group as its own lane with a gap before it, as the owner's mockup does (Dec 12, 2026; DESIGN.md, Lanes);
+  // the REMI Matrix and a controller's sheet are one lane of joined groups, with a divider between them.
   // What a camera's controller reports about it, dimmed while that controller is offline.
   const cameraReportedColumns = new Set(['control', 'cameraStatus', 'sync', 'recording', 'cameraEnabled']);
   // Hubble fits the Not sent tag to a cell too narrow for all of it (#, Port, an iris limit), over the row's tint, so
@@ -28,22 +28,28 @@
     }
     return state;
   }
-  /** A camera sheet is one lane, with a divider before each group of columns (the bands over them). */
+  /** A camera sheet's lanes: a divider before each group of columns (the bands over them) that is not after a gap. */
   function markCameraLane(table) {
     const marked = table.isConnected;
     table.closest('.hc-scroll')?.toggleAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, marked);
     if (marked) markLaneCells(table);
   }
-  /** Marks every cell of a table as one lane: corners at the table's, a divider at the first column of each band. */
+  /**
+   * Marks every cell of a table with its place in its lane: corners at the table's edges and at each gap (a column
+   * marked data-camera-gap, whose cells are bare sheet), and a divider at the first column of each band that joins the
+   * one before it.
+   */
   function markLaneCells(table) {
-    const total = table.querySelectorAll(':scope > colgroup > col').length || Math.max(0, ...[...table.rows].map(row => [...row.cells].reduce((sum, cell) => sum + (cell.colSpan || 1), 0)));
+    const cols = [...table.querySelectorAll(':scope > colgroup > col')];
+    const total = cols.length || Math.max(0, ...[...table.rows].map(row => [...row.cells].reduce((sum, cell) => sum + (cell.colSpan || 1), 0)));
+    const gaps = new Set(cols.flatMap((col, index) => col.hasAttribute('data-camera-gap') ? [index] : []));
     const rows = [...table.rows], last = rows.length - 1, taken = [], dividers = new Set();
     const bands = table.tHead?.querySelector('tr.hc-camera-bands');
     if (bands) {
       let index = 0;
       for (const band of bands.cells) {
         // The row number's narrow gutter joins the Camera group: no divider straight after it.
-        if (index && !band.previousElementSibling?.classList.contains('hc-camera-band-gutter')) dividers.add(index);
+        if (index && !gaps.has(index) && !gaps.has(index - 1) && !band.previousElementSibling?.classList.contains('hc-camera-band-gutter')) dividers.add(index);
         index += band.colSpan || 1;
       }
     }
@@ -53,7 +59,8 @@
         while (taken[rowIndex]?.[index]) index++;
         const span = cell.colSpan || 1, down = cell.rowSpan || 1;
         for (let r = rowIndex; r < rowIndex + down; r++) for (let c = index; c < index + span; c++) (taken[r] ??= [])[c] = true;
-        const words = [index === 0 ? 'start' : '', index + span >= total ? 'end' : '', rowIndex === 0 ? 'top' : '', rowIndex + down - 1 >= last ? 'bottom' : '', dividers.has(index) ? 'divider' : ''].filter(Boolean).join(' ');
+        if (gaps.has(index)) { cell.removeAttribute(SPREADSHEET_LANE_ATTRIBUTES.cell); index += span; continue; }
+        const words = [index === 0 || gaps.has(index - 1) ? 'start' : '', index + span >= total || gaps.has(index + span) ? 'end' : '', rowIndex === 0 ? 'top' : '', rowIndex + down - 1 >= last ? 'bottom' : '', dividers.has(index) ? 'divider' : ''].filter(Boolean).join(' ');
         if (cell.getAttribute(SPREADSHEET_LANE_ATTRIBUTES.cell) !== words) cell.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.cell, words);
         index += span;
       }
