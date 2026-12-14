@@ -20,6 +20,8 @@
     const d = device(camera.device), offline = d?.online === false, state = {};
     if (cell.classList.contains('hc-changed')) state.notSent = offline ? { waitingFor: d.name } : true;
     if (offline && cameraReportedColumns.has(cell.dataset.column)) state.stale = { reason: d.name + ' is offline' };
+    // A camera that couldn't come off its controller when asked says why in the cell, until it can (ui-blank-devices.js).
+    if (['sourceType', 'source'].includes(cell.dataset.column)) { const why = refusedRoute(camera, cell.dataset.column); if (why) state.invalid = why; }
     // An address that is not one stays as typed, refused, until it is mended; Enter, Enter on it asks again.
     const field = cell.querySelector('[data-field]')?.dataset.field;
     if ((field === 'ip' || field === 'lensIp') && !cell.querySelector('[data-cv-off]')) {

@@ -77,6 +77,39 @@ while they loaded the sheet was drawn at 100% and then jumped to its zoom (97 fr
 now asks as it is first drawn, as Devices always did, and Hubble keeps it hidden until it is laid out at its zoom.
 `e2e/zoom-flash.spec.ts` checks every drawn frame with the controls, the requests or HubDash's zoom answer held late.
 
+Also in 0.9.0, a camera comes off its controller on Configuration (asked Dec 14, 2026: "i can't delete a rio from a
+camera, this is the camera configuration i should just be able to delete"). **Not set** in a camera's Type or Device
+list, and Delete or Backspace on either cell, take it off: the camera stays in the sheet as Not set with everything it
+was set to, and counts under "need a controller". Until then Delete on Type raised a toast ("Camera 1 is on Rio C1. Move
+it to another device, or delete the camera."), Delete on Device did nothing, and the Device list of a camera on a device
+had no Not set. No toast is raised now (his rule the same day: "deletes would just leave something unconfigured, doesn't
+make it broken, if its something that affects function just leave it red but don't throw an error toast for it").
+- A camera never sent only loses its controller, as before.
+- A camera its device holds becomes two rows. The project's camera is a new row with no controller, as when its device
+  is removed: its settings and where its REMI went are kept, and go with it to the device it is given next. The one on
+  the device leaves the sheets and waits under **Not sent** as "Delete camera · Deleted from Rio C1", with its REMI
+  copies, as a camera deleted while its controller is off does. Nothing reaches the device until Send is pressed, also
+  in Auto send. The Devices line no longer says "Camera 1 is on Rio C1", and Rio C1's Cameras cell no longer lists it.
+- **⌘Z**, or **Cancel** on that delete under Not sent, puts the camera back on its device, and ⇧⌘Z takes it off again.
+  Once the project's row was changed or given a device, Cancel leaves the one on the device there, outside the project
+  (under Not set up by Hubble), so nothing typed is lost.
+- Given its own device again before Send, while it is as it was left, the camera is simply back on it. Given another
+  device, it is made there and deleted on the first. Given its own device after it was changed, it is deleted and made
+  again under the same number: deletes are sent first.
+- **Master RCP** with no Master RCP chosen does the same instead of the toast "Pick a Master RCP first. A camera already
+  on a controller can't be left on none.": the camera comes off its device and reads Master, No Master RCP, with the
+  Master RCP box at the top marked. Type asks first ("Take camera 1 off Stage RIO?"), as it does with a master.
+- A camera that is being sent, or whose create was never confirmed, can't come off yet. Its cell is marked red with why
+  under it, the Cameras line says "Camera 1 can't come off Stage RIO yet", and no toast is raised.
+- Saved data: the row on the device carries `takenOff` (`{ row, settings, routeDraft?, waitingFields? }`: the project's
+  row and how it read when the camera came off), beside the `removeStaged` and `leftBehind` it already used. The
+  project's row is saved with the cameras that have no device (`remiView.unassigned`). Both go through Hubble's
+  documents and a saved project unchanged (`test/configuration-saved.test.ts`); an older version reads the row on the
+  device as a camera deleted while its controller was off, and its Cancel puts that row back beside the project's.
+- ⌘X does nothing on this sheet, before and after: Hubble's sheet cuts only on a workbook sheet.
+`e2e/take-off-controller.spec.ts` does each with real keys and a real pointer on the simulated rig. No physical Cyanview
+device was used.
+
 From 0.8.3 a camera's **#** and **Camera name** stay frozen at the left of a camera sheet when they wait under Not sent, with the
 row's eye and bin beside them (Dec 11, 2026, on 0.8.2: "the trash icon is going over EVERYTHING else"). A cell too narrow
 for Hubble's Not sent tag, # always and a Camera name narrowed below 130 px, is marked with the Not sent fill and a corner

@@ -391,13 +391,16 @@ test('a camera on a RIO that is here is asked about before Master RCP takes it o
   await showSetup(f);
   const wide = cameraRow(setup(f), 'Wide');
   await expect(litType(wide)).toHaveText('RIO');
-  // With no Master RCP chosen there is nowhere for it to go, so it says so and asks nothing (Dec 12, 2026).
-  await setType(f, wide, 'Master RCP');
-  await expect(f.locator('[data-hubble-toasts]')).toContainText('Pick a Master RCP first');
-  await expect(f.getByRole('dialog', { name: 'Take the camera off its RIO' })).toHaveCount(0);
-  await f.getByRole('combobox', { name: 'Master RCP', exact: true }).selectOption({ label: 'Master RCP' });
+  // With no Master RCP chosen it asks the same, and says the camera has no controller until one is: a camera can come
+  // off its device now (Dec 14, 2026, e2e/take-off-controller.spec.ts). From Dec 12 a toast refused it and asked nothing.
   await setType(f, wide, 'Master RCP');
   const dialog = f.getByRole('dialog', { name: /^Take camera .* off / });
+  await expect(f.getByText('Pick a Master RCP first')).toHaveCount(0);
+  await expect(dialog).toContainText('which isn’t chosen yet: the camera has no controller until it is');
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(litType(wide)).toHaveText('RIO');
+  await f.getByRole('combobox', { name: 'Master RCP', exact: true }).selectOption({ label: 'Master RCP' });
+  await setType(f, wide, 'Master RCP');
   await expect(dialog).toContainText('Stage RIO is a RIO that is here.');
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(litType(wide)).toHaveText('RIO');

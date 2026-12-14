@@ -199,11 +199,16 @@ test('changing the master asks first and says what moves; Cancel changes nothing
   await expect.poll(() => camerasOn(request, SECOND)).toEqual([]);
 });
 
-test('a camera already on a controller can’t follow a master that isn’t named', async ({ page, request }) => {
+// Until Dec 14, 2026 a toast refused this ("Pick a Master RCP first. A camera already on a controller can't be left on
+// none."). A camera can come off its device now, so it does, and waits for a master as a camera never sent does
+// (e2e/take-off-controller.spec.ts).
+test('a camera already on a controller that is told to follow a master that isn’t named comes off it and waits for one', async ({ page, request }) => {
   const f = await open(page, request);
   await showSetup(f);
-  const wide = named(setup(f), 'Wide');
-  await choose(f, wide, 'source', 'Master RCP · not set');
-  await expect(f.locator('[data-hubble-toasts]')).toContainText('Pick a Master RCP first');
-  await expect(cell(wide, 'source')).toHaveText('Stage RIO');
+  await choose(f, named(setup(f), 'Wide'), 'source', 'Master RCP · not set');
+  await expect(f.getByText('Pick a Master RCP first')).toHaveCount(0);
+  await expect(cell(named(setup(f), 'Wide'), 'source')).toHaveText('No Master RCP');
+  await expect(cell(named(setup(f), 'Wide'), 'sourceType')).toHaveText('Master');
+  // Nothing reached the RIO: deleting the camera there waits under Not sent.
+  expect(await camerasOn(request, RIO)).toEqual(['Wide']);
 });

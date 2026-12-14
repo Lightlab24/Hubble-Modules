@@ -183,7 +183,9 @@
     const count = (part, total, word) => { const name = $(part + '-part-name'); setAttr(name, 'data-hubble-count', total); setAttr(name, 'aria-label', partNames[part] + ', ' + total + ' ' + word); };
     count('cameras', rows.length, rows.length === 1 ? 'camera' : 'cameras');
     setText($('cameras-part-summary'), [none ? none + (none === 1 ? ' needs a controller' : ' need a controller') : '', waiting ? waiting + ' waiting for a device' : '',
-      incomplete ? incomplete + (incomplete === 1 ? ' needs a model' : ' need a model') : '', taken ? taken + (taken === 1 ? ' has a number its device already uses' : ' have a number their device already uses') : ''].filter(Boolean).join(' · '));
+      incomplete ? incomplete + (incomplete === 1 ? ' needs a model' : ' need a model') : '', taken ? taken + (taken === 1 ? ' has a number its device already uses' : ' have a number their device already uses') : '',
+      // A camera that couldn't come off its device when asked: its cell says why (ui-blank-devices.js).
+      refusedRoutesLine()].filter(Boolean).join(' · '));
     // A camera whose Type is Master with no Master RCP chosen: the Master RCP box at the top is what is missing, so it
     // is marked.
     const masterBox = root.querySelector('[data-role="master-rcp"]'), needsMaster = rows.some(camera => camera.followMaster === true && unassigned(camera) && !cameraWaits(camera));

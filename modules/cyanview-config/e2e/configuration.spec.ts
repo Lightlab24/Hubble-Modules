@@ -273,10 +273,13 @@ test('a new camera is Not set, and Type gives it a RIO of its own, an RCP that i
   await pickType(f, two, 'Not set');
   await expect(cell(two, 'source')).toHaveText('Not set');
   await expect(planned(f)).toHaveCount(0);
-  // A camera that is on a device can't be left on none.
+  // A camera that is on a device comes off it too, with no toast: it stays, Not set, and deleting it there waits
+  // under Not sent (Dec 14, 2026, e2e/take-off-controller.spec.ts). Until then a toast said it couldn't be left on none.
   await pickType(f, named(f, 'Wide'), 'Not set');
-  await expect(toasts(f)).toContainText('Camera 1 is on Stage RIO. Move it to another device, or delete the camera.');
-  await expect(cell(named(f, 'Wide'), 'sourceType')).toHaveText('RIO');
+  await expect(f.getByText('Move it to another device, or delete the camera.')).toHaveCount(0);
+  await expect(cell(named(f, 'Wide'), 'sourceType')).toHaveText('Not set');
+  await expect(cell(named(f, 'Wide'), 'source')).toHaveText('Not set');
+  expect(await camerasOn(request, RIO)).toEqual(['Wide']);
   expect(await writes(request)).toBe(0);
 });
 

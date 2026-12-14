@@ -425,6 +425,9 @@
     if(axisSetup&&cell.classList.contains('hc-axis-inactive'))value.textContent='Unavailable for this camera';
     else if(cell.querySelector('[role="checkbox"]'))value.textContent=cell.querySelector('[role="checkbox"]').getAttribute('aria-checked')==='true'?'On':'Off';
     else value.textContent=input?.hasAttribute('data-cv-off')?'':input?input.textContent.trim():cell.textContent.trim();
+    // A camera that couldn't come off its controller says why here too (ui-blank-devices.js).
+    const refused=row&&['sourceType','source'].includes(column)?refusedRoute(row,column):'';
+    if(refused)value.textContent=[value.textContent,refused].filter(Boolean).join(' · ');
     setTip(value,value.textContent);
     search.hidden=!choice||input.hasAttribute('data-cv-off');
   }
