@@ -18,6 +18,10 @@ export interface UltrixOgpClientOptions {
   readonly requestTimeoutMs: number
   readonly connectTimeoutMs?: number
   readonly panelId?: number
+  /** With nothing received for this long, the router is asked for one value. Default 3 s. */
+  readonly livenessIdleMs?: number
+  /** With nothing received this long after that, the connection is failed. Default 4 s. */
+  readonly livenessTimeoutMs?: number
   readonly socketFactory?: () => Socket
 }
 

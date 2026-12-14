@@ -19,6 +19,8 @@ interface FakeUltrix {
   readonly routeWrites: () => readonly OgpMessage[]
   /** Changes how many sources and destinations the router has, as a new router database does. */
   readonly resize: (sources: number, destinations: number) => void
+  /** The link goes away without closing: nothing more is read or answered, the socket stays open. */
+  readonly mute: () => void
   readonly close: () => Promise<void>
 }
 
@@ -143,7 +145,9 @@ async function startFakeUltrix(options: {
   const routeEchoTimers = new Set<NodeJS.Timeout>()
   const routeReadbackTimers = new Set<NodeJS.Timeout>()
 
+  let muted = false
   const sendTo = (socket: Socket, bytes: Buffer, fragmented = false): void => {
+    if (muted) return
     if (!fragmented || bytes.length < 2) {
       socket.write(bytes)
       return
@@ -388,6 +392,7 @@ async function startFakeUltrix(options: {
       if (error.code !== 'ECONNRESET') throw error
     })
     socket.on('data', (chunk) => {
+      if (muted) return
       for (const frame of decoder.push(chunk)) {
         const decoded = decodeOgpFrame(frame)
         if (decoded.kind !== 'message') continue
@@ -489,6 +494,9 @@ async function startFakeUltrix(options: {
       while (routeRows.length < destinations) {
         routeRows.push({ inputstatus: [0, 1], lockstatus: [0, 0], lockowner: [0, 0] })
       }
+    },
+    mute: () => {
+      muted = true
     },
     close: async () => {
       for (const timer of routeEchoTimers) clearTimeout(timer)
@@ -740,6 +748,72 @@ describe('UltrixOgpClient', () => {
 
     client.disconnect()
     await fake.close()
+  })
+
+  it('asks a quiet router for a value and stays connected while it answers, and fails the connection within seconds once the link goes silent without closing', async () => {
+    const fake = await startFakeUltrix({ echoRouteWrites: true })
+    const client = new UltrixOgpClient({
+      host: '127.0.0.1',
+      port: fake.port,
+      levels: 2,
+      sourceLimit: 3,
+      destinationLimit: 2,
+      requestTimeoutMs: 250,
+      connectTimeoutMs: 3_000,
+      livenessIdleMs: 100,
+      livenessTimeoutMs: 300,
+    })
+    const errors: string[] = []
+    client.subscribe((event) => {
+      if (event.type === 'protocol-error') errors.push(event.code)
+    })
+    await client.connect()
+    const asked = () =>
+      fake.messages.filter(
+        (message) =>
+          message.type === 'value-request' &&
+          objectValue(message.payload).oid === 'params.controlready',
+      ).length
+    const before = asked()
+
+    // A router with nothing to say is asked, answers, and stays connected.
+    await new Promise((resolve) => setTimeout(resolve, 900))
+    expect(asked()).toBeGreaterThan(before)
+    expect(client.snapshot().phase).toBe('connected')
+    expect(errors).toEqual([])
+
+    // The cable is pulled: the socket stays open and nothing answers.
+    fake.mute()
+    const silentAt = Date.now()
+    await waitFor(() => client.snapshot().phase === 'disconnected', 2_000)
+    expect(Date.now() - silentAt).toBeLessThan(1_500)
+    expect(client.snapshot().lastError).toBe('Ultrix OGP router stopped answering')
+    expect(errors).toEqual(['router-silent'])
+    await expect(
+      client.setCrosspoint({ source: 3, destination: 1, levels: [1] }),
+    ).rejects.toThrow()
+
+    await fake.close()
+
+    // A router never heard answering that question is not failed for its silence.
+    const unproven = await startFakeUltrix({ echoRouteWrites: true })
+    const second = new UltrixOgpClient({
+      host: '127.0.0.1',
+      port: unproven.port,
+      levels: 2,
+      sourceLimit: 3,
+      destinationLimit: 2,
+      requestTimeoutMs: 250,
+      connectTimeoutMs: 3_000,
+      livenessIdleMs: 100,
+      livenessTimeoutMs: 200,
+    })
+    await second.connect()
+    unproven.mute()
+    await new Promise((resolve) => setTimeout(resolve, 900))
+    expect(second.snapshot().phase).toBe('connected')
+    second.disconnect()
+    await unproven.close()
   })
 
   it('follows a router that gains or loses sources and destinations on a name refresh', async () => {

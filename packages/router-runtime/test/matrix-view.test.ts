@@ -25,6 +25,7 @@ import {
   matrixRowId,
   matrixRowsMatching,
   matrixShownLevels,
+  keptMatrixWindow,
   matrixWindow,
   replacedRouteWords,
   toggleLevel,
@@ -497,6 +498,28 @@ describe("rows, columns and the drawn window", () => {
       source: 7,
     });
     expect(matrixAddressOf("x1", "s1")).toBeNull();
+  });
+});
+
+describe("keptMatrixWindow", () => {
+  const drawn = { start: 10, end: 50 };
+  it("keeps the window drawn while the new one differs by half the overscan or less", () => {
+    expect(keptMatrixWindow(drawn, { start: 11, end: 49 }, 200, 6)).toBe(drawn);
+    expect(keptMatrixWindow(drawn, { start: 13, end: 53 }, 200, 6)).toBe(drawn);
+  });
+  it("takes the new window once an end has moved further, or nothing was drawn", () => {
+    const moved = { start: 14, end: 54 };
+    expect(keptMatrixWindow(drawn, moved, 200, 6)).toBe(moved);
+    expect(keptMatrixWindow(null, moved, 200, 6)).toBe(moved);
+    expect(keptMatrixWindow({ start: 0, end: 0 }, moved, 200, 6)).toBe(moved);
+  });
+  it("draws the first and the last as soon as the window reaches them, and never past the count", () => {
+    const first = { start: 0, end: 39 };
+    expect(keptMatrixWindow({ start: 1, end: 40 }, first, 200, 6)).toBe(first);
+    const last = { start: 161, end: 200 };
+    expect(keptMatrixWindow({ start: 160, end: 199 }, last, 200, 6)).toBe(last);
+    const fewer = { start: 10, end: 48 };
+    expect(keptMatrixWindow(drawn, fewer, 48, 6)).toBe(fewer);
   });
 });
 

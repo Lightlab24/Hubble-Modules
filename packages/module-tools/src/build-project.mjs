@@ -175,6 +175,9 @@ export async function buildProject(directory) {
       format: "esm",
       legalComments: "eof",
       alias: await sdkAliases(),
+      // A page ships its libraries' production code. Without this React's development build
+      // went into every page: about twice the work on each draw, and 1 MB more to load.
+      define: { "process.env.NODE_ENV": '"production"' },
       metafile: true,
       logLevel: "silent",
       loader: {

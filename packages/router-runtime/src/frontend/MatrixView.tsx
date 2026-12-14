@@ -107,6 +107,7 @@ import {
   matrixRowId,
   matrixRowsMatching,
   matrixShownLevels,
+  keptMatrixWindow,
   matrixWindow,
   searchText,
   type MatrixEndpoint,
@@ -369,18 +370,24 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
     }).then(
       (controls) => {
         if (cancelled) controls.dispose();
-        else mounted = controls;
+        else {
+          mounted = controls;
+          setViewportMounted(true);
+        }
       },
       (error: unknown) => {
-        if (!cancelled)
-          latestError.current(
-            `Matrix zoom unavailable: ${error instanceof Error ? error.message : String(error)}`,
-          );
+        if (cancelled) return;
+        // Without its zoom the sheet is still drawn.
+        setViewportMounted(true);
+        latestError.current(
+          `Matrix zoom unavailable: ${error instanceof Error ? error.message : String(error)}`,
+        );
       },
     );
     return () => {
       cancelled = true;
       mounted?.dispose();
+      setViewportMounted(false);
       setLaid(1);
     };
   }, [readScroll, sheetName]);
@@ -399,20 +406,43 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
   // getBoundingClientRect is in drawn pixels: the heading and rows at the zoom laid out.
   const compact = room.sheet < (STANDING_HEADING_HEIGHT + 2 * rowHeight) * laid;
   const columnSize = MATRIX_CROSSPOINT_WIDTH * laid;
-  const rowWindow = matrixWindow({
-    offset: scroll.top,
-    extent: scroll.height,
-    size: rowSize,
-    count: rows.length,
-    overscan: OVERSCAN_ROWS,
-  });
-  const columnWindow = matrixWindow({
-    offset: scroll.left,
-    extent: scroll.width,
-    size: columnSize,
-    count: columns.length,
-    overscan: OVERSCAN_COLUMNS,
-  });
+  // The windows drawn last, kept while they still cover the view (`keptMatrixWindow`).
+  const keptWindows = useRef<{
+    rows: { readonly start: number; readonly end: number } | null;
+    columns: { readonly start: number; readonly end: number } | null;
+  }>({ rows: null, columns: null });
+  const rowWindow = keptMatrixWindow(
+    keptWindows.current.rows,
+    matrixWindow({
+      offset: scroll.top,
+      extent: scroll.height,
+      size: rowSize,
+      count: rows.length,
+      overscan: OVERSCAN_ROWS,
+    }),
+    rows.length,
+    OVERSCAN_ROWS,
+  );
+  const columnWindow = keptMatrixWindow(
+    keptWindows.current.columns,
+    matrixWindow({
+      offset: scroll.left,
+      extent: scroll.width,
+      size: columnSize,
+      count: columns.length,
+      overscan: OVERSCAN_COLUMNS,
+    }),
+    columns.length,
+    OVERSCAN_COLUMNS,
+  );
+  keptWindows.current = { rows: rowWindow, columns: columnWindow };
+  // Hubble's sheet controls and its pan and zoom attach to the grid before its rows are drawn.
+  // Each of them changes the page's styles as it attaches; with some 2,400 crosspoints already
+  // drawn, the browser styled every one again for each change, four or five times on every
+  // opening of the view (0.3 to 0.5 s at 1,345 sources by 213 destinations). Drawn after, they
+  // are styled once.
+  const [controlsMounted, setControlsMounted] = useState(false);
+  const [viewportMounted, setViewportMounted] = useState(false);
   const shownRows = useMemo(
     () => rows.slice(rowWindow.start, rowWindow.end),
     [rowWindow.end, rowWindow.start, rows],
@@ -421,6 +451,7 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
     () => columns.slice(columnWindow.start, columnWindow.end),
     [columnWindow.end, columnWindow.start, columns],
   );
+  const drawnRows = controlsMounted && viewportMounted ? shownRows : NO_ROWS;
 
   // The crosspoint under the pointer, else the one the keyboard is on: the readout's subject.
   const [pointed, setPointed] = useState<{
@@ -624,16 +655,19 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
         }
         mounted = controls;
         controlsRef.current = controls;
+        setControlsMounted(true);
       },
       (error: unknown) => {
-        if (!cancelled)
-          latestError.current(
-            `Matrix unavailable: ${error instanceof Error ? error.message : String(error)}`,
-          );
+        if (cancelled) return;
+        setControlsMounted(true);
+        latestError.current(
+          `Matrix unavailable: ${error instanceof Error ? error.message : String(error)}`,
+        );
       },
     );
     return () => {
       cancelled = true;
+      setControlsMounted(false);
       mounted?.dispose();
       controlsRef.current = null;
     };
@@ -957,7 +991,7 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
                 {rowWindow.start > 0 ? (
                   <SpacerRow height={rowWindow.start * rowHeight} />
                 ) : null}
-                {shownRows.map((destination, offset) => (
+                {drawnRows.map((destination, offset) => (
                   <MatrixRow
                     key={destination.address}
                     destination={destination}
@@ -1077,6 +1111,10 @@ const MatrixRow = memo(function MatrixRow({
             data-hubble-row={rowId}
             data-hubble-column={matrixColumnId(source.address)}
             data-hubble-crosspoint=""
+            // What Hubble writes on every crosspoint at its first refresh (they are all
+            // read-only). Drawn with the cell, the sheet is styled once: written after, every
+            // crosspoint was styled a second time on each opening of the view.
+            data-hubble-cell-read-only="true"
             data-mark={mark ?? undefined}
           >
             {source.address === armedSource ? <ArmedTint /> : null}
@@ -1090,6 +1128,8 @@ const MatrixRow = memo(function MatrixRow({
     </tr>
   );
 });
+
+const NO_ROWS: readonly MatrixEndpoint[] = Object.freeze([]);
 
 const MARK_WORDS: Record<MatrixMark, string> = {
   full: "On every ticked level",

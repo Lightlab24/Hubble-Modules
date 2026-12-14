@@ -507,6 +507,34 @@ export function matrixWindow({
   };
 }
 
+/**
+ * The window to draw given the one drawn before: the one before, while it differs from the new
+ * one by no more than half the overscan at each end, so it still covers the view with rows to
+ * spare. A view a few pixels shorter once its scrollbar shows, or scrolled by a row, then adds
+ * and removes no cells: on Hubble's sheet a row or a column that comes or goes restyles every
+ * crosspoint drawn.
+ */
+export function keptMatrixWindow(
+  previous: { readonly start: number; readonly end: number } | null,
+  next: { readonly start: number; readonly end: number },
+  count: number,
+  overscan: number,
+): { readonly start: number; readonly end: number } {
+  const slack = Math.floor(overscan / 2);
+  if (
+    previous === null ||
+    previous.end > count ||
+    previous.end <= previous.start ||
+    Math.abs(previous.start - next.start) > slack ||
+    Math.abs(previous.end - next.end) > slack ||
+    // The first and the last are drawn as soon as the window reaches them.
+    (next.start === 0 && previous.start !== 0) ||
+    (next.end === count && previous.end !== count)
+  )
+    return next;
+  return previous;
+}
+
 /** A cell's address on the sheet, as the kit's controls know it. */
 export function matrixRowId(destination: number): string {
   return `d${String(destination)}`;
