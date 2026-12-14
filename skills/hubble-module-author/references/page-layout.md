@@ -36,8 +36,8 @@ work area scrolls.
    controls, never in the footer, and never a zoom figure of your own
    ([pan and zoom](page-kit-sheet.md#pan-and-zoom)).
 
-Errors and results are toasts that float over the page. Nothing in this list grows,
-shrinks or moves when one appears.
+Failures and results are toasts that float over the page, and a refused value is marked on
+its own cell or field. Nothing in this list grows, shrinks or moves when one appears.
 
 Every strip is a piece of [the page kit](page-kit.md): mark your own element and Hubble draws
 it. [Page strips](page-kit-strips.md) has the markup of each one and what it may hold.
@@ -139,7 +139,7 @@ Mount these. Do not draw your own.
 | One of many choices                         | a `<select>`, which opens Hubble's list                          |
 | A choice with groups and search             | `mountChoicePicker`                                              |
 | A colour                                    | `mountColorPicker`                                               |
-| An error, or a result worth a line          | `showToast`                                                      |
+| A failure, or a result worth a line         | `showToast`                                                      |
 | "Are you sure?" before something is removed | `confirm`                                                        |
 | A number the operator types on a key press  | a [dialog](prompts-and-alerts.md)                                |
 | The sheet's cells, selection, copy and fill | `mountSpreadsheetControls`                                       |
@@ -163,11 +163,16 @@ find yourself drawing anything else twice, open an **API request** on GitHub ins
   so, and shows the part again if it comes back.
 - **Saving.** The footer reads `Saving…`, then `Workspace saved`. When a cell is wrong it
   reads `Correct the highlighted cell`, and the cell shows its own message.
-- **Errors.** `showToast({ kind: "failure", title, message })`. The toast fades, and
-  hovering holds it. An error about one cell also marks that cell.
+- **A refused value.** The cell is `invalid` with the reason, or the field is
+  `aria-invalid` with its error text, and the footer says the same. No toast.
+- **Failures.** `showToast({ kind: "failure", title, message })`, only for something the
+  operator asked for that did not happen and that the page does not otherwise show: a save
+  that failed, a device that refused a command, a file that could not be read. The toast
+  fades, and hovering holds it.
+  [When a failure toast is right](page-kit-toast.md#when-a-failure-toast-is-right).
 
 Edits show at once. Draw the change, then save it, and put it back with a failure toast
-if the save is refused. Keep every control usable while a save is on its way.
+if the save fails. Keep every control usable while a save is on its way.
 
 ## A setup walkthrough
 

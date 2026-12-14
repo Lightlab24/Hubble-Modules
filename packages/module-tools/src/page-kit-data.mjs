@@ -675,7 +675,7 @@ export const PAGE_KIT_GROUP_CHECKS = [
     "level": "warning",
     "files": "html|ts|tsx|js",
     "pattern": "role=[\"']alert[\"']",
-    "message": "a hand-written alert: report a failure with showToast({ kind: 'failure' }), or draw a notice from the page kit"
+    "message": "a hand-written alert: Hubble draws these. A refused value is the cell's invalid or the field's aria-invalid, with no toast; something that lasts is a notice from the page kit; showToast({ kind: 'failure' }) is only for what the operator asked for that did not happen (a save that failed, a device that refused, a file that could not be read)"
   },
   {
     "group": "k7-lists",
