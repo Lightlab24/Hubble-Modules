@@ -63,8 +63,8 @@ From 0.5.1 Delete and Backspace never raise an error on the Cameras and Presets 
 
 - A camera's name may be blank, as its address may. Clearing it is an edit like any other: it
   saves, undoes, and holds neither the plan's save nor Send. The name is the operator's label and
-  is never sent to the camera; in a message a camera with no name is called by its address, or
-  "A camera" when it has neither. Until then a cleared name was refused with "Enter a camera
+  is never sent to the camera; in a message, and in the Presets tab's Send box and Capture menu,
+  a camera with no name is called by its address, or "A camera" when it has neither. Until then a cleared name was refused with "Enter a camera
   name.", a toast said "The plan could not be saved", and Send waited for the draft.
 - A preset's name may be blank too (Base keeps its name, as before). A preset with no name is
   called by its place on the sheet, "Preset 3", in its lane's header, the preset picker, menus and

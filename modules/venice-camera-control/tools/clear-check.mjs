@@ -142,6 +142,28 @@ try {
   const after = await until(marked, value => value.length === 0);
   check('Delete lets go of the refused name and leaves the name blank', after.length === 0 && (await until(savedPresetName, value => value === '')) === '', await savedPresetName());
 
+  // ----- A camera with no name, when the page opens: Presets still opens, and names the camera by its address -----
+  await frame.locator('#tab-cameras').click();
+  await cell('cam-1', 'camera-host').click();
+  await page.keyboard.type('192.0.2.77');
+  await page.keyboard.press('Enter');
+  await cell('cam-1', 'camera-name').click();
+  await page.keyboard.press('Delete');
+  await until(async () => { const camera = (await plan()).cameras[0]; return camera.values['camera-name'] + '|' + camera.values['camera-host']; }, value => value === '|192.0.2.77');
+  await page.reload();
+  const reopened = await (await page.waitForSelector('iframe', { timeout: 30_000 })).contentFrame();
+  await reopened.locator('#camera-area td[data-hubble-row="cam-1"][data-hubble-column="camera-name"]').waitFor({ timeout: 30_000 });
+  await reopened.locator('#tab-presets').click();
+  const opened = await until(() => reopened.evaluate(() => ({
+    failed: document.getElementById('preset-failed-reason')?.textContent ?? '',
+    cells: document.querySelectorAll('#preset-area td[data-hubble-row="preset-name"]').length,
+  })), value => !!value.failed || value.cells > 0, 15_000);
+  check('Presets opens with a nameless camera in the plan', !opened.failed && opened.cells > 0, opened.failed);
+  await reopened.locator('#pick-camera').click();
+  const listed = await until(() => reopened.evaluate(() => [...document.querySelectorAll('[role="menuitem"], [role="option"], [role="menuitemradio"]')].map(node => node.textContent ?? '')), value => value.length > 0);
+  check('the Send box lists the nameless camera by its address', listed.some(words => words.includes('192.0.2.77')), listed.join(' | ').slice(0, 200));
+  await page.keyboard.press('Escape');
+
   check('the page raised no error', errors.length === 0, errors.join(' | '));
 } finally {
   await browser.close();
