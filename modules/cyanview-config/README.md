@@ -117,6 +117,28 @@ make it broken, if its something that affects function just leave it red but don
 `e2e/take-off-controller.spec.ts` does each with real keys and a real pointer on the simulated rig. No physical Cyanview
 device was used.
 
+Also in 0.9.0, ⌘Z brings back a planned device its edit removed (found Dec 14, 2026, while testing the above). A
+camera's **Type** makes its planned RIO, and **Plan an RCP** its planned RCP; changing Type to Not set, Master, RCP or
+RIO takes the camera off it, and a planned device Defaults made goes with its last camera. The sheet's undo step held the
+camera's cells only, so ⌘Z gave the camera back a device that was gone: Type and Device stayed Not set, the row was not
+back on Devices, and no toast said why.
+- ⌘Z now puts the planned device back as the same device, with its name, number, LAN IP and box address, and the camera
+  on it. ⇧⌘Z removes it again.
+- ⌘Z after an edit that made a planned device takes that device away, and ⇧⌘Z puts it back. Until now it stayed on
+  Devices with no camera, where it would have held its number against the one an earlier step brings back (Type RIO,
+  Not set, RIO again, then ⌘Z twice).
+- A planned device that has a camera, whose name, LAN IP or box was typed since, that is the project's Master RCP, or
+  that another camera's REMI names, is never taken away by a step: the camera comes off it and it stays, planned.
+- When another planned device of its kind has its number by then, the step is refused, nothing of it is done, and a
+  toast says "Devices has a RIO 2 again, so this can't be undone". A planned RCP may share its number with an RCP that
+  is here, as Plan an RCP allows, so that is not refused.
+- One Delete across the Type of a camera its device holds and of one on a planned device is still one step: ⌘Z puts
+  the first back on its device and the second back on its planned device.
+- **Device** alone never removes a planned device (it stays, planned, with no camera), so nothing changed there.
+- Nothing new is saved: the devices a step removed or made are kept with the step, in the page, until it is reloaded.
+`e2e/planned-device-undo.spec.ts` does each with real keys and a real pointer on the simulated rig. No physical Cyanview
+device was used.
+
 Also in 0.9.0, a lane's header on Configuration has no hint (asked Dec 14, 2026, of the bubble "Drag to move the
 Controller lane", which lay over the Type heading and the first row: "this tool tip is too invasive, we should remove
 it, the user KNOWs inherently that you can drag rows"). A lane is still dragged by its header, and the header is still
