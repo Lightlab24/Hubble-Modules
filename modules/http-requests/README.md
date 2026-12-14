@@ -1,6 +1,6 @@
 # HTTP Requests
 
-Official module `hubble-http-requests`, version **1.0.0**, using stable Hubble module API **1**.
+Official module `hubble-http-requests`, version **1.3.0**, using stable Hubble module API **1**.
 Bounded HTTP requests, validation, proxy handling and cancellation.
 
 ## Source ownership
