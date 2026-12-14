@@ -110,6 +110,14 @@ make it broken, if its something that affects function just leave it red but don
 `e2e/take-off-controller.spec.ts` does each with real keys and a real pointer on the simulated rig. No physical Cyanview
 device was used.
 
+Also in 0.9.0, a lane's header on Configuration has no hint (asked Dec 14, 2026, of the bubble "Drag to move the
+Controller lane", which lay over the Type heading and the first row: "this tool tip is too invasive, we should remove
+it, the user KNOWs inherently that you can drag rows"). A lane is still dragged by its header, and the header is still
+named by the lane's name inside it. The grip beside each controller's name in **By controller** lost its hint too
+("Drag to reorder; Alt + up/down also moves this device"): it is still named "Reorder Stage RIO" and still tells a
+screen reader its keys, Alt+Up and Alt+Down, which move the device as before. The bar between Cameras and Devices
+keeps its title, which says the double-click that puts it back.
+
 From 0.8.3 a camera's **#** and **Camera name** stay frozen at the left of a camera sheet when they wait under Not sent, with the
 row's eye and bin beside them (Dec 11, 2026, on 0.8.2: "the trash icon is going over EVERYTHING else"). A cell too narrow
 for Hubble's Not sent tag, # always and a Camera name narrowed below 130 px, is marked with the Not sent fill and a corner

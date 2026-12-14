@@ -366,14 +366,16 @@
   }
   // Configuration: a header for each lane, each holding Hubble's group control (its name, its collapse box and how many
   // more columns it holds), with the gap's bare sheet between. A lane is dragged by its header (data-camera-lane,
-  // mountCameraLayoutControls).
+  // mountCameraLayoutControls). The header has no hint: until Dec 14, 2026 each one but Camera said "Drag to move the
+  // Controller lane" in a bubble that lay over the column headings and the first row ("this tool tip is too invasive, we
+  // should remove it, the user KNOWs inherently that you can drag rows"). It is named by the lane's name inside it.
   function setupLaneHeads(columns){
     const lanes=[];
     for(const column of columns){const last=lanes.at(-1);if(last?.id===column.lane)last.count++;else lanes.push({id:column.lane,count:1});}
     return '<tr class="hc-camera-bands">'+lanes.map(lane=>lane.id==='gutter'
       ?'<th colspan="'+lane.count+'" scope="colgroup" class="hc-camera-band hc-camera-band-gutter" data-hubble-lane-header data-hubble-pinned></th>'
       :lane.id==='gap'?'<th aria-hidden="true" '+SPREADSHEET_LANE_ATTRIBUTES.gap+' data-hubble-pinned></th>'
-      :'<th colspan="'+lane.count+'" scope="colgroup" class="hc-camera-band hc-camera-band-'+lane.id+'" data-hubble-lane-header data-hubble-pinned data-camera-lane="'+lane.id+'"'+(lane.id==='camera'?'':' data-hubble-tip="Drag to move the '+setupLaneLabels[lane.id]+' lane"')+'><div data-axis-header="'+lane.id+'"></div></th>').join('')+'</tr>';
+      :'<th colspan="'+lane.count+'" scope="colgroup" class="hc-camera-band hc-camera-band-'+lane.id+'" data-hubble-lane-header data-hubble-pinned data-camera-lane="'+lane.id+'"><div data-axis-header="'+lane.id+'"></div></th>').join('')+'</tr>';
   }
   function cameraColumnBands(columns,deviceId){
     if(deviceId===cameraSetupSheet)return setupLaneHeads(columns);
