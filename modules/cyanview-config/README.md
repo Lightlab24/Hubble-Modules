@@ -1,6 +1,6 @@
 # Cyanview configuration module
 
-Version 0.9.0 · module ID `lightlab-cyanview-config` · workspace host module for Hubble 2.0.18 or later with the spreadsheet controls, column groups, layout, and extended editing features.
+Version 0.9.1 · module ID `lightlab-cyanview-config` · workspace host module for Hubble 2.0.18 or later with the spreadsheet controls, column groups, layout, and extended editing features.
 
 From 0.9.0 there is no **Prep mode** (asked Dec 11, 2026, going over how devices are added: "is prep mode even necessary?").
 It was a switch in the header that, while on, cleared every RCP and Gateway added to Devices by itself: state that
@@ -239,6 +239,20 @@ named by the lane's name inside it. The grip beside each controller's name in **
 ("Drag to reorder; Alt + up/down also moves this device"): it is still named "Reorder Stage RIO" and still tells a
 screen reader its keys, Alt+Up and Alt+Down, which move the device as before. The bar between Cameras and Devices
 keeps its title, which says the double-click that puts it back.
+
+In 0.9.1, minimizing or opening a lane never changes a row's height, and a minimized lane is never wider than the
+lane open (asked Dec 15, 2026). Two things in a cell made a row's line taller than the row whenever their column
+showed: a REMI receiver's name in the column names' row (set to the middle of the line), and the quiet note after a
+camera's Device, "planned" or "moving to RCP 3" (smaller text on the row's own line height). The names' row was up to
+1.8px taller with the REMI lane open, and a camera's row 1 to 2px taller while Device showed. Both are fixed in the
+page's CSS, and `e2e/lane-row-height.spec.ts` measures every row with each lane minimized and open at text sizes 10,
+13, 17 and 18 and three zooms. A lane that shows no column was a blank column 130px wide or more, whatever the lane
+held; it is now Hubble's own measure of the lane's header, held to the width of the columns its + would show
+(`emptyWidth(openWidth)`, `module-spreadsheet-empty-lane-open-width-v1`): Iris is 92px minimized where it was 130.
+Hubble keeps the header's collapse box, "+N" and menu whole, so a lane open narrower than those (one 65px column)
+minimizes to their 74px. A Hubble without the feature answers the header's words alone, so a lane of one narrow column
+can still be wider minimized there. `e2e/lane-width.spec.ts` measures the worst case: every lane keeping nothing, with
+one narrow column left in each.
 
 Also in 0.9.0, a value the page won't take is said where it was typed, never in a toast (the owner's rule, Dec 14, 2026:
 "if something is misconfigured it should just make the cell red or yellow based on the rules, not everything needs a

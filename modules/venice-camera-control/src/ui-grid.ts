@@ -243,7 +243,7 @@ export async function createCameraGrid(options:GridOptions){
   const laneParts=(id:string)=>{if(!laned())return {};const first=laneGroupIds()[0]===id;return {separate:false,...(first?{footer:waitingFooter()}:{})};};
   function groupDescriptor(id:string):SpreadsheetColumnGroup{
     const group=groups.find(g=>g.id===id)!;
-    return {id,label:group.label,columns:orderedFields().filter(f=>f.group===id).map(f=>({id:f.id,label:f.label,fill:'copy'})),expanded:!!view().expanded[id],collapsedColumnIds:view().collapsed[id]??group.collapsed,...laneParts(id)};
+    return {id,label:group.label,columns:orderedFields().filter(f=>f.group===id).map(f=>({id:f.id,label:f.label,fill:'copy'})),expanded:!!view().expanded[id],collapsedColumnIds:view().collapsed[id]??group.collapsed,...laneParts(id),...(laned()&&groupShown(id)&&!shownFields().some(f=>f.group===id)?{empty:true}:{})};
   }
   /** The lane over the columns that name each camera. It has nothing to hide, so Hubble gives it no collapse box. */
   function identityDescriptor():SpreadsheetColumnGroup{
@@ -570,11 +570,22 @@ export async function createCameraGrid(options:GridOptions){
     }
     for(const field of order){const show=visible.has(field.id);trackMap.get(field.id)!.style.display=show?'':'none';trackMap.get(field.id)!.style.width=(view().widths[field.id]??field.width)+'px';setHidden(fieldHeaders.get(field.id)!,!show);if(show)width+=view().widths[field.id]??field.width;mark(fieldHeaders.get(field.id),words.get(field.id));}
     let laneColumns=shownLogin().length;
+    /** How wide a group is with its columns shown: the columns its + would show. */
+    const openWidth=(id:string):number|undefined=>{
+      if(searchIds)return undefined;
+      const total=visibleFields({...view(),expanded:{...view().expanded,[id]:true}}).filter(f=>f.group===id).reduce((sum,f)=>sum+(view().widths[f.id]??f.width),0);
+      return total||undefined;
+    };
     for(const group of groups){
       const th=groupHeaders.get(group.id)!,placeholder=placeholders.get(group.id)!,hidden=!groupShown(group.id);
       const count=group.fields.filter(f=>visible.has(f.id)).length,empty=!hidden&&count===0;
       if(th.scope!=='colgroup')th.scope='colgroup';setHidden(th,hidden);if(th.colSpan!==Math.max(1,count))th.colSpan=Math.max(1,count);setHidden(placeholder.header,!empty);placeholder.track.style.display=empty?'':'none';
-      const w=Math.max(180,group.label.length*8+50);placeholder.track.style.width=w+'px';if(empty)width+=w;
+      // A group that shows no column is as wide as Hubble's header for it (module-spreadsheet-empty-lanes-v1) and never wider
+      // than the group open (module-spreadsheet-empty-lane-open-width-v1): Hubble is told how wide its + would make it. On a
+      // Hubble with no measure it keeps the page's own width, held the same way. A group that opens to nothing, every
+      // column hidden by hand or none matching the search, has no width to be held to.
+      const own=Math.max(180,group.label.length*8+50),open=empty?openWidth(group.id):undefined;
+      const w=empty?groupControls.get(group.id)?.emptyWidth?.(open)||(open?Math.min(own,open):own):own;placeholder.track.style.width=w+'px';if(empty)width+=w;
       for(const cell of placeholder.cells.values())setHidden(cell,!empty);
       mark(th,words.get('head:'+group.id));mark(placeholder.header,words.get('empty:'+group.id));if(!hidden)laneColumns+=Math.max(1,count);
       groupControls.get(group.id)?.refresh();
