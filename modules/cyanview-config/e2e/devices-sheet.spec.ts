@@ -62,7 +62,7 @@ test('Devices is one sheet with a row per controller, and its groups and sort ar
   const f = await open(page, request);
   await expect(rows(f)).toHaveCount(3);
   const head = () => sheet(f).locator('thead').innerText();
-  for (const label of ['Name', 'Type', 'Serial', 'Status', 'Base IP', 'LAN IP settings', 'WAN settings', 'Connected on', 'Cameras', 'Sync']) expect(await head()).toContain(label);
+  for (const label of ['Name', 'Type', 'Serial', 'Status', 'Base IP', 'LAN IP', 'LAN IP 2', 'Address', 'WAN settings', 'Connected on', 'Cameras', 'Sync']) expect(await head()).toContain(label);
   await expect(row(f, RIO).locator('[data-device-column="base"]')).toHaveText('10.192.1.10');
   await expect(row(f, RIO).locator('[data-device-column="connected"]')).toHaveText('Base');
   // The Cameras column names the one camera a device carries, or counts them (0.5.4).
@@ -72,19 +72,15 @@ test('Devices is one sheet with a row per controller, and its groups and sort ar
   await expect(f.locator('[data-network-controller]')).toHaveCount(0);
   await expect(f.locator('[data-role="device-discovery"]')).toHaveCount(0);
 
-  // Each group opens on its own.
-  expect(await head()).not.toContain('LAN IP 2');
-  await expect(group(f, 'lan')).toHaveAttribute('aria-expanded', 'false');
-  await group(f, 'lan').click();
-  await expect(group(f, 'lan')).toHaveAttribute('aria-expanded', 'true');
-  expect(await head()).toContain('LAN IP 2');
+  // Each LAN address has a lane of its own, always open: one for each address of the device with the most, and
+  // one to add another in. A lane has nothing to fold away, so it has no collapse box.
+  await expect(sheet(f).locator('thead th[data-device-group-header^="lan"]')).toHaveCount(2);
+  await expect(group(f, 'lan1')).toHaveCount(0);
+  expect(await head()).not.toContain('LAN IP 3');
   expect(await head()).not.toContain('Gateway');
   await group(f, 'wan').click();
   await expect(group(f, 'wan')).toHaveAttribute('aria-expanded', 'true');
   for (const label of ['Mode', 'WAN IP', 'Gateway', 'DNS 1', 'DNS 2']) expect(await head()).toContain(label);
-  await group(f, 'lan').click();
-  await expect(group(f, 'lan')).toHaveAttribute('aria-expanded', 'false');
-  expect(await head()).not.toContain('LAN IP 2');
 
   // Sorting reorders the devices, a second click reverses it, and the REMI Matrix follows. RCPs and RIOs
   // keep their own sections (0.1.105), so each section is sorted on its own, and they start in number order.
@@ -101,18 +97,19 @@ test('Devices is one sheet with a row per controller, and its groups and sort ar
   await expect(rows(f).first()).toBeVisible();
   expect(await order(f)).toEqual([LEAF, MASTER, RIO]);
   await expect(group(f, 'wan')).toHaveAttribute('aria-expanded', 'true');
-  await expect(group(f, 'lan')).toHaveAttribute('aria-expanded', 'false');
 });
 
 // A number typed in # renumbers the device since 0.1.105; defaults.spec.ts covers it, with the save held.
 
-test('Device, LAN IP settings, WAN settings and State are each a lane, with bare sheet between (asked Dec 14, 2026)', async ({ page, request }) => {
+test('Device, each LAN IP, WAN settings and State are each a lane, with bare sheet between (asked Dec 14, 2026)', async ({ page, request }) => {
   const f = await open(page, request);
   const table = sheet(f).locator('table[data-device-sheet]');
+  const lanes = await sheet(f).locator('thead th[data-device-group-header]').evaluateAll(heads => heads.map(head => (head as HTMLElement).dataset.deviceGroupHeader));
+  expect(lanes).toEqual(['device', 'lan1', 'lan2', 'wan', 'state']);
   // A gap before every lane after Device, in every row but the headings over each kind, which are bare sheet already,
   // and the New device and found rows, whose last cell lies across the other lanes after the Device lane's gap.
   const perRow = await table.evaluate(element => [...(element as HTMLTableElement).rows].filter(row => !row.querySelector('[data-hubble-lane-heading]') && !row.matches('.hc-device-add, .hc-device-found')).map(row => row.querySelectorAll(':scope > [data-hubble-lane-gap]').length));
-  expect(new Set(perRow)).toEqual(new Set([3]));
+  expect(new Set(perRow)).toEqual(new Set([lanes.length - 1]));
   const look = await table.evaluate(element => {
     const row = (element as HTMLTableElement).querySelector('tr[data-device-row]') as HTMLTableRowElement, gaps = [...row.querySelectorAll<HTMLElement>(':scope > [data-hubble-lane-gap]')];
     const heads = [...(element as HTMLTableElement).tHead!.rows[0].querySelectorAll<HTMLElement>('th[data-device-group-header]')];
@@ -123,10 +120,10 @@ test('Device, LAN IP settings, WAN settings and State are each a lane, with bare
       heads: heads.map(head => [head.dataset.deviceGroupHeader, head.getAttribute('data-hubble-lane'), getComputedStyle(head).borderTopLeftRadius]),
     };
   });
-  expect(look.gapWidths).toEqual([12, 12, 12]);
+  expect(look.gapWidths).toEqual(lanes.slice(1).map(() => 12));
   expect(look.gapBackground).not.toBe(look.laneBackground);
   for (const [before, after] of look.around) { expect(before).toContain('end'); expect(after).toContain('start'); }
-  expect(look.heads.map(([lane]) => lane)).toEqual(['device', 'lan', 'wan', 'state']);
+  expect(look.heads.map(([lane]) => lane)).toEqual(lanes);
   for (const [, mark, radius] of look.heads) { expect(mark).toBe('start end top'); expect(radius).not.toBe('0px'); }
   // The New device row still takes an address, after the Device lane's gap.
   await expect(sheet(f).locator('tr.hc-device-add [data-hubble-lane-gap]')).toHaveCount(1);
@@ -150,7 +147,6 @@ test('a device is renamed in its Name cell, with the save held', async ({ page, 
 
 test('an address typed into LAN IP 2 waits in Pending sends, can be cancelled, and Send adds it', async ({ page, request }) => {
   const f = await open(page, request);
-  await group(f, 'lan').click();
   await typeInCell(cell(f, MASTER, 'lan2'), '10.20.101.212');
   // The mask comes from the address it sits beside.
   await expect(cell(f, MASTER, 'lan2')).toHaveText('10.20.101.212/16');
@@ -163,15 +159,9 @@ test('an address typed into LAN IP 2 waits in Pending sends, can be cancelled, a
   await expect(line).toContainText('Blank → 10.20.101.212/16');
   expect((await fleet(request)).map(device => device.actions.length)).toEqual([0, 0, 0]);
 
-  // Collapsed, the group still says something is waiting: More counts the address folded away, under Not sent.
-  await group(f, 'lan').click();
-  await expect(cell(f, MASTER, 'lanMore').getByRole('button')).toHaveText('+1 more');
-  await expect(cell(f, MASTER, 'lanMore')).toHaveAttribute('data-hubble-cell-not-sent', /.+/);
-  await expect(cell(f, LEAF, 'lanMore').getByRole('button')).toHaveCount(0);
-  // More opens the folded addresses, from the keyboard as from a press.
-  await cell(f, MASTER, 'lanMore').click();
-  await page.keyboard.press('Enter');
-  await expect(group(f, 'lan')).toHaveAttribute('aria-expanded', 'true');
+  // The address has its own lane, whose strip under the table counts it, and a lane to add the next one in follows.
+  await expect(sheet(f).locator('thead th[data-device-group-header^="lan"]')).toHaveCount(3);
+  await expect(sheet(f).locator('tfoot')).toContainText('1 not sent');
 
   await line.getByRole('button').click();
   await expect(cell(f, MASTER, 'lan2')).toHaveText('');
@@ -283,7 +273,6 @@ test('a WAN goes Static with an address and gateway through Pending sends, and b
 test('Tab, a click and Enter keep the keyboard in the sheet, and Enter moves down', async ({ page, request }) => {
   const f = await open(page, request, { wan: true });
   await group(f, 'wan').click();
-  await group(f, 'lan').click();
   const focusedCell = () => keyboardAt(f);
   await chooseInCell(f, cell(f, RIO, 'wanMode'), 'Static');
   await pick(f, RIO, 'wanIp').click();

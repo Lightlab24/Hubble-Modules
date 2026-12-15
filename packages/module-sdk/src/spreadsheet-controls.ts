@@ -653,6 +653,7 @@ async function importRuntime() {
     ) => SpreadsheetReorderControls;
     historySupported?: boolean;
     columnClearSupported?: boolean;
+    columnActionsSupported?: boolean;
     cellStatesSupported?: boolean;
     lanesSupported?: boolean;
     emptyLanesSupported?: boolean;
@@ -1224,6 +1225,11 @@ export async function spreadsheetColumnClearSupported(): Promise<boolean> {
   const runtime = await loadRuntime();
   return runtime.columnClearSupported === true;
 }
+/** Whether this Hubble's Columns menu draws the page's own commands from `getActions`. */
+export async function spreadsheetColumnActionsSupported(): Promise<boolean> {
+  const runtime = await loadRuntime();
+  return runtime.columnActionsSupported === true;
+}
 /** Whether this Hubble's Columns editor has column sections. Older hosts show the plain editor. */
 export async function spreadsheetColumnSectionsSupported(): Promise<boolean> {
   const runtime = await loadRuntime();
@@ -1258,6 +1264,24 @@ export interface SpreadsheetColumnEditorOptions {
    * own undo too, so a later ⌘Z in the grid still reaches it.
    */
   onClearAll?(): (() => void) | void;
+  /**
+   * Commands of the page's own for the whole list, such as Match lanes, in the menu's top row
+   * before Clear all. Requires column-actions-v1: check spreadsheetColumnActionsSupported()
+   * first, because an older Hubble draws none, and keep the command somewhere else on the page
+   * for it. Up to four, each with its own id and a label of up to 32 characters. Read on every
+   * refresh(); choosing one calls `onAction` and leaves the menu open, redrawn, so the ticks
+   * show what it changed.
+   */
+  getActions?(): readonly SpreadsheetColumnEditorAction[];
+  onAction?(id: string): void;
+}
+/** A command of the page's own in the Columns menu's top row. */
+export interface SpreadsheetColumnEditorAction {
+  readonly id: string;
+  readonly label: string;
+  readonly disabled?: boolean;
+  /** What it does, or why it is disabled, as its tip. */
+  readonly title?: string;
 }
 /** A search field for the page's own toolbar. Requires column-search-v1. */
 export interface SpreadsheetColumnSearchOptions {

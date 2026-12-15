@@ -14,16 +14,17 @@
   var deviceGridDrawn = false;
   const deviceSendingResults = ['Pending', 'In sync', 'Verified', 'Sending', 'Verifying', 'Queued', 'Offline · unsent'];
   // ── Lanes ──
-  // Hubble draws the sheet as lanes (module-spreadsheet-lanes-v1): one table whose groups (Device, LAN IP settings,
+  // Hubble draws the sheet as lanes (module-spreadsheet-lanes-v1): one table whose groups (Device, a lane for each LAN IP,
   // WAN settings, State) each stand apart as a lane, with a gap of bare sheet before each after the first, a header over each that Hubble draws with its
   // collapse box, a heading over each kind of device, and a strip under the table that counts the devices and what is
   // not sent. The sheet is drawn again from markup on every change, so each header, footer and heading is mounted once
   // in an element of its own and moved into its place in the new markup (ui-device-sheet.js leaves a slot for it).
   const deviceLaneParts = new Map();
-  /** Changes on this sheet that their devices do not have yet: address rows, by LAN or WAN. */
-  const deviceNotSent = wan => lans.filter(row => row.pending && !row.readOnly && (row.type === 'WAN') === wan && device(row.device));
-  function deviceNotSentFooter(wan) {
-    const rows = deviceNotSent(wan), held = new Set(rows.filter(row => device(row.device).online === false).map(row => device(row.device).name));
+  /** Changes on this sheet that their devices do not have yet: the WAN rows, or the address each device has in one LAN lane. */
+  const deviceNotSent = lane => lane === 'wan' ? lans.filter(row => row.pending && !row.readOnly && row.type === 'WAN' && device(row.device))
+    : devices.map(d => deviceNetwork(d).lan[lanIndex(lane)]).filter(row => row?.pending);
+  function deviceNotSentFooter(lane) {
+    const rows = deviceNotSent(lane), held = new Set(rows.filter(row => device(row.device).online === false).map(row => device(row.device).name));
     if (!rows.length) return {};
     return { text: rows.length + ' not sent', ...(held.size ? { warning: 'Waiting for ' + (held.size === 1 ? [...held][0] : held.size + ' devices') } : {}) };
   }
@@ -31,11 +32,12 @@
   function deviceLaneGroup(id) {
     const named = list => list.map(([column, label]) => ({ id: column, label: label || (column === 'clearCameras' ? 'Clear cameras' : 'Remove') }));
     // What a lane's header offers to keep while collapsed: every column of the lane but the frozen ones, which stay.
-    const all = id === 'lan' ? deviceGroups.lan.open : id === 'wan' ? [...deviceGroups.wan.closed, ...deviceGroups.wan.open] : deviceLaneColumns[id].filter(([column]) => !deviceFrozenColumns.includes(column));
+    // A LAN address's lane is its address: the button beside it stays with it and is not listed.
+    if (lanIndex(id) >= 0) return { id, label: lanLabel(lanIndex(id)), columns: [{ id, label: 'Address' }], expanded: true, collapsedColumnIds: [id], footer: deviceNotSentFooter(id) };
+    const all = id === 'wan' ? [...deviceGroups.wan.closed, ...deviceGroups.wan.open] : deviceLaneColumns[id].filter(([column]) => !deviceFrozenColumns.includes(column));
     const columns = named(all), kept = (deviceLaneKept(id) ?? columns.map(column => column.id)).filter(column => columns.some(item => item.id === column));
     const group = { id, label: id === 'device' ? 'Device' : id === 'state' ? 'State' : deviceGroups[id].label, columns, expanded: deviceLaneOpen(id), collapsedColumnIds: kept };
-    if (id === 'lan') return { ...group, footer: deviceNotSentFooter(false) };
-    if (id === 'wan') return { ...group, footer: deviceNotSentFooter(true) };
+    if (id === 'wan') return { ...group, footer: deviceNotSentFooter('wan') };
     if (id !== 'device') return group;
     const waiting = blankDeviceList().length, offline = devices.filter(d => d.online === false).length;
     return { ...group, footer: { text: plural(devices.length, 'managed device') + (waiting ? ' · ' + waiting + ' planned' : ''), ...(offline ? { warning: offline + ' offline' } : {}) } };
@@ -44,10 +46,10 @@
   // Devices has Hubble's Columns editor on its toolbar, as the camera sheets have (asked Dec 14, 2026: "where are the
   // ocllumn editors from devices?"): a Show tick for each column, each lane's Expanded / Collapsed word, and its When
   // collapsed ticks. The number, the name and the bin always stay and are not listed.
-  const deviceLaneIds = ['device', 'lan', 'wan', 'state'];
-  const deviceColumnLane = column => deviceLaneIds.find(lane => deviceLaneGroup(lane).columns.some(item => item.id === column));
+  const deviceLaneIds = () => ['device', ...lanLaneIds(), 'wan', 'state'];
+  const deviceColumnLane = column => deviceLaneIds().find(lane => deviceLaneGroup(lane).columns.some(item => item.id === column));
   function deviceColumnItems() {
-    return deviceLaneIds.map(lane => {
+    return deviceLaneIds().map(lane => {
       const group = deviceLaneGroup(lane);
       return { id: 'section:' + lane, label: group.label, expanded: group.expanded,
         fields: group.columns.map(column => ({ id: column.id, label: lane === 'wan' && column.id === 'wan' ? 'WAN summary' : column.label, visible: !deviceColumnHidden(column.id), shownWhenCollapsed: group.collapsedColumnIds.includes(column.id) })) };
@@ -81,7 +83,7 @@
     deviceColumnsEditor = {};
     void mountSpreadsheetColumnEditor({ root: place, getItems: deviceColumnItems,
       onVisibilityChange: (id, visible) => changeDeviceVisibility([{ id, visible }]), onVisibilityChanges: changeDeviceVisibility,
-      onExpandedChange(item, expanded) { const lane = String(item).slice(8); if (deviceLaneIds.includes(lane)) { deviceSheet[lane + 'Open'] = expanded; redrawDeviceColumns(); } },
+      onExpandedChange(item, expanded) { const lane = String(item).slice(8); if (deviceLaneIds().includes(lane) && lanIndex(lane) < 0) { deviceSheet[lane + 'Open'] = expanded; redrawDeviceColumns(); } },
       onShownWhenCollapsedChanges: changeDeviceShownWhenCollapsed,
     }).then(controls => { deviceColumnsEditor = controls; }, error => { deviceColumnsEditor = null; sheetProblem(error, sheetNotSetUp('Devices')); });
   }
@@ -89,7 +91,7 @@
   function changeDeviceLane(id, next) {
     const before = deviceLaneGroup(id), kept = [...next.collapsedColumnIds];
     const sameKept = kept.length === before.collapsedColumnIds.length && kept.every(column => before.collapsedColumnIds.includes(column));
-    if (next.expanded === before.expanded && sameKept) return;
+    if (lanIndex(id) >= 0 || (next.expanded === before.expanded && sameKept)) return;
     deviceSheet[id + 'Open'] = next.expanded;
     if (!sameKept) deviceSheet.kept = { ...deviceSheet.kept, [id]: kept };
     renderDeviceSheet();
@@ -162,7 +164,7 @@
     deviceResize?.controls?.dispose();
     const mine = deviceResize = { table, controls: null };
     void mountSpreadsheetResize({ root: table, viewport: table.closest('[data-hubble-sheet-scroll]') ?? table, getScale: () => deviceViewport?.scale ?? 1,
-      getItems: () => [...table.querySelectorAll('thead th[data-device-header]')].filter(header => !['row', 'remove'].includes(header.dataset.deviceHeader))
+      getItems: () => [...table.querySelectorAll('thead th[data-device-header]')].filter(header => header.dataset.deviceHeader !== 'row' && !deviceButtonColumn(header.dataset.deviceHeader))
         .map(header => { const column = deviceSheetColumns().find(item => item.id === header.dataset.deviceHeader); return { id: header.dataset.deviceHeader, header, axis: 'column', label: column ? deviceColumnName(column) : header.dataset.deviceHeader, size: header.offsetWidth, min: 36, max: 640 }; }),
       onResize({ id }, size) { deviceSheet.widths = { ...deviceSheet.widths, [id]: Math.round(size) }; renderDeviceSheet(); remember(); },
     }).then(controls => { if (deviceResize !== mine) controls.dispose(); else { mine.controls = controls; controls.refresh(); } }, error => sheetProblem(error, sheetNotSetUp('Devices')));
@@ -215,7 +217,6 @@
       case 'wanMode': return net.wan ? { value: held('wanMode') ?? (net.wan.dhcp ? 'DHCP' : 'Static'), choices: [{ value: 'DHCP', label: 'DHCP' }, { value: 'Static', label: 'Static' }], ...off(busy) } : deviceReadOnly('');
       case 'wanIp': return !net.wan ? deviceReadOnly('') : net.wan.dhcp ? deviceText('', off(dhcpReason)) : deviceText(held('wanIp') ?? net.wan.planned, off(busy));
       case 'gateway': case 'dns1': case 'dns2': return net.wan ? deviceText(held(column) ?? net.wan[column], off(net.wan.dhcp ? dhcpReason : busy)) : deviceReadOnly('');
-      case 'lanMore': return net.lan.length > 1 ? { kind: 'button', value: '+' + (net.lan.length - 1) + ' more' } : deviceReadOnly('');
       case 'connected': return deviceReadOnly(deviceConnectedOn(d));
       case 'cameras': return deviceCamerasCell(d);
       case 'clearCameras': return deviceCamerasOnIt(d) ? { kind: 'button', value: 'Clear all', ...off(busy ?? (sendsRunning > 0 ? 'Wait for the sends to finish' : undefined)) } : deviceReadOnly('');
@@ -243,7 +244,7 @@
   // Dec 13, 2026).
   let deviceGridHostKept = null;
   const deviceGridHost = () => deviceGridHostKept?.isConnected ? deviceGridHostKept : (deviceGridHostKept = $('device-sheet'));
-  const deviceGridColumns = () => deviceSheetColumns().filter(column => column.id !== 'remove')
+  const deviceGridColumns = () => deviceSheetColumns().filter(column => !deviceButtonColumn(column.id))
     .map(column => ({ id: column.id, label: deviceColumnName(column), fill: column.id === 'name' || column.id === 'row' || lanIndex(column.id) >= 0 || column.id === 'wanIp' ? 'series' : 'copy' }));
   const deviceGridRows = () => [...(deviceGridHost()?.querySelectorAll('tr[data-device-row]') ?? [])].map(row => row.dataset.deviceRow);
   function deviceGridElement({ rowId, columnId }) {
@@ -289,11 +290,10 @@
     // A step that changed nothing is not one Undo should bring back.
     if (refused === batch.edits.length) deviceGrid?.history?.forget(batch);
   }
-  // Hubble's buttons in a cell: a blank address entry's Remove, More (the LAN addresses folded away) and Clear all.
+  // Hubble's buttons in a cell: a blank address entry's Remove and Clear all.
   function pressDeviceCell({ rowId, columnId }) {
     const d = device(rowId);
     if (!d) return;
-    if (columnId === 'lanMore') { if (!deviceSheet.lanOpen) { deviceSheet.lanOpen = true; renderDeviceSheet(); remember(); } return; }
     if (columnId === 'clearCameras') { reviewDeviceClear(d.id); return; }
     const row = lanIndex(columnId) >= 0 ? deviceNetwork(d).lan[lanIndex(columnId)] : null;
     if (row?.blank && !lanRemoving(row) && !deviceBusy(d.id)) { stageLanRemoval(row); renderLans(); remember(); }

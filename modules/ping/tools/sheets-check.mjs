@@ -33,7 +33,7 @@ const f = page.frames().find((item) => item !== page.mainFrame());
 await page.waitForTimeout(1200);
 
 const tabs = async () => (await f.evaluate(() => [...document.querySelectorAll("#sheet-tabs [role=tab]")].map((tab) => tab.textContent.trim())));
-const gridNames = async () => f.evaluate(() => [...document.querySelectorAll("#device-grid tbody td[data-column-id=name]")].map((cell) => cell.textContent.trim()));
+const gridNames = async () => f.evaluate(() => [...document.querySelectorAll("#device-grid tbody td[data-column-id=name]:not([data-free])")].map((cell) => cell.textContent.trim()));
 const timelineTop = async () => Math.round((await frame.locator("section.timeline").boundingBox()).y);
 const tab = (name) => frame.getByRole("tab", { name: new RegExp(`^${name}`) });
 async function newSheet(name) {
@@ -75,8 +75,8 @@ await box.fill("0"); await box.press("Enter"); await page.waitForTimeout(400);
 // 2. Move Camera A and B there by selecting their rows.
 await tab("Devices").click(); await page.waitForTimeout(300);
 check("Switching sheets shows that sheet's devices", (await gridNames()).length === 6 && (await timelineTop()) === top);
-await frame.locator('th[data-hubble-row-number][aria-label="Camera A"]').click();
-await frame.locator('th[data-hubble-row-number][aria-label="Camera B"]').click({ modifiers: ["Shift"] });
+await frame.locator('#device-grid td[data-column-id=name]', { hasText: /^Camera A$/u }).click();
+await frame.locator('#device-grid td[data-column-id=name]', { hasText: /^Camera B$/u }).click({ modifiers: ["Shift"] });
 await page.waitForTimeout(200);
 const mover = frame.getByRole("combobox", { name: "Move selected rows to sheet" });
 check("Selecting rows offers Move selected rows… on the tabs line, without moving the timeline", (await mover.isVisible()) && (await timelineTop()) === top);
@@ -100,7 +100,7 @@ check("A failed save takes the new sheet back off and says so", JSON.stringify(n
 // 5. RIO for real, with RIO 1 on it.
 await newSheet("RIO");
 await tab("Devices").click(); await page.waitForTimeout(300);
-await frame.locator('th[data-hubble-row-number][aria-label="RIO 1"]').click(); await page.waitForTimeout(200);
+await frame.locator('#device-grid td[data-column-id=name]', { hasText: /^RIO 1$/u }).click(); await page.waitForTimeout(200);
 await mover.selectOption({ label: "RIO" }); await page.waitForTimeout(400);
 d = await doc();
 check("RIO holds RIO 1", JSON.stringify(onSheet(d, "RIO")) === '["RIO 1"]' && JSON.stringify(onSheet(d, "Devices")) === '["Core switch","Router","Spare"]');

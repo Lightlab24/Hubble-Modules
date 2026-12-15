@@ -92,7 +92,7 @@
       todo: 'Optional. Plan the devices you are waiting for.' },
     { step: 'name', tab: 'setup', at: () => sheetLine(deviceHead('name')), title: 'Name', what: 'The name your crew uses. Keys, lists and the REMI lane all show it.', todo: 'Click a name and type over it.' },
     { step: 'name', tab: 'setup', at: () => sheetLine(deviceHead('status'), deviceHead('base')), title: 'Status and Base IP', what: 'Online or Offline, read from the controller. Click an IP to open the controller’s own page in Safari. Refresh all, top right, reads every controller again.' },
-    { step: 'name', tab: 'setup', at: () => sheetLine(deviceGroupHead('lan'), deviceGroupHead('wan')), title: 'LAN and WAN', what: 'The controller’s network addresses. A change waits under Not sent until you send it.' },
+    { step: 'name', tab: 'setup', at: () => sheetLine(deviceGroupHead('lan1'), deviceGroupHead('wan')), title: 'LAN and WAN', what: 'The controller’s network addresses. A change waits under Not sent until you send it.' },
     { step: 'name', tab: 'setup', at: () => dropdownFor(root.querySelector('[data-role="project"]')), title: 'Project',
       what: 'The setup this page is showing: its devices, cameras, REMI, Defaults and Master RCP. Everything you change is saved into it. Each show can have its own: choose New project here, and switch between them here or on the Projects tab. Opening a project sends nothing. Whatever its controllers hold differently waits under Not sent.',
       todo: 'Nothing to do for one show. For another show, choose New project.' },

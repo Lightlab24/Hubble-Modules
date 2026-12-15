@@ -25,7 +25,7 @@ try {
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(origin);
     const frame = page.frameLocator("iframe");
-    await frame.locator("#device-grid tbody tr").first().waitFor({ timeout: 15_000 });
+    await frame.locator("#device-grid tbody tr.device-row").first().waitFor({ timeout: 15_000 });
     await page.waitForTimeout(600);
     const inner = page.frames().find((item) => item !== page.mainFrame());
 

@@ -71,7 +71,7 @@
   // comes back through commitDeviceCell below.
   function blankDeviceRow(blank, columns) {
     const id = esc(blank.id), tip = words => ' data-hubble-tip="' + esc(words) + '"';
-    const cell = (column, content, extra = '') => '<td data-device-column="' + column.id + '"' + (column.id === 'remove' ? '' : ' data-hubble-row="' + id + '" data-hubble-column="' + esc(column.id) + '"') + deviceFrozen(column) + extra + '>' + content + '</td>';
+    const cell = (column, content, extra = '') => '<td data-device-column="' + column.id + '"' + (deviceButtonColumn(column.id) ? '' : ' data-hubble-row="' + id + '" data-hubble-column="' + esc(column.id) + '"') + deviceFrozen(column) + extra + '>' + content + '</td>';
     const model = column => blankDeviceCellModel(blank, column.id);
     return '<tr class="hc-device-blank-row" data-device-row="' + id + '" data-device-blank="' + esc(blank.kind) + '">' + columns.map(column => {
       if (column.gap) return deviceGapCell();
@@ -87,7 +87,7 @@
         case 'base': return cell(column, sheetText(model(column).value), tip('Type the IP of the real ' + (kindSingular[blank.kind] ?? blank.kind) + ' to make it ' + blank.name));
         // The cameras it will carry, read-only: a camera is given its device in its own row (ui-prep-assign.js).
         case 'cameras': return cell(column, sheetText(deviceCamerasText(blank)), ' data-device-cameras="' + id + '"' + tip(camerasCellReason));
-        default: return cell(column, sheetText(model(column)?.value ?? ''));
+        default: return cell(column, lanActionIndex(column.id) >= 0 ? '' : sheetText(model(column)?.value ?? ''));
       }
     }).join('') + '</tr>';
   }

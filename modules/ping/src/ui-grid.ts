@@ -15,16 +15,26 @@ import {
   type SpreadsheetColumnGroupControls,
   type SpreadsheetControls,
   type SpreadsheetEdit,
+  type SpreadsheetMenuItem,
   type SpreadsheetViewportControls,
 } from "@hubble/module-sdk/spreadsheet-controls";
-import { cellEdits, hideColumnChange, resizeChange } from "./changes.js";
+import { cellEdits, resizeChange } from "./changes.js";
 import type { DraftStore } from "./draft-store.js";
 import {
   columnOf,
   columns,
+  foldLane,
+  hiddenOf,
+  setLanesHidden,
+  type PingDocument,
   formatInterval,
   formatMs,
+  keptOf,
+  laneOf,
+  moveLaneBefore,
+  moveRowInLane,
   moveRows,
+  moveRowsToLane,
   rulesOf,
   ruleText,
   spanOf,
@@ -32,6 +42,7 @@ import {
   type CellEdit,
   type Column,
   type DeviceRow,
+  type Lane,
   type View,
 } from "./model.js";
 import { drawStrip } from "./timeline.js";
@@ -44,6 +55,12 @@ export interface GridOptions {
   live(): Record<string, DeviceSummary>;
   /** The devices on show: the open sheet's, in list order. */
   rows(): DeviceRow[];
+  /** The open sheet's lanes, in order: each is drawn beside the last, with its own devices under it. */
+  lanes(): Lane[];
+  /** The commands of a lane's own menu (rename, add, move, match, remove), which the page runs. */
+  laneItems(lane: Lane): SpreadsheetMenuItem[];
+  /** A name typed over a lane's own, after a double-click on it. */
+  onRenameLane(laneId: string, name: string): void;
   /** The Show last this window shows, which the strip column is named after. */
   span(): string;
   /**
@@ -53,16 +70,31 @@ export interface GridOptions {
   sheet(): string;
   /** An empty element where Hubble draws this list's zoom control: −, the percentage and +. */
   readonly zoomSlot: HTMLElement;
-  onInsert(beforeId: string | null): void;
+  /** A device typed into the free row under a lane's last device: the values typed, by column. */
+  onCreate(laneId: string, values: Record<string, string>): void;
+  /** The button after the last lane: another lane on this sheet. */
+  onAddLane(): void;
+  /** A new device in a lane, before a device of it or at its end. */
+  onInsert(laneId: string, beforeId: string | null): void;
   /** Removes these devices as one step. */
   onRemove(rowIds: readonly string[]): void;
+  /** A device's cell was selected. */
   onSelect(rowId: string): void;
   onError(message: string): void;
 }
 
-/** The row numbers' column: Ping's placement, which the device's name, the lane's name and its strip stay beside. */
-const GUTTER = 34;
-const key = (address: SpreadsheetAddress) => `${address.rowId}/${address.columnId}`;
+/** The bare sheet at the left of the first lane, which stays put as the list scrolls sideways. The list has no row numbers: a row of the sheet is not one device. */
+const GUTTER = 12;
+const key = (address: { rowId: string; columnId: string }) => `${address.rowId}/${address.columnId}`;
+/** A grid row: the Nth device of every lane. A cell's column says which lane and which of its columns. */
+const slotId = (index: number) => `slot-${index}`;
+const slotIndex = (id: string) => Number(id.slice(5));
+const SEPARATOR = "|";
+const columnKey = (laneId: string, columnId: string) => `${laneId}${SEPARATOR}${columnId}`;
+const splitColumn = (id: string) => {
+  const at = id.lastIndexOf(SEPARATOR);
+  return { laneId: id.slice(0, at), columnId: id.slice(at + 1) };
+};
 const STATE_LABELS = { "not-checked": "Not checked", online: "Online", slow: "Slow", offline: "Offline" } as const;
 /**
  * The states Hubble's cell status draws: a dot in the tone's colour before the word. Offline is not
@@ -73,7 +105,12 @@ const STATUS_TONES = { "not-checked": "off", online: "healthy", slow: "attention
 const INHERITED_FROM = "Alerts for every device";
 const LANE = SPREADSHEET_LANE_ATTRIBUTES;
 const SHEET = SHEET_ATTRIBUTES;
-const LANE_ID = "devices";
+/** The least of a lane's name line kept in the window: its collapse box, some of its name and its menu button. */
+const LANE_LINE_MIN = 150;
+/** The room after the last lane for its + Lane button. */
+const ADD_LANE_WIDTH = 108;
+/** The columns of the free row under a lane's last device that can be typed in: typing in one makes a device. */
+const FREE_ROW_COLUMNS: readonly string[] = ["name", "host", "over", "lost"];
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /**
@@ -189,24 +226,19 @@ function placeOffline(line: HTMLElement, slot: HTMLElement, note: HTMLElement, w
   if (note.style.left !== at) note.style.left = at;
 }
 /**
- * A row's number: plain, or, while the row is picked by its number, in a span of Ping's own on
- * the selected tint (frontend.css). Only what differs is written.
+ * The grip at the left edge of a device's name, which the device is dragged by. It is put back when
+ * the name's words are written again. A press anywhere else in the cell selects it, as in any cell.
  */
-function writeNumber(cell: HTMLElement, number: string, picked: boolean) {
-  const inner = cell.firstElementChild as HTMLElement | null;
-  if (!picked) {
-    if (inner || cell.textContent !== number) cell.textContent = number;
-    return;
-  }
-  if (inner?.dataset.own === "picked") {
-    if (inner.textContent !== number) inner.textContent = number;
-    return;
-  }
-  const own = document.createElement("span");
-  own.dataset.own = "picked";
-  own.setAttribute("data-hubble-own", "The number of a row picked by its number, on the selected tint: the kit's row numbers have no state for a picked row");
-  own.textContent = number;
-  cell.replaceChildren(own);
+function ensureGrip(cell: HTMLElement): HTMLElement {
+  const last = cell.lastElementChild;
+  if (last instanceof HTMLElement && last.classList.contains("device-grip")) return last;
+  const grip = document.createElement("span");
+  grip.className = "device-grip";
+  grip.setAttribute("aria-hidden", "true");
+  grip.setAttribute("data-hubble-own", "A grip at the left edge of a device's name, to drag the device to another place in its lane: the kit's sheet has a row's number to drag a row by, and a lane's device is no whole row");
+  grip.setAttribute("data-hubble-tip", "Hold and drag to move this device in its lane");
+  cell.append(grip);
+  return grip;
 }
 /** Marks a cell that stays put as the list scrolls sideways, `left` px from the left. The last frozen column is the `edge`. */
 function freeze(cell: HTMLElement, left: number, edge = false) {
@@ -217,73 +249,86 @@ function freeze(cell: HTMLElement, left: number, edge = false) {
 /** Marks a cell that stays put as the list scrolls down; where is the page's stylesheet's (frontend.css). */
 const pin = (cell: HTMLElement) => cell.setAttribute(SHEET.pinned, "");
 
-/** The columns on show, in the saved order. Device is always first and always shown. */
-export function visibleColumns(view: View): Column[] {
-  const hidden = new Set(view.hidden);
-  const ordered = view.order.map((id) => columnOf(id)!).filter((column) => column.id !== "name" && !hidden.has(column.id));
+/** The columns a lane shows while open, in the saved order. Device is always first and always shown. */
+export function visibleColumns(document: PingDocument, lane: Lane): Column[] {
+  const hidden = new Set(hiddenOf(document, lane));
+  const ordered = document.view.order.map((id) => columnOf(id)!).filter((column) => column.id !== "name" && !hidden.has(column.id));
   return [columnOf("name")!, ...ordered];
+}
+/** The columns a lane shows: every one of its columns on show, or, collapsed, Device and the ones it keeps. */
+export function laneColumns(document: PingDocument, lane: Lane): Column[] {
+  const all = visibleColumns(document, lane);
+  if (!lane.collapsed) return all;
+  const kept = keptOf(lane);
+  return all.filter((column) => column.id === "name" || kept.includes(column.id));
+}
+
+/** What the page keeps for one lane: the cells Hubble draws its name and strip in, and Ping's own beside them. */
+interface LaneParts {
+  readonly head: HTMLTableCellElement;
+  readonly headSlot: HTMLDivElement;
+  /** The lane's strip: Ping's own plane right under the lane's last device, holding Hubble's words. */
+  readonly foot: HTMLDivElement;
+  readonly footSlot: HTMLDivElement;
+  readonly headOffline: HTMLSpanElement;
+  readonly footOffline: HTMLSpanElement;
+  readonly more: HTMLButtonElement;
+  controls?: SpreadsheetColumnGroupControls;
+  /** What the lane's name and strip last said. */
+  said: string;
+  gone: boolean;
+  stop(): void;
 }
 
 /**
- * The device list: one of Hubble's sheets (data-hubble-sheet), as one lane. The page keeps the
- * elements, their marks, the column widths, the text size and what each cell says; Hubble draws
- * the cells, the headings, the row numbers, the lane, the text at that size in its rows, the
- * selection and the editor, and edits through its shared spreadsheet controls: selection, fill,
- * clipboard, editor, checkboxes, menus, resize, row moves and zoom are the same as in the Button
- * Matrix. Ping results are written into their own cells without touching the others. The strip
- * in each row is Ping's own canvas.
+ * The device list: one of Hubble's sheets (data-hubble-sheet), as lanes side by side. Each lane of
+ * the sheet is one of Hubble's lanes (a column group with every column), with its own devices
+ * under it: grid row N holds the Nth device of every lane, and a lane with fewer devices has
+ * empty cells under its last. Collapsed, a lane keeps Device and the columns it is set to keep.
+ * The page keeps the elements, their marks, the column widths, the text size and what each cell
+ * says; Hubble draws the cells, the headings, the row numbers, the lanes with their collapse boxes,
+ * the selection and the editor, and edits through its shared spreadsheet controls. Ping results
+ * are written into their own cells without touching the others. The strip in each row is Ping's
+ * own canvas.
  */
 export async function createDeviceGrid(options: GridOptions) {
   const { table, viewport, store } = options;
-  // Hubble draws the list as a lane, and its cells' states: the manifest requires both features.
   const tracks = table.querySelector("colgroup")!;
   const head = table.createTHead();
-  /** As a lane, the list's name sits in a row of its own over the column names. */
+  /** Each lane's name sits in a row of its own over the column names. */
   const laneRow = head.insertRow();
   const headerRow = head.insertRow();
-  // The column names stay under the lane's name as the list scrolls down (frontend.css says where).
+  // The column names stay under the lanes' names as the list scrolls down (frontend.css says where).
   headerRow.className = "names";
   const body = table.createTBody();
-  /** As a lane, a strip under the list counts its devices and says which need a look. */
-  const foot = table.createTFoot();
-  const laneHead = document.createElement("th");
-  const laneHeadSlot = document.createElement("div");
-  const laneFoot = document.createElement("td");
-  const laneFootSlot = document.createElement("div");
-  const footCorner = document.createElement("td");
-  /** The devices that do not answer, in Ping's own purple at the end of the lane's name and of its strip. */
-  const headOffline = offlineNote("head");
-  const footOffline = offlineNote("foot");
-  laneHead.scope = "colgroup";
-  laneHead.className = "lane-head";
-  // The lane's name stays at the top as the list scrolls down.
-  pin(laneHead);
-  laneHeadSlot.className = "lane-slot";
-  laneHead.append(laneLine(laneHeadSlot, headOffline));
-  laneFoot.className = "lane-foot";
-  laneFootSlot.className = "lane-slot";
-  laneFoot.append(laneLine(laneFootSlot, footOffline));
-  // Bare sheet under the row numbers, beside the lane's strip; it stays at the left like them.
-  footCorner.className = "foot-corner";
-  freeze(footCorner, 0);
-  foot.insertRow().append(footCorner, laneFoot);
+  /**
+   * A strip under each lane counts its devices and says which need a look. It sits right under the
+   * lane's last device, so a lane is only as tall as its devices: the row after a lane's last device
+   * holds its strip, and under that the sheet is bare.
+   */
   table.setAttribute(LANE.grid, "");
-  let lane: SpreadsheetColumnGroupControls | undefined;
-  /** What the lane's strip last said, and each device's state as Hubble last drew it. */
-  let footerShown = "";
+  const laneParts = new Map<string, LaneParts>();
   let statesShown = "";
-  const rows = new Map<string, HTMLTableRowElement>();
+  /** The grid's rows, by slot; each cell by its row and column; each column heading and track by its column. */
+  const rows: HTMLTableRowElement[] = [];
   const cells = new Map<string, HTMLTableCellElement>();
   const headers = new Map<string, HTMLTableCellElement>();
   const columnTracks = new Map<string, HTMLTableColElement>();
   const disposables: { dispose(): void }[] = [];
-  let shown: Column[] = [];
-  let shownKey = "";
-  /** The devices drawn, in order. The shared controls are told only of these, so they always match the cells on screen. */
+  /** The lanes drawn, the columns each shows and the devices under each, in order. */
+  let lanes: Lane[] = [];
+  let shownOf = new Map<string, Column[]>();
+  let devicesOf = new Map<string, DeviceRow[]>();
+  let layoutKey = "";
+  /** How many devices each lane had when the rows were built: a change builds the rows again. */
+  let rowsKey = "";
+  /** The slots drawn. The shared controls are told only of these, so they always match the cells on screen. */
   let drawn: string[] = [];
   /** A save arrived while one of Hubble's editors was open on a cell, so the rows and columns wait until it closes. */
   let deferred = false;
   let active: SpreadsheetAddress | undefined;
+  /** The lane last worked in: the one Add device and the Devices box work on. */
+  let activeLaneId: string | undefined;
   /**
    * What the cell held as typing began in Hubble's editor, so a value another window saved
    * meanwhile is noticed (cellEdits' `expected`). Hubble says when its editor opens (onEditStart).
@@ -294,22 +339,38 @@ export async function createDeviceGrid(options: GridOptions) {
   let zoom = 1;
   let laid = 1;
   let refitLane = () => {};
-  /** Whole rows picked by their row numbers: click one, Shift-click to a range, Command-click to add or drop one. */
-  let pickedRows: string[] = [];
-  let pickAnchor: string | undefined;
-  let commandHeld = false;
-  let rightPress = false;
 
   const view = () => store.document.view;
   const widthOf = (columnId: string) => view().widths[columnId] ?? columnOf(columnId)!.width;
-  const rowOf = (id: string) => store.document.devices.find((row) => row.id === id);
-  /** The devices on screen that are still on the list. */
-  const drawnRows = () => drawn.map(rowOf).filter((row): row is DeviceRow => !!row && rows.has(row.id));
   const headingOf = (column: Column) => (column.id === "strip" ? spanOf(options.span()).heading : column.label);
   const isOff = (row: DeviceRow) => valueOf(row, "enabled") !== "TRUE";
   const pinged = (row: DeviceRow) => !isOff(row) && store.document.settings.pinging;
   /** What Ping knows of a device: Not checked while it is off, has no address, or pinging is paused. */
   const stateOf = (row: DeviceRow) => (pinged(row) && valueOf(row, "host") ? (options.live()[row.id]?.state ?? "not-checked") : "not-checked");
+  /** Every column on show in every lane, as the shared controls know them. */
+  const gridColumns = () => lanes.flatMap((lane) => shownOf.get(lane.id)!.map((column) => ({ id: columnKey(lane.id, column.id), label: `${lane.name} ${headingOf(column)}`, fill: column.fill })));
+  /** The device and column a cell of the grid is: nothing under a lane's last device. */
+  function resolve(address: SpreadsheetAddress): { row: DeviceRow; column: Column; laneId: string } | undefined {
+    const { laneId, columnId } = splitColumn(address.columnId);
+    const row = devicesOf.get(laneId)?.[slotIndex(address.rowId)];
+    const column = columnOf(columnId);
+    return row && column ? { row, column, laneId } : undefined;
+  }
+  /** Whether a cell is in the free row of its lane: the row right under the lane's last device. */
+  function isFree(address: SpreadsheetAddress): boolean {
+    const devices = devicesOf.get(splitColumn(address.columnId).laneId);
+    return !!devices && !bare() && slotIndex(address.rowId) === devices.length;
+  }
+  /** Where a device's cell is in the grid, while its lane shows that column. */
+  function addressOf(deviceId: string, columnId: string): SpreadsheetAddress | undefined {
+    for (const lane of lanes) {
+      const index = devicesOf.get(lane.id)!.findIndex((row) => row.id === deviceId);
+      if (index < 0) continue;
+      const shown = shownOf.get(lane.id)!;
+      return { rowId: slotId(index), columnId: columnKey(lane.id, shown.some((column) => column.id === columnId) ? columnId : "name") };
+    }
+    return undefined;
+  }
 
   /** A measured cell's words; empty where there is nothing to show, which Hubble draws as its dash. */
   function liveText(row: DeviceRow, columnId: string): string {
@@ -322,93 +383,263 @@ export async function createDeviceGrid(options: GridOptions) {
     return value === null || value === undefined ? "" : formatMs(value);
   }
 
-  function cellValue(address: SpreadsheetAddress): SpreadsheetCell | null {
-    const row = rowOf(address.rowId);
-    const column = columnOf(address.columnId);
-    if (!row || !column) return null;
+  function cellValue(row: DeviceRow, column: Column): SpreadsheetCell {
     if (column.live) return { value: column.id === "strip" ? "" : liveText(row, column.id), readOnly: true };
     if (column.id === "enabled") return { value: valueOf(row, "enabled"), kind: "boolean" };
     // A value Ping refused stays as typed, so Hubble's editor opens on it to be mended, or sent again.
-    return { value: store.invalid.get(key(address))?.edit.value ?? valueOf(row, column.id) };
+    return { value: store.invalid.get(key({ rowId: row.id, columnId: column.id }))?.edit.value ?? valueOf(row, column.id) };
   }
   /**
    * The cell with its state, for Hubble to draw: Status as a dot and a word (but Offline, which is
    * Ping's own purple), a value Ping refused with the reason, and an alert cell left empty as
    * inherited from the Alerts toolbar. Ping sends nothing to a device, so no cell is ever waiting.
+   * A cell under a lane's last device is no cell of the sheet.
    */
   function stated(address: SpreadsheetAddress): SpreadsheetCell | null {
-    const cell = cellValue(address);
-    const row = rowOf(address.rowId);
-    if (!cell || !row) return cell;
-    if (address.columnId === "status") {
+    const at = resolve(address);
+    // The free row under a lane's last device: empty cells to type a new device into, as on the Button Matrix.
+    if (!at) return isFree(address) && FREE_ROW_COLUMNS.includes(splitColumn(address.columnId).columnId) ? { value: "" } : null;
+    const { row, column } = at;
+    const cell = cellValue(row, column);
+    if (column.id === "status") {
       const state = stateOf(row);
       return state === "offline" ? cell : { ...cell, status: { tone: STATUS_TONES[state], text: cell.value } };
     }
-    const invalid = store.invalid.get(key(address));
+    const invalid = store.invalid.get(key({ rowId: row.id, columnId: column.id }));
     if (invalid) return { ...cell, invalid: invalid.message };
-    if ((address.columnId === "over" || address.columnId === "lost") && ruleText(address.columnId, cell.value, store.document.settings).inherited)
+    if ((column.id === "over" || column.id === "lost") && ruleText(column.id, cell.value, store.document.settings).inherited)
       return { ...cell, inherited: { from: INHERITED_FROM } };
     return cell;
   }
-  /** The one lane: every column on show. It has nothing to tuck away, so Hubble gives it no collapse box. */
-  /** The devices drawn, and how many of them are slow and do not answer. */
-  function laneCounts() {
-    const states = drawnRows().map(stateOf);
+  /** A lane's devices, and how many of them are slow and do not answer. */
+  function laneCounts(lane: Lane) {
+    const states = (devicesOf.get(lane.id) ?? []).map(stateOf);
     const count = (state: string) => states.filter((item) => item === state).length;
-    return { devices: states.length, slow: count("slow"), offline: count("offline") };
+    return { devices: states.length, slow: count("slow"), offline: count("offline"), checked: states.length - count("not-checked") };
   }
-  function laneGroup(counts = laneCounts()): SpreadsheetColumnGroup {
+  /** A lane as Hubble draws it: every column on show, folded to Device and the columns the lane keeps. */
+  function laneGroup(lane: Lane, counts = laneCounts(lane)): SpreadsheetColumnGroup {
     const settings = store.document.settings;
     const { slow } = counts;
     // Amber is slow, and only slow: a device that does not answer is Ping's purple (offlineNote).
     const warning = slow ? `${slow} slow` : "";
     const sending = settings.pinging ? `${settings.sizeBytes} bytes every ${formatInterval(settings.intervalMs)}` : "Paused";
+    const all = visibleColumns(store.document, lane);
+    const kept = keptOf(lane);
     return {
-      id: LANE_ID,
-      label: "Devices",
-      columns: shown.map((column) => ({ id: column.id, label: headingOf(column), fill: column.fill })),
-      expanded: true,
-      collapsedColumnIds: shown.map((column) => column.id),
+      id: lane.id,
+      label: lane.name,
+      columns: all.map((column) => ({ id: columnKey(lane.id, column.id), label: headingOf(column), fill: column.fill })),
+      expanded: !lane.collapsed,
+      collapsedColumnIds: all.filter((column) => column.id === "name" || kept.includes(column.id)).map((column) => columnKey(lane.id, column.id)),
       separate: true,
       // What needs a look is said beside the lane's name too: the strip is off screen in a long list.
-      ...(warning ? { status: { tone: "attention" as const, text: warning } } : {}),
-      footer: { text: `${plural(counts.devices, "device")} · ${sending}`, ...(warning ? { warning } : {}) },
+      // A lane whose devices all answer has Hubble's green dot; one with a device that does not answer has Ping's purple count.
+      ...(warning ? { status: { tone: "attention" as const, text: warning } } : counts.checked > 0 && !counts.offline ? { status: { tone: "healthy" as const } } : {}),
+      // One lane says what Ping sends, as the list always did; several lanes each count their own devices.
+      footer: { text: lanes.length > 1 ? plural(counts.devices, "device") : `${plural(counts.devices, "device")} · ${sending}`, ...(warning ? { warning } : {}) },
     };
   }
-  /** Draws the lane's name and strip again when what they say has changed, and the offline count beside them. */
-  function refreshLane() {
+  /** The lane as it is saved now: the page's copy may be a draw behind. */
+  const laneNow = (id: string) => lanes.find((lane) => lane.id === id);
+  /** Hubble's lane header reports a fold or the columns kept: saved as one step, and drawn at once by the store's change. */
+  function folded(id: string, next: SpreadsheetColumnGroup) {
+    const lane = laneNow(id);
     if (!lane) return;
-    const counts = laneCounts();
-    const footer = laneGroup(counts).footer!;
+    const keptShown = next.collapsedColumnIds.map((columnId) => splitColumn(columnId).columnId);
+    // A kept column that is hidden just now is not in Hubble's list: it stays kept for when it shows again.
+    const keptHidden = keptOf(lane).filter((columnId) => hiddenOf(store.document, lane).includes(columnId));
+    const operation = foldLane(store.document, id, !next.expanded, [...keptShown, ...keptHidden]);
+    if (operation) store.submit(operation);
+    else laneParts.get(id)?.controls?.refresh();
+  }
+  /** Draws a lane's name and strip again when what they say has changed, and the offline count beside them. */
+  function refreshLane(lane: Lane) {
+    const parts = laneParts.get(lane.id);
+    if (!parts?.controls) return;
+    const counts = laneCounts(lane);
+    const group = laneGroup(lane, counts);
     const { offline } = counts;
-    const said = `${footer.text}|${footer.warning ?? ""}|${offline}`;
-    if (said === footerShown) return;
-    footerShown = said;
-    for (const note of [headOffline, footOffline]) {
+    const said = `${group.label}|${group.expanded}|${group.columns.map((column) => column.id).join(",")}|${group.collapsedColumnIds.join(",")}|${group.footer!.text}|${group.footer!.warning ?? ""}|${offline}`;
+    if (said === parts.said) return;
+    parts.said = said;
+    for (const note of [parts.headOffline, parts.footOffline]) {
       note.hidden = offline === 0;
       note.textContent = offline ? `${offline} offline` : "";
     }
-    lane.refresh();
-    placeNotes();
+    parts.controls.refresh();
+    placeNotes(parts);
   }
-  /** The offline counts after Hubble's words in the lane's name and strip, wherever those now end. */
-  function placeNotes() {
-    placeOffline(laneHead.firstElementChild as HTMLElement, laneHeadSlot, headOffline, watchWords);
-    placeOffline(laneFoot.firstElementChild as HTMLElement, laneFootSlot, footOffline, watchWords);
+  /** The offline counts after Hubble's words in a lane's name and strip, wherever those now end. */
+  function placeNotes(parts: LaneParts) {
+    placeOffline(parts.headSlot.parentElement!, parts.headSlot, parts.headOffline, watchWords);
+    placeOffline(parts.footSlot.parentElement!, parts.footSlot, parts.footOffline, watchWords);
   }
-  /** Hubble's elements holding words in the lane, each watched once for a change in size. */
+  /** Hubble's elements holding words in the lanes, each watched once for a change in size. */
   const wordsWatched = new WeakSet<Element>();
-  let watchWords = (_words: Element) => {};
-  /** Where a cell is in the lane, for Hubble to draw the plane and round its corners. */
-  const mark = (cell: HTMLElement, index: number, bottom = false) => {
-    const words = spreadsheetLaneCell({ column: index, columns: shown.length, bottom });
+  const sized = new ResizeObserver(() => laneParts.forEach(placeNotes));
+  disposables.push({ dispose: () => sized.disconnect() });
+  const watchWords = (words: Element) => {
+    if (wordsWatched.has(words)) return;
+    wordsWatched.add(words);
+    sized.observe(words);
+  };
+  /** Where a cell is in its lane, for Hubble to draw the plane and round its corners. */
+  const mark = (cell: HTMLElement, index: number, count: number, bottom = false) => {
+    const words = spreadsheetLaneCell({ column: index, columns: count, bottom });
     if (cell.getAttribute(LANE.cell) !== words) cell.setAttribute(LANE.cell, words);
   };
+  /** The 12 px of bare sheet before a lane that is not the first, in every row. */
+  function gap(tag: "td" | "th") {
+    const cell = document.createElement(tag);
+    cell.setAttribute(LANE.gap, "");
+    cell.setAttribute("aria-hidden", "true");
+    return cell;
+  }
+
+  /** The cells of a lane's name and strip, and its own menu button, made once and kept while the lane is on the sheet. */
+  function partsOf(lane: Lane): LaneParts {
+    const had = laneParts.get(lane.id);
+    if (had) return had;
+    const headCell = document.createElement("th");
+    const headSlot = document.createElement("div");
+    const footCell = document.createElement("div");
+    const footSlot = document.createElement("div");
+    const headOffline = offlineNote("head");
+    const footOffline = offlineNote("foot");
+    const more = document.createElement("button");
+    headCell.scope = "colgroup";
+    headCell.className = "lane-head";
+    headCell.dataset.laneId = lane.id;
+    // The lane's name stays at the top as the list scrolls down.
+    pin(headCell);
+    headSlot.className = "lane-slot";
+    const headLine = laneLine(headSlot, headOffline);
+    // The lane's own commands: rename, add a device, move, match, remove. Hubble's header has the fold and the columns kept.
+    more.type = "button";
+    more.className = "lane-more";
+    more.setAttribute("data-hubble-button", "quiet");
+    more.dataset.iconOnly = "true";
+    more.dataset.hubbleKey = `lane-more:${lane.id}`;
+    more.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>';
+    more.addEventListener("click", () => {
+      const now = laneNow(lane.id);
+      if (!now) return;
+      activeLaneId = now.id;
+      const box = more.getBoundingClientRect();
+      menu.open({ x: box.left, y: box.bottom + 2, label: now.name, items: options.laneItems(now) });
+    });
+    headLine.append(more);
+    headCell.append(headLine);
+    // A double-click on a lane's name types a new one right there; holding the name still drags the lane.
+    headCell.addEventListener("dblclick", (event) => {
+      if (event.target instanceof Element && event.target.closest("button, input")) return;
+      const now = laneNow(lane.id);
+      if (!now) return;
+      event.preventDefault();
+      const input = document.createElement("input");
+      input.type = "text";
+      input.className = "lane-rename";
+      input.setAttribute("data-hubble-field", "");
+      input.dataset.hubbleKey = `lane-rename:${lane.id}`;
+      input.maxLength = 64;
+      input.autocomplete = "off";
+      input.setAttribute("aria-label", "Lane name");
+      input.value = now.name;
+      let over = false;
+      const close = (keep: boolean) => {
+        if (over) return;
+        over = true;
+        const name = input.value.trim();
+        input.remove();
+        if (keep && name && name !== (laneNow(lane.id)?.name ?? "")) options.onRenameLane(lane.id, name);
+      };
+      // The field's keys and presses are its own: none reaches the sheet's cells or starts a drag of the lane.
+      for (const type of ["pointerdown", "mousedown", "dblclick", "keyup", "keypress", "copy", "cut", "paste"]) input.addEventListener(type, (inner) => inner.stopPropagation());
+      input.addEventListener("keydown", (inner) => {
+        inner.stopPropagation();
+        if (inner.key === "Enter") close(true);
+        else if (inner.key === "Escape") close(false);
+      });
+      input.addEventListener("blur", () => close(true));
+      headLine.append(input);
+      input.focus();
+      input.select();
+    });
+    footCell.className = "lane-foot";
+    footCell.setAttribute(
+      "data-hubble-own",
+      "A lane's strip on a plane of Ping's own, right under the lane's last device: Hubble's lane footer is one row of the sheet under every lane, and each lane here ends where its own devices do",
+    );
+    footSlot.className = "lane-slot";
+    const footLine = laneLine(footSlot, footOffline);
+    // + Device at the end of the lane's strip: a new device at the lane's end, as the free row above it makes one.
+    const add = document.createElement("button");
+    add.type = "button";
+    add.className = "lane-add-device";
+    add.setAttribute("data-hubble-button", "quiet");
+    add.dataset.hubbleKey = `lane-add-device:${lane.id}`;
+    add.setAttribute("aria-label", `Add a device to ${lane.name}`);
+    add.textContent = "+ Device";
+    add.addEventListener("click", () => options.onInsert(lane.id, null));
+    footLine.append(add);
+    footCell.append(footLine);
+    // Hubble's words in the lane change as it draws them, move as it places them and shorten as the
+    // line narrows: the offline counts follow in the same frame.
+    const moved = new MutationObserver(() => placeNotes(parts));
+    for (const slot of [headSlot, footSlot]) {
+      moved.observe(slot, { subtree: true, childList: true, characterData: true, attributes: true });
+      sized.observe(slot);
+    }
+    const parts: LaneParts = {
+      head: headCell,
+      headSlot,
+      foot: footCell,
+      footSlot,
+      headOffline,
+      footOffline,
+      more,
+      said: "",
+      gone: false,
+      stop() {
+        parts.gone = true;
+        moved.disconnect();
+        for (const slot of [headSlot, footSlot]) sized.unobserve(slot);
+        parts.controls?.dispose();
+      },
+    };
+    laneParts.set(lane.id, parts);
+    void mountSpreadsheetColumnGroup({
+      root: headSlot,
+      footer: footSlot,
+      getGroup: () => laneGroup(laneNow(lane.id) ?? lane),
+      onChange: (next) => folded(lane.id, next),
+      onError: (error) => options.onError(error.message),
+    })
+      .then((controls) => {
+        if (parts.gone || disposed) controls.dispose();
+        else {
+          parts.controls = controls;
+          placeNotes(parts);
+        }
+      })
+      .catch((error: unknown) => options.onError(error instanceof Error ? error.message : String(error)));
+    return parts;
+  }
 
   function submit(edits: readonly SpreadsheetEdit[], expected?: string): boolean {
-    // Another window can take a device off while its cell is being typed in here.
-    if (edits.some((edit) => !rowOf(edit.rowId))) options.onError("That device is no longer on the list, so what you typed wasn't kept.");
-    const changes: CellEdit[] = cellEdits(store.document, edits, expected);
+    // A cell under a lane's last device holds nothing to change; a device another window took off is gone from its slot.
+    const fresh = new Map<string, Record<string, string>>();
+    const onDevices = edits.flatMap((edit) => {
+      const at = resolve(edit);
+      if (at) return [{ rowId: at.row.id, columnId: at.column.id, value: edit.value }];
+      // Typed, pasted or filled into a lane's free row: a new device at the lane's end, with those values.
+      const { laneId, columnId } = splitColumn(edit.columnId);
+      if (isFree(edit) && FREE_ROW_COLUMNS.includes(columnId) && edit.value.trim()) fresh.set(laneId, { ...fresh.get(laneId), [columnId]: edit.value });
+      return [];
+    });
+    for (const [laneId, values] of fresh) options.onCreate(laneId, values);
+    const changes: CellEdit[] = cellEdits(store.document, onDevices, expected);
     // Putting back the saved value is no change to save, but it does settle a red draft in that cell.
     for (const change of changes)
       if (change.value === change.expected && store.invalid.has(key(change))) store.discard(change.rowId, change.columnId);
@@ -416,91 +647,190 @@ export async function createDeviceGrid(options: GridOptions) {
     return real.length ? store.submit({ kind: "edit", edits: real }) : true;
   }
 
-  const corner = document.createElement("th");
-  corner.setAttribute(SHEET.corner, "");
-  corner.setAttribute("aria-label", "Device rows");
+  const corner = gap("th");
+  corner.rowSpan = 2;
   pin(corner);
   freeze(corner, 0);
+  const addLane = document.createElement("button");
+  addLane.type = "button";
+  addLane.setAttribute("data-hubble-button", "quiet");
+  addLane.dataset.hubbleKey = "lane-add";
+  addLane.setAttribute("aria-label", "Add lane");
+  addLane.textContent = "+ Lane";
+  addLane.addEventListener("click", () => options.onAddLane());
   const gutterTrack = document.createElement("col");
   gutterTrack.style.width = `${GUTTER}px`;
 
-  /** Rebuilds the header and every row's cells when the columns on show change. */
+  /** Reads the sheet's lanes, the columns each shows and the devices under each. Returns whether the columns changed. */
+  function readLayout(): boolean {
+    lanes = options.lanes();
+    shownOf = new Map(lanes.map((lane) => [lane.id, laneColumns(store.document, lane)]));
+    const onSheet = options.rows();
+    devicesOf = new Map(lanes.map((lane) => [lane.id, onSheet.filter((row) => laneOf(store.document, row) === lane.id)]));
+    if (!activeLaneId || !lanes.some((lane) => lane.id === activeLaneId)) activeLaneId = lanes[0]?.id;
+    const next = lanes.map((lane) => `${lane.id}:${shownOf.get(lane.id)!.map((column) => column.id).join(",")}`).join(";");
+    if (next === layoutKey) return false;
+    layoutKey = next;
+    return true;
+  }
+  /** With one lane, Device stays at the left as the list scrolls sideways, as it always has. */
+  const freezesName = () => lanes.length === 1;
+
+  /** A sheet of one lane with no device shows its own words, with no free row and no strip. */
+  const bare = () => lanes.length === 1 && devicesOf.get(lanes[0]!.id)!.length === 0;
+  /**
+   * The sheet's rows: the most devices any lane has, and one more, since every lane has a free
+   * row under its last device. One further row, no row of the sheet, holds the longest lane's strip.
+   */
+  const deviceRows = () => (bare() ? 0 : Math.max(0, ...lanes.map((lane) => devicesOf.get(lane.id)!.length)) + 1);
+  /**
+   * One row of the grid: its number, then for each lane (with a gap before every lane but the
+   * first) its device's cells, then its free row, and past that bare sheet across the lane, which
+   * in the first such row holds the lane's strip.
+   */
+  function buildRow(index: number): HTMLTableRowElement {
+    const tr = document.createElement("tr");
+    // A row that holds a device of some lane says so, for the page's stylesheet and its checks.
+    if (lanes.some((lane) => index < devicesOf.get(lane.id)!.length)) tr.className = "device-row";
+    // Bare sheet at the left of the first lane, in every row.
+    const number = gap("td");
+    freeze(number, 0);
+    tr.append(number);
+    for (const [at, lane] of lanes.entries()) {
+      if (at > 0) tr.append(gap("td"));
+      const shown = shownOf.get(lane.id)!;
+      // The lane's devices, then its free row.
+      const count = devicesOf.get(lane.id)!.length + 1;
+      if (index >= count) {
+        const under = gap("td");
+        under.className = "lane-under";
+        under.colSpan = shown.length;
+        under.dataset.laneId = lane.id;
+        if (index === count) under.append(partsOf(lane).foot);
+        tr.append(under);
+        continue;
+      }
+      for (const [position, column] of shown.entries()) {
+        const cell = tr.insertCell();
+        const columnId = columnKey(lane.id, column.id);
+        mark(cell, position, shown.length);
+        cell.setAttribute("role", "gridcell");
+        cell.dataset.laneId = lane.id;
+        cell.dataset.columnId = column.id;
+        cell.dataset.hubbleRow = slotId(index);
+        cell.dataset.hubbleColumn = columnId;
+        if (column.id === "name" && freezesName()) freeze(cell, GUTTER, true);
+        if (index === count - 1) {
+          cell.dataset.free = "true";
+          const typed = FREE_ROW_COLUMNS.includes(column.id);
+          cell.setAttribute("aria-readonly", String(!typed));
+          if (typed) cell.setAttribute("aria-label", `${column.label} of a new device in ${lane.name}`);
+        }
+        cells.set(`${slotId(index)}/${columnId}`, cell);
+      }
+    }
+    // Bare sheet after the last lane, under its + Lane button.
+    const end = gap("td");
+    end.colSpan = 2;
+    tr.append(end);
+    return tr;
+  }
+
+  /** Rebuilds the headers, the tracks and every row's cells when the lanes or the columns they show change. */
   function buildColumns() {
-    shown = visibleColumns(view());
-    shownKey = shown.map((column) => column.id).join(",");
     headers.clear();
     columnTracks.clear();
     cells.clear();
-    rows.clear();
-    // The corner runs down both header rows, and the lane's name runs across every column.
-    corner.rowSpan = 2;
-    laneHead.colSpan = laneFoot.colSpan = shown.length;
-    laneHead.setAttribute(LANE.cell, spreadsheetLaneCell({ column: 0, columns: 1, top: true }));
-    laneFoot.setAttribute(LANE.cell, spreadsheetLaneCell({ column: 0, columns: 1, bottom: true }));
-    laneRow.replaceChildren(corner, laneHead);
-    headerRow.replaceChildren();
-    tracks.replaceChildren(gutterTrack);
-    body.replaceChildren();
-    for (const [index, column] of shown.entries()) {
-      const th = document.createElement("th");
-      th.scope = "col";
-      th.dataset.columnId = column.id;
-      // In a lane a heading has no place words: the lane's name above it has the corners.
-      th.setAttribute(SHEET.columnHeading, "");
-      th.dataset.hubbleColumn = column.id;
-      pin(th);
-      if (column.id === "name") freeze(th, GUTTER, true);
-      mark(th, index);
-      headers.set(column.id, th);
-      headerRow.append(th);
-      const track = document.createElement("col");
-      columnTracks.set(column.id, track);
-      tracks.append(track);
-    }
-    for (const row of options.rows()) {
-      ensureRow(row);
-      body.append(rows.get(row.id)!);
-    }
-    drawn = options.rows().map((row) => row.id);
-  }
-
-  function ensureRow(row: DeviceRow) {
-    if (rows.has(row.id)) return;
-    const tr = document.createElement("tr");
-    tr.dataset.rowId = row.id;
-    const number = document.createElement("th");
-    number.scope = "row";
-    number.setAttribute(SHEET.rowNumber, "");
-    freeze(number, 0);
-    number.dataset.rowId = row.id;
-    tr.append(number);
-    for (const [index, column] of shown.entries()) {
-      const cell = tr.insertCell();
-      mark(cell, index);
-      cell.setAttribute("role", "gridcell");
-      cell.dataset.rowId = row.id;
-      cell.dataset.columnId = column.id;
-      cell.dataset.hubbleRow = row.id;
-      cell.dataset.hubbleColumn = column.id;
-      if (column.id === "name") freeze(cell, GUTTER, true);
-      if (column.id === "strip") {
-        cell.className = "strip";
-        cell.append(document.createElement("canvas"));
+    rows.length = 0;
+    const lanesHead: HTMLElement[] = [corner];
+    const names: HTMLElement[] = [];
+    const cols: HTMLElement[] = [gutterTrack];
+    for (const [at, lane] of lanes.entries()) {
+      const parts = partsOf(lane);
+      const shown = shownOf.get(lane.id)!;
+      if (at > 0) {
+        lanesHead.push(gap("th"));
+        names.push(gap("th"));
+        const track = document.createElement("col");
+        track.style.width = "var(--hubble-lane-gap)";
+        cols.push(track);
       }
-      cells.set(`${row.id}/${column.id}`, cell);
+      parts.head.colSpan = shown.length;
+      parts.head.setAttribute(LANE.cell, spreadsheetLaneCell({ column: 0, columns: 1, top: true }));
+      lanesHead.push(parts.head);
+      for (const [position, column] of shown.entries()) {
+        const columnId = columnKey(lane.id, column.id);
+        const th = document.createElement("th");
+        th.scope = "col";
+        th.dataset.laneId = lane.id;
+        th.dataset.columnId = column.id;
+        // In a lane a heading has no place words: the lane's name above it has the corners.
+        th.setAttribute(SHEET.columnHeading, "");
+        th.dataset.hubbleColumn = columnId;
+        pin(th);
+        if (column.id === "name" && freezesName()) freeze(th, GUTTER, true);
+        mark(th, position, shown.length);
+        headers.set(columnId, th);
+        names.push(th);
+        const track = document.createElement("col");
+        columnTracks.set(columnId, track);
+        cols.push(track);
+      }
     }
-    rows.set(row.id, tr);
+    // After the last lane: + Lane, on bare sheet, as wide as its button.
+    const addCell = gap("th");
+    addCell.className = "lane-add";
+    addCell.colSpan = 2;
+    addCell.removeAttribute("aria-hidden");
+    pin(addCell);
+    addCell.append(addLane);
+    lanesHead.push(addCell);
+    const addNames = gap("th");
+    addNames.colSpan = 2;
+    names.push(addNames);
+    for (const width of ["var(--hubble-lane-gap)", `${ADD_LANE_WIDTH}px`]) {
+      const track = document.createElement("col");
+      track.style.width = width;
+      cols.push(track);
+    }
+    laneRow.replaceChildren(...lanesHead);
+    headerRow.replaceChildren(...names);
+    tracks.replaceChildren(...cols);
+    body.replaceChildren();
+    rowsKey = "";
+    // The lanes that left the sheet give up their headers.
+    for (const [id, parts] of laneParts)
+      if (!lanes.some((lane) => lane.id === id)) {
+        parts.stop();
+        laneParts.delete(id);
+      }
+  }
+  /** Builds the rows again when a lane has more or fewer devices than it was drawn with: each lane ends under its own last device. */
+  function fitRows() {
+    const next = bare() ? "bare" : lanes.map((lane) => devicesOf.get(lane.id)!.length).join(",");
+    if (next !== rowsKey || !rows.length === !bare()) {
+      rowsKey = next;
+      cells.clear();
+      rows.length = 0;
+      const count = bare() ? 0 : deviceRows() + 1;
+      // (deviceRows counts each lane's free row; the one further row holds the longest lane's strip.)
+      for (let index = 0; index < count; index++) rows.push(buildRow(index));
+      body.replaceChildren(...rows);
+    }
+    drawn = rows.slice(0, deviceRows()).map((_tr, index) => slotId(index));
   }
 
-  // Draw the saved rows before mounting, so every control finds its cells.
+  // Draw the saved lanes and rows before mounting, so every control finds its cells.
+  readLayout();
   buildColumns();
+  fitRows();
   const controls: SpreadsheetControls = await mountSpreadsheetControls({
     root: table,
     viewport,
     extendedEditing: true,
     workbookEditing: true,
     getRows: () => drawn,
-    getColumns: () => shown.map((column) => ({ id: column.id, label: headingOf(column), fill: column.fill })),
+    getColumns: gridColumns,
     cellStates: true,
     // Hubble's own editor on Device, IP Address and the two alert cells: typing, Enter, F2, a
     // double press or Edit cell opens it on the cell; Enter, Tab, Escape and a press elsewhere close it.
@@ -509,8 +839,8 @@ export async function createDeviceGrid(options: GridOptions) {
     ...(view().textSize !== undefined ? { textSize: view().textSize } : {}),
     getCell: stated,
     onEditStart({ address }) {
-      const row = rowOf(address.rowId);
-      if (row) typingFrom = { key: key(address), expected: valueOf(row, address.columnId) };
+      const at = resolve(address);
+      if (at) typingFrom = { key: key(address), expected: valueOf(at.row, at.column.id) };
     },
     onEdit: (batch) => {
       const one = batch.edits.length === 1 ? batch.edits[0]! : undefined;
@@ -528,11 +858,15 @@ export async function createDeviceGrid(options: GridOptions) {
     },
     onSelection(address) {
       active = address;
-      if (address) options.onSelect(address.rowId);
+      if (!address) return;
+      activeLaneId = splitColumn(address.columnId).laneId;
+      const at = resolve(address);
+      if (at) options.onSelect(at.row.id);
     },
     onHistory(direction) {
-      if (active && store.invalid.has(key(active))) {
-        store.discard(active.rowId, active.columnId);
+      const at = active ? resolve(active) : undefined;
+      if (at && store.invalid.has(key({ rowId: at.row.id, columnId: at.column.id }))) {
+        store.discard(at.row.id, at.column.id);
         return;
       }
       store.history(direction === "redo");
@@ -541,34 +875,25 @@ export async function createDeviceGrid(options: GridOptions) {
   });
   disposables.push(controls);
   {
-    lane = await mountSpreadsheetColumnGroup({
-      root: laneHeadSlot,
-      footer: laneFootSlot,
-      getGroup: () => laneGroup(),
-      onChange() {
-        // Nothing in this lane collapses, and it has no switch.
-      },
-      onError: (error) => options.onError(error.message),
-    });
-    disposables.push(lane);
-    // Hubble's words in the lane change as it draws them (a slow count comes or goes), move as it
-    // places them by the frozen columns (written on its elements' style) and shorten as the line
-    // narrows: the offline counts follow in the same frame.
-    const moved = new MutationObserver(placeNotes);
-    for (const slot of [laneHeadSlot, laneFootSlot]) moved.observe(slot, { subtree: true, childList: true, characterData: true, attributes: true });
-    const sized = new ResizeObserver(placeNotes);
-    for (const slot of [laneHeadSlot, laneFootSlot]) sized.observe(slot);
-    watchWords = (words) => {
-      if (wordsWatched.has(words)) return;
-      wordsWatched.add(words);
-      sized.observe(words);
+    // Each lane's name and strip stay in the window while the list scrolls sideways.
+    // Each line is as wide as the part of its lane the window shows, so the lane's own menu button, at
+    // the line's end, is never off the window's right edge while any of the lane is on show.
+    const fit = () => {
+      const from = viewport.scrollLeft / laid + GUTTER;
+      const to = (viewport.scrollLeft + viewport.clientWidth) / laid;
+      for (const parts of laneParts.values()) {
+        const left = parts.head.offsetLeft;
+        const whole = parts.head.offsetWidth;
+        if (!whole) continue;
+        const start = Math.max(left, from);
+        const width = `${Math.round(Math.min(whole, Math.max(LANE_LINE_MIN, Math.min(left + whole, to) - start)))}px`;
+        for (const line of [parts.headSlot.parentElement!, parts.footSlot.parentElement!]) if (line.style.width !== width) line.style.width = width;
+      }
     };
-    disposables.push({ dispose: () => (moved.disconnect(), sized.disconnect()) });
-    // The lane's name and its strip stay at the left edge of the window while the list scrolls sideways.
-    const fit = () => table.style.setProperty("--lane-view", `${Math.max(0, viewport.clientWidth / laid - GUTTER)}px`);
     const watch = new ResizeObserver(fit);
     watch.observe(viewport);
-    disposables.push({ dispose: () => watch.disconnect() });
+    viewport.addEventListener("scroll", fit, { passive: true });
+    disposables.push({ dispose: () => (watch.disconnect(), viewport.removeEventListener("scroll", fit)) });
     refitLane = fit;
   }
 
@@ -577,103 +902,159 @@ export async function createDeviceGrid(options: GridOptions) {
   table.addEventListener("contextmenu", (event) => {
     const target = (event.target as Element).closest<HTMLTableCellElement>("td,th");
     if (!target) return;
-    const rowId = target.dataset.rowId;
+    const laneId = target.dataset.laneId;
     const columnId = target.dataset.columnId;
-    if (!rowId) {
-      // A column header: hide it, unless it is the device's name.
-      if (!columnId || columnId === "name") return;
+    const slot = target.dataset.hubbleRow;
+    const lane = laneId ? laneNow(laneId) : undefined;
+    if (!slot) {
+      // A column header: hide it in its lane, unless it is the device's name.
+      if (!columnId || columnId === "name" || !target.hasAttribute(SHEET.columnHeading)) return;
       event.preventDefault();
       menu.open({
         x: event.clientX,
         y: event.clientY,
         label: headingOf(columnOf(columnId)!),
-        items: [{ id: "hide", label: "Hide column", run: () => store.submit(hideColumnChange(store.document, columnId)) }],
+        items: [
+          {
+            id: "hide",
+            label: "Hide column",
+            run: () => {
+              if (!lane) return;
+              const operation = setLanesHidden(store.document, new Map([[lane.id, [...hiddenOf(store.document, lane), columnId]]]));
+              if (operation) store.submit(operation);
+            },
+          },
+        ],
       });
       return;
     }
+    if (!lane || !columnId) return;
     event.preventDefault();
-    const index = drawn.indexOf(rowId);
-    // Remove acts on everything selected when the click is inside the selection, and on this row alone when it isn't.
+    const peers = devicesOf.get(lane.id) ?? [];
+    const index = slotIndex(slot);
+    const row = peers[index];
+    if (!row) {
+      // Under the lane's last device: a new one goes at its end.
+      menu.open({ x: event.clientX, y: event.clientY, label: lane.name, items: [{ id: "add", label: "Add device", icon: "add", run: () => options.onInsert(lane.id, null) }] });
+      return;
+    }
+    // Remove and Move act on everything selected when the click is inside the selection, and on this device alone when it isn't.
     const selected = selectedRowIds();
-    const targets = selected.includes(rowId) ? selected : [rowId];
-    const column = columnId ? columnOf(columnId) : undefined;
+    const targets = selected.includes(row.id) ? selected : [row.id];
+    const column = columnOf(columnId);
+    const several = targets.length > 1;
+    const others = lanes.filter((item) => item.id !== lane.id);
+    const move = (direction: -1 | 1) => {
+      const operation = moveRowInLane(store.document, row.id, direction);
+      if (operation && store.submit(operation)) select(row.id, columnId);
+    };
     menu.open({
       x: event.clientX,
       y: event.clientY,
-      label: targets.length > 1 ? `${targets.length} devices` : valueOf(rowOf(rowId)!, "name") || "Device",
+      label: several ? `${targets.length} devices` : valueOf(row, "name") || "Device",
       items: [
         // Opens Hubble's editor on the cell, as F2 does, with the keyboard in it.
-        ...(column && !column.live && column.id !== "enabled" ? [{ id: "edit", label: "Edit cell", run: () => void controls.editCell({ rowId, columnId: column.id }) }] : []),
-        ...(columnId && store.invalid.has(`${rowId}/${columnId}`)
-          ? [{ id: "discard", label: "Discard invalid draft", run: () => store.discard(rowId, columnId) }]
+        ...(column && !column.live && column.id !== "enabled"
+          ? [{ id: "edit", label: "Edit cell", run: () => void controls.editCell({ rowId: slot, columnId: columnKey(lane.id, column.id) }) }]
           : []),
-        { id: "above", label: "Add device above", icon: "add", run: () => options.onInsert(rowId) },
-        { id: "below", label: "Add device below", icon: "add", run: () => options.onInsert(drawn[index + 1] ?? null) },
-        { separator: true },
-        {
-          id: "remove",
-          label: targets.length > 1 ? `Remove ${targets.length} devices` : "Remove device",
-          icon: "delete",
-          danger: true,
-          run: () => {
-            pickedRows = [];
-            options.onRemove(targets);
-          },
-        },
+        ...(store.invalid.has(`${row.id}/${columnId}`) ? [{ id: "discard", label: "Discard invalid draft", run: () => store.discard(row.id, columnId) }] : []),
+        { id: "above", label: "Add device above", icon: "add" as const, run: () => options.onInsert(lane.id, row.id) },
+        { id: "below", label: "Add device below", icon: "add" as const, run: () => options.onInsert(lane.id, peers[index + 1]?.id ?? null) },
+        { separator: true as const },
+        ...(several
+          ? []
+          : [
+              { id: "up", label: "Move up", disabled: index === 0, run: () => move(-1) },
+              { id: "down", label: "Move down", disabled: index === peers.length - 1, run: () => move(1) },
+            ]),
+        ...(others.length
+          ? [
+              {
+                id: "to-lane",
+                label: several ? `Move ${targets.length} devices to` : "Move to",
+                items: others.map((item) => ({
+                  id: `to-lane:${item.id}`,
+                  label: item.name,
+                  run: () => {
+                    const operation = moveRowsToLane(store.document, targets, item.id);
+                    if (operation) store.submit(operation);
+                  },
+                })),
+              },
+            ]
+          : []),
+        { separator: true as const },
+        { id: "remove", label: several ? `Remove ${targets.length} devices` : "Remove device", icon: "delete" as const, danger: true, run: () => options.onRemove(targets) },
       ],
     });
   });
 
-  /** A row's height: the one the operator gave it, or Hubble's row; never under Hubble's row. */
-  const rowHeight = (row: DeviceRow) => Math.max(controls.metrics().rowHeight, view().rowHeights[row.id] ?? 0);
   const resize = await mountSpreadsheetResize({
     root: table,
     viewport,
     getScale: () => zoom,
     getItems: () => [
-      ...shown.filter((column) => headers.has(column.id)).map((column) => ({
-        id: column.id,
-        label: headingOf(column),
-        axis: "column" as const,
-        header: headers.get(column.id)!,
-        size: widthOf(column.id),
-        min: 50,
-        max: 1200,
-      })),
-      // Only rows already drawn: the controls ask while mounting, before the first render.
-      ...drawnRows().map((row) => ({
-        id: row.id,
-        label: valueOf(row, "name"),
-        axis: "row" as const,
-        header: rows.get(row.id)!.cells[0] as HTMLElement,
-        size: rowHeight(row),
-        min: controls.metrics().rowHeight,
-        max: 200,
-      })),
+      // A column is as wide in every lane, so any lane's heading drags the width for all of them.
+      ...lanes.flatMap((lane) =>
+        shownOf
+          .get(lane.id)!
+          .filter((column) => headers.has(columnKey(lane.id, column.id)))
+          .map((column) => ({
+            id: columnKey(lane.id, column.id),
+            label: headingOf(column),
+            axis: "column" as const,
+            header: headers.get(columnKey(lane.id, column.id))!,
+            size: widthOf(column.id),
+            min: 50,
+            max: 1200,
+          })),
+      ),
     ],
-    onResize: (item, size) => store.submit(resizeChange(store.document, item.axis, item.id, size)),
+    onResize: (item, size) => store.submit(resizeChange(store.document, "column", splitColumn(item.id).columnId, size)),
   });
   disposables.push(resize);
 
+  // A lane is dragged by its name to another place among the sheet's lanes: hold it, then move it sideways.
+  // A device is dragged by the grip at the left edge of its name to another place in its lane: hold it, then move it up or down.
   const reorder = await mountSpreadsheetReorder({
     root: table,
-    getItems: () =>
-      drawnRows().map((row) => ({
-        id: row.id,
-        label: valueOf(row, "name"),
-        axis: "row" as const,
-        handle: rows.get(row.id)!.cells[0] as HTMLElement,
-        elements: [...rows.get(row.id)!.cells] as HTMLElement[],
-      })),
-    getSelectedRows: () => pickedRows,
+    getItems: () => [
+      ...(lanes.length < 2
+        ? []
+        : lanes.flatMap((lane) => {
+            const parts = laneParts.get(lane.id);
+            if (!parts) return [];
+            const own = [...table.querySelectorAll<HTMLElement>(`tr.names > th[data-lane-id="${CSS.escape(lane.id)}"], tbody td[data-lane-id="${CSS.escape(lane.id)}"]`)];
+            return [{ id: lane.id, label: lane.name, axis: "column" as const, handle: parts.head, elements: [parts.head, ...own, parts.foot] }];
+          })),
+      // Each lane's devices move among themselves only (scope): Move to, in a device's menu, changes its lane.
+      ...lanes.flatMap((lane) => {
+        const shown = shownOf.get(lane.id)!;
+        const devices = devicesOf.get(lane.id)!;
+        if (devices.length < 2) return [];
+        return devices.flatMap((row, index) => {
+          const own = shown.map((column) => cells.get(`${slotId(index)}/${columnKey(lane.id, column.id)}`)).filter((cell): cell is HTMLTableCellElement => !!cell);
+          const name = cells.get(`${slotId(index)}/${columnKey(lane.id, "name")}`);
+          const handle = name ? ensureGrip(name) : undefined;
+          return handle ? [{ id: row.id, label: valueOf(row, "name"), axis: "row" as const, scope: lane.id, handle, elements: own }] : [];
+        });
+      }),
+    ],
+    getSelectedRows: () => [],
     onSelect(item, extend) {
-      // A right-click opens the menu for what is already picked; it never changes the pick.
-      if (rightPress) return;
-      // The shared control reports a plain or Shift click; Command is read from the press that caused it.
-      pickRow(item.id, extend ? "range" : commandHeld ? "toggle" : "one");
+      // A press on a lane's name selects nothing. A press on a device's grip selects its name, and
+      // with Shift the range from the active cell to it, as a press on the cell does.
+      if (item.axis !== "row") return;
+      const address = addressOf(item.id, "name");
+      if (!address) return;
+      if (extend && active) controls.select(active, address);
+      else controls.select(address);
     },
     onMove(move) {
-      const operation = moveRows(store.document, move.ids, move.beforeId);
+      const id = move.ids[0];
+      if (!id) return;
+      // A device dropped last in its lane goes after every device: its lane's order is the list's order.
+      const operation = move.axis === "row" ? moveRows(store.document, move.ids, move.beforeId) : moveLaneBefore(store.document, id, move.beforeId);
       if (operation) store.submit(operation);
     },
     onError: (error) => options.onError(error.message),
@@ -717,87 +1098,46 @@ export async function createDeviceGrid(options: GridOptions) {
   }
   disposables.push({ dispose: () => zoomControls.dispose() });
 
-  /** Rows the operator has selected: whole rows picked by number, or else every row with a selected cell. */
+  /** The devices the operator has selected: every device with a selected cell, in list order. */
   function selectedRowIds(): string[] {
-    const order = drawn;
-    if (pickedRows.length) return order.filter((id) => pickedRows.includes(id));
     const withCells = new Set<string>();
     for (const cell of table.querySelectorAll<HTMLElement>('td[data-hubble-spreadsheet-selected="true"], td[data-hubble-spreadsheet-active="true"]'))
-      if (cell.dataset.rowId) withCells.add(cell.dataset.rowId);
-    return order.filter((id) => withCells.has(id));
+      if (cell.dataset.deviceId) withCells.add(cell.dataset.deviceId);
+    return options.rows().map((row) => row.id).filter((id) => withCells.has(id));
   }
-  function pickRow(id: string, how: "one" | "range" | "toggle") {
-    const order = drawn;
-    if (how === "range" && pickAnchor && order.includes(pickAnchor)) {
-      const [from, to] = [order.indexOf(pickAnchor), order.indexOf(id)].sort((a, b) => a - b);
-      pickedRows = order.slice(from, to! + 1);
-    } else if (how === "toggle") {
-      pickedRows = pickedRows.includes(id) ? pickedRows.filter((item) => item !== id) : [...pickedRows, id];
-      pickAnchor = id;
-    } else {
-      pickedRows = [id];
-      pickAnchor = id;
-    }
-    markPicked();
-    options.onSelect(id);
+  /** Selects a device's cell, wherever its lane has put it. */
+  function select(deviceId: string, columnId: string, focus = true) {
+    const address = addressOf(deviceId, columnId);
+    if (address) void controls.select(address, undefined, focus ? undefined : { focus: false });
   }
-  /**
-   * Tints the rows picked by their numbers, as declared exceptions on each row and its number
-   * (frontend.css draws them): the kit's sheet has no state for rows picked apart.
-   */
-  function markPicked() {
-    for (const [id, tr] of rows) {
-      const picked = pickedRows.includes(id);
-      writeNumber(tr.cells[0]!, tr.cells[0]!.textContent ?? "", picked);
-      if (picked) {
-        if (tr.dataset.picked === "true") continue;
-        tr.dataset.picked = "true";
-        tr.setAttribute("data-hubble-own", "Rows picked by their numbers (Shift for a range, Command to add or drop one) take the selected row's tint: the sheet controls select one range of cells, not rows picked apart");
-      } else if (tr.dataset.picked) {
-        delete tr.dataset.picked;
-        tr.removeAttribute("data-hubble-own");
-      }
-    }
-  }
-  // Command-click on a row number adds or drops that row. Pressing on a cell goes back to cell selection.
-  // Listened for on the window, so the keys held are known before the shared control reports the click.
-  const pressed = (event: PointerEvent) => {
-    commandHeld = event.metaKey || event.ctrlKey;
-    rightPress = event.button === 2 || (event.button === 0 && event.ctrlKey && !event.metaKey && navigator.platform.startsWith("Mac"));
-    if (event.button !== 0 || !pickedRows.length) return;
-    // Every pane has a list of its own; this one's cells are the ones in its own table.
-    const target = event.target instanceof Element ? event.target.closest<HTMLElement>("td") : null;
-    if (target && table.contains(target)) {
-      pickedRows = [];
-      markPicked();
-    }
-  };
-  window.addEventListener("pointerdown", pressed, true);
-  disposables.push({ dispose: () => window.removeEventListener("pointerdown", pressed, true) });
 
   /** Writes ping results into their cells. It never touches an editable cell, so typing is never interrupted. */
   function renderLive(drawing = false) {
     if (disposed) return;
     const live = options.live();
     let states = "";
-    for (const row of drawnRows()) {
-      const on = pinged(row) && valueOf(row, "host") !== "";
-      const summary = live[row.id];
-      const limit = rulesOf(row, store.document.settings).overMs;
-      const state = stateOf(row);
-      states += `${row.id}:${state},`;
-      for (const column of shown) {
-        if (!column.live) continue;
-        const cell = cells.get(`${row.id}/${column.id}`);
-        if (!cell) continue;
-        if (column.id === "strip") {
-          drawStrip(cell.firstElementChild as HTMLCanvasElement, on ? summary?.strip : undefined, limit, store.document.view.bands);
-          continue;
+    for (const lane of lanes) {
+      const shown = shownOf.get(lane.id)!;
+      for (const [index, row] of devicesOf.get(lane.id)!.entries()) {
+        const on = pinged(row) && valueOf(row, "host") !== "";
+        const summary = live[row.id];
+        const limit = rulesOf(row, store.document.settings).overMs;
+        const state = stateOf(row);
+        states += `${row.id}:${state},`;
+        for (const column of shown) {
+          if (!column.live) continue;
+          const cell = cells.get(`${slotId(index)}/${columnKey(lane.id, column.id)}`);
+          if (!cell) continue;
+          if (column.id === "strip") {
+            const canvas = cell.firstElementChild instanceof HTMLCanvasElement ? cell.firstElementChild : undefined;
+            if (canvas) drawStrip(canvas, on ? summary?.strip : undefined, limit, store.document.view.bands);
+            continue;
+          }
+          writeWords(cell, liveText(row, column.id), column.id === "status" && state === "offline" ? ["offline"] : isOff(row) ? ["off"] : []);
         }
-        writeWords(cell, liveText(row, column.id), column.id === "status" && state === "offline" ? ["offline"] : isOff(row) ? ["off"] : []);
       }
+      refreshLane(lane);
     }
-    refreshLane();
     // Hubble reads a cell's state only when asked, so ask when a device's state has changed between draws.
     if (states !== statesShown) {
       statesShown = states;
@@ -809,7 +1149,7 @@ export async function createDeviceGrid(options: GridOptions) {
   function paint(row: DeviceRow, column: Column, cell: HTMLTableCellElement) {
     if (column.live) return;
     const address = { rowId: row.id, columnId: column.id };
-    const value = cellValue(address)!;
+    const value = cellValue(row, column);
     const invalid = store.invalid.get(key(address));
     // An alert cell left empty follows the global setting, and shows it as inherited.
     const rule = !invalid && (column.id === "over" || column.id === "lost") ? ruleText(column.id, value.value, store.document.settings) : undefined;
@@ -829,6 +1169,39 @@ export async function createDeviceGrid(options: GridOptions) {
     if (rule?.inherited) kinds.push("inherited");
     writeWords(cell, invalid?.edit.value ?? rule?.text ?? value.value, kinds);
   }
+  /** Every cell of the grid: a device's cells say what they hold, and a cell under a lane's last device is left bare. */
+  function paintCells() {
+    for (const lane of lanes) {
+      const shown = shownOf.get(lane.id)!;
+      const devices = devicesOf.get(lane.id)!;
+      for (let index = 0; index < rows.length; index++) {
+        const row = devices[index];
+        for (const column of shown) {
+          const cell = cells.get(`${slotId(index)}/${columnKey(lane.id, column.id)}`);
+          if (!cell) continue;
+          if (!row) {
+            // The free row: bare until something is typed in it.
+            if (cell.childNodes.length) cell.replaceChildren();
+            continue;
+          }
+          if (cell.dataset.deviceId !== row.id) {
+            // Another device is in this place now: what the cell held was the last one's.
+            cell.dataset.deviceId = row.id;
+            delete cell.dataset.words;
+            cell.replaceChildren();
+          }
+          cell.setAttribute("aria-readonly", String(!!column.live));
+          if (column.id === "strip") {
+            cell.classList.add("strip");
+            if (!(cell.firstElementChild instanceof HTMLCanvasElement)) cell.replaceChildren(document.createElement("canvas"));
+          }
+          paint(row, column, cell);
+          // The grip a device is dragged by, while its lane has another device to move it among.
+          if (column.id === "name" && devices.length > 1) ensureGrip(cell);
+        }
+      }
+    }
+  }
 
   /** Whether one of Hubble's editors is open on a cell. Rows and columns stay as they are until it closes, so that cell never moves. */
   const typing = () => !!controls.editing();
@@ -837,14 +1210,20 @@ export async function createDeviceGrid(options: GridOptions) {
   /** While a cell is being typed in, other windows' saves change only the text of the other cells. */
   function renderValues() {
     drawTextSize();
-    for (const row of drawnRows()) {
-      const tr = rows.get(row.id)!;
-      tr.dataset.off = String(isOff(row));
-      tr.cells[0]!.setAttribute("aria-label", valueOf(row, "name"));
-      for (const column of shown) {
-        const cell = cells.get(`${row.id}/${column.id}`);
-        if (cell) paint(row, column, cell);
-      }
+    // Each device stays in the cell it is drawn in, with what it holds now: a device another window
+    // added, moved or took off changes the rows only once the editor closes.
+    const now = new Map(store.document.devices.map((row) => [row.id, row]));
+    for (const [laneId, list] of devicesOf) devicesOf.set(laneId, list.map((row) => now.get(row.id) ?? row));
+    for (const lane of lanes) {
+      const shown = shownOf.get(lane.id)!;
+      for (const [index, row] of devicesOf.get(lane.id)!.entries())
+        for (const column of shown) {
+          const cell = cells.get(`${slotId(index)}/${columnKey(lane.id, column.id)}`);
+          if (cell && cell.dataset.deviceId === row.id) {
+            paint(row, column, cell);
+            if (column.id === "name" && devicesOf.get(lane.id)!.length > 1) ensureGrip(cell);
+          }
+        }
     }
     renderLive(true);
     controls.refresh();
@@ -860,54 +1239,32 @@ export async function createDeviceGrid(options: GridOptions) {
     }
     deferred = false;
     drawTextSize();
-    if (visibleColumns(view()).map((column) => column.id).join(",") !== shownKey) buildColumns();
-    const ids = new Set(options.rows().map((row) => row.id));
-    for (const [id, tr] of rows)
-      if (!ids.has(id)) {
-        tr.remove();
-        rows.delete(id);
-        for (const column of columns) cells.delete(`${id}/${column.id}`);
-      }
+    if (readLayout()) buildColumns();
+    fitRows();
     let width = GUTTER;
-    for (const column of shown) {
-      const columnWidth = widthOf(column.id);
-      columnTracks.get(column.id)!.style.width = `${columnWidth}px`;
-      width += columnWidth;
-      const header = headers.get(column.id)!;
-      const heading = headingOf(column);
-      if (header.textContent !== heading) header.textContent = heading;
-    }
-    table.style.width = `${width}px`;
-    for (const [index, row] of options.rows().entries()) {
-      ensureRow(row);
-      const tr = rows.get(row.id)!;
-      if (body.children[index] !== tr) body.insertBefore(tr, body.children[index] ?? null);
-      // A row the operator made taller keeps its height; any other is Hubble's row, which a
-      // height saved under it (Ping's rows were 36px) no longer shortens.
-      const height = rowHeight(row);
-      if (height === controls.metrics().rowHeight) tr.style.removeProperty("height");
-      else tr.style.height = `${height}px`;
-      tr.dataset.off = String(isOff(row));
-      writeNumber(tr.cells[0]!, String(index + 1), pickedRows.includes(row.id));
-      tr.cells[0]!.setAttribute("aria-label", valueOf(row, "name"));
-      for (const column of shown) {
-        const cell = cells.get(`${row.id}/${column.id}`)!;
-        cell.setAttribute("aria-readonly", String(!!column.live));
-        paint(row, column, cell);
+    for (const [at, lane] of lanes.entries()) {
+      if (at > 0) width += 12;
+      const shown = shownOf.get(lane.id)!;
+      for (const [position, column] of shown.entries()) {
+        const columnId = columnKey(lane.id, column.id);
+        const columnWidth = widthOf(column.id);
+        columnTracks.get(columnId)!.style.width = `${columnWidth}px`;
+        width += columnWidth;
+        const header = headers.get(columnId)!;
+        const heading = headingOf(column);
+        if (header.textContent !== heading) header.textContent = heading;
+        // With no device on a sheet of one lane the column names end the lane: the sheet's own words stand under them.
+        mark(header, position, shown.length, bare());
       }
     }
-    while (body.children.length > options.rows().length) body.lastElementChild!.remove();
-    drawn = options.rows().map((row) => row.id);
-    pickedRows = pickedRows.filter((id) => ids.has(id));
-    markPicked();
-    // An empty sheet shows its own words where the strip would be, so the column names end the lane.
-    foot.hidden = !drawn.length;
-    for (const [index, column] of shown.entries()) mark(headers.get(column.id)!, index, !drawn.length);
+    table.style.width = `${width + 12 + ADD_LANE_WIDTH}px`;
+    paintCells();
     renderLive(true);
     controls.refresh();
     resize.refresh();
     reorder.refresh();
     followSheet();
+    refitLane();
   }
 
   const unsubscribe = store.subscribe(render);
@@ -915,15 +1272,27 @@ export async function createDeviceGrid(options: GridOptions) {
   return {
     refresh: render,
     refreshLive: () => renderLive(),
-    select: (address: SpreadsheetAddress, focus = true) => controls.select(address, undefined, focus ? undefined : { focus: false }),
-    selected: () => active,
-    /** The devices selected: whole rows picked by number, or rows with a selected cell. */
+    /** Selects a device's cell; a column its lane does not show just now selects its name. */
+    select,
+    /** When a column is about to be hidden: a selection in it moves to the device's name, without taking the keyboard. */
+    leaveColumn(columnId: string, laneId?: string) {
+      const at = active ? resolve(active) : undefined;
+      if (at && at.column.id === columnId && (laneId === undefined || at.laneId === laneId)) select(at.row.id, "name", false);
+    },
+    /** The devices selected: every device with a selected cell. */
     selectedRows: selectedRowIds,
+    /** The lane last worked in, which Add device and the Devices box work on: the first until one is. */
+    activeLane: () => (activeLaneId && lanes.some((lane) => lane.id === activeLaneId) ? activeLaneId : lanes[0]?.id),
+    /** Makes a lane the one Add device and the Devices box work on. */
+    setActiveLane(id: string) {
+      activeLaneId = id;
+    },
     /** The list's sizes at the text size it is drawn at (Hubble's). */
     metrics: () => controls.metrics(),
     dispose() {
       disposed = true;
       unsubscribe();
+      for (const parts of laneParts.values()) parts.stop();
       for (const control of disposables.reverse()) control.dispose();
     },
   };
