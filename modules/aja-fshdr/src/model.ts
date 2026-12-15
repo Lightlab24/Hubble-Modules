@@ -28,15 +28,25 @@ export const masterRowId = 'master';
  * `values`, not in it, so an earlier version of this module, which checks every key in `values`, still reads the plan.
  */
 export interface Unit { id: string; values: Record<string, string>; channels?: Record<string, Record<string, string>>; cleared?: Record<string, string>; followFirst?: string[] }
-export interface View { expanded: Record<string, boolean>; collapsed: Record<string, string[]>; order: string[]; fields: Record<string, string[]>; hidden: string[]; hiddenGroups?: string[]; textSize?: number; widths: Record<string, number>; rowHeights: Record<string, number>; cameraWidths?: Record<string, number>; settingHeights?: Record<string, number>; settingLabelWidth?: number }
+export interface View { expanded: Record<string, boolean>; collapsed: Record<string, string[]>; order: string[]; fields: Record<string, string[]>; hidden: string[]; hiddenGroups?: string[]; textSize?: number; widths: Record<string, number>; rowHeights: Record<string, number>; cameraWidths?: Record<string, number>; settingHeights?: Record<string, number>; settingLabelWidth?: number;
+  /** Not used. A build that was never published (2.8.0-local.1) kept here which sections had a Master row; it is read and ignored. */
+  master?: string[] }
 export type Orientation = 'rows' | 'columns';
-export type SheetKind = 'setup' | 'master' | 'channels';
+/** Setup is the first tab, where the units are added. Every other tab is a settings sheet. Until plan 3 there was also one Master tab (masterToSheet). */
+export type SheetKind = 'setup' | 'channels';
 /** A tab is a saved way of looking at the units. The open tab's layout is `document.view`. */
 export interface Sheet { id: string; name: string; kind: SheetKind; orientation: Orientation; view?: View }
 export type FullSheet = Sheet & { view: View };
-/** `autoSend`: a committed edit goes to its unit as soon as it saves. `master`: the channel rows the Master tab edits together. */
+/**
+ * `autoSend`: a committed edit goes to its unit as soon as it saves.
+ * The Master selection is the channel rows a sheet's Master rows edit together. Each settings sheet keeps its own, in
+ * `masters` by the sheet's ID. With `masterSync` on, every sheet uses the one in `master` instead (owner, December 14, 2026:
+ * per sheet, with a setting to sync them).
+ */
 /** `adopted` is set once units from version 1 have been brought across, so removing them later doesn't bring them back. */
-export interface FsDocument { version: 1; units: Unit[]; view: View; sheets: Sheet[]; activeSheetId: string; autoSend?: boolean; master?: string[]; adopted?: boolean }
+export interface FsDocument { version: 1; units: Unit[]; view: View; sheets: Sheet[]; activeSheetId: string; autoSend?: boolean; master?: string[]; masters?: Record<string, string[]>; masterSync?: boolean; adopted?: boolean }
+/** The whole of the Master selection: whether the sheets share one, the shared one, and each sheet's own. */
+export interface MasterState { sync: boolean; shared: string[]; sheets: Record<string, string[]> }
 /**
  * `blank`: an input label emptied in Hubble, which the plan keeps with no words so it stays blank (owner decision 28; see
  * blankLabel). Without it an empty value takes back what was staged, and the cell shows the unit's own label again.
@@ -46,7 +56,7 @@ export interface FsDocument { version: 1; units: Unit[]; view: View; sheets: She
  */
 export interface CellEdit { rowId: string; columnId: string; value: string; expected: string; blank?: true; restore?: true }
 /** `inPlace`: a layout change made in a window that shows that tab alone. It changes the tab where it is, without opening it in the other windows. */
-export type Mutation = { kind: 'edit'; edits: CellEdit[] } | { kind: 'view'; view: View; expected: View; sheetId?: string; inPlace?: true } | { kind: 'select-sheet'; sheetId: string } | { kind: 'sheets'; sheets: FullSheet[]; expected: FullSheet[]; activeSheetId?: string } | { kind: 'units'; add: Unit[]; remove: Unit[] } | { kind: 'auto-send'; autoSend: boolean; expected: boolean } | { kind: 'master'; selected: string[]; expected: string[] };
+export type Mutation = { kind: 'edit'; edits: CellEdit[] } | { kind: 'view'; view: View; expected: View; sheetId?: string; inPlace?: true } | { kind: 'select-sheet'; sheetId: string } | { kind: 'sheets'; sheets: FullSheet[]; expected: FullSheet[]; activeSheetId?: string } | { kind: 'units'; add: Unit[]; remove: Unit[] } | { kind: 'auto-send'; autoSend: boolean; expected: boolean } | { kind: 'master'; selected: string[]; expected: string[]; sheetId?: string } | { kind: 'master-sync'; next: MasterState; expected: MasterState };
 
 export const clone = <T>(value: T): T => structuredClone(value);
 const sortedKeys = (value: unknown): unknown => Array.isArray(value) ? value.map(sortedKeys) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([key, item]) => [key, sortedKeys(item)])) : value;
@@ -226,7 +236,6 @@ const channelDefault = () => defaultView('channel', ['hdr', 'input', 'format']);
 export function defaultDocument(): FsDocument {
   return { version: 1, units: [], view: defaultView('unit', ['labels']), activeSheetId: 'setup', sheets: [
     { id: 'setup', name: 'Setup', kind: 'setup', orientation: 'rows' },
-    { id: 'master', name: 'Master', kind: 'master', orientation: 'rows', view: channelDefault() },
     { id: 'hdr', name: 'HDR', kind: 'channels', orientation: 'rows', view: channelDefault() },
   ] };
 }
@@ -244,6 +253,7 @@ export const unitHasData = (unit: Unit): boolean => Object.entries(unit.values).
 
 export function validateView(view: View, scope: Scope): void {
   if (!view || !Array.isArray(view.order) || !Array.isArray(view.hidden)) throw Error('Invalid column layout.');
+  if (view.master !== undefined && (scope !== 'channel' || !Array.isArray(view.master) || new Set(view.master).size !== view.master.length || view.master.some(id => groupById.get(id)?.scope !== 'channel'))) throw Error('Unknown Master section.');
   if (view.textSize !== undefined && (!Number.isInteger(view.textSize) || view.textSize < 9 || view.textSize > 24)) throw Error('Use a text size from 9 to 24.');
   const groupIds = new Set(groupsOf(scope).map(g => g.id));
   if (view.hiddenGroups !== undefined && (!Array.isArray(view.hiddenGroups) || new Set(view.hiddenGroups).size !== view.hiddenGroups.length || view.hiddenGroups.some(id => !groupIds.has(id)))) throw Error('Unknown hidden column group.');
@@ -270,18 +280,14 @@ export function sheetList(doc: FsDocument): FullSheet[] {
   const open = activeSheetId(doc);
   return doc.sheets.map(sheet => sheet.id === open ? { ...sheet, view: doc.view } : sheet as FullSheet);
 }
-/** Only a settings tab can be turned on its side. Setup and Master always keep one row per unit or channel. */
+/** Only a settings tab can be turned on its side. Setup always keeps one row per unit. */
 export const isFlipped = (doc: FsDocument): boolean => activeSheet(doc).kind === 'channels' && activeSheet(doc).orientation === 'columns';
 export const isFixed = (sheet: { kind: SheetKind }): boolean => sheet.kind !== 'channels';
 /**
- * Owner decision 28 (5B): Setup and Master are the page's views, pills in the tab row under the header, and the settings
- * sheets are Hubble's worksheet tabs under the sheet. The plan keeps one open tab, `activeSheetId`, as it always has: while
- * Setup or Master is open no worksheet tab is chosen, and while a settings sheet is open no pill is.
+ * Every settings sheet has a Master row and the Master selection's ticks, always, across all its lanes; Setup has none, and
+ * with channels in columns there are no lanes and no Master row. Owner, December 14, 2026.
  */
-export const viewSheets = (doc: FsDocument): Sheet[] => doc.sheets.filter(isFixed);
-export const worksheetSheets = (doc: FsDocument): Sheet[] => doc.sheets.filter(sheet => !isFixed(sheet));
-/** Setup's or Master's name, which a settings sheet can't take. The worksheet bar no longer lists them, so it can't say so itself. */
-export const takesViewName = (doc: FsDocument, name: string): boolean => viewSheets(doc).some(sheet => sheet.name.trim().toLowerCase() === name.trim().toLowerCase());
+export const masterShows = (doc: FsDocument): boolean => activeSheet(doc).kind === 'channels' && !isFlipped(doc);
 function putSheets(doc: FsDocument, sheets: FullSheet[], open: string): void {
   const active = sheets.find(sheet => sheet.id === open) ?? sheets.find(sheet => sheet.id === activeSheetId(doc)) ?? sheets[0]!;
   doc.view = clone(active.view); doc.activeSheetId = active.id;
@@ -315,11 +321,9 @@ export function windowParts(doc: FsDocument): { view: string; title: string }[] 
 }
 type SheetsChange = Extract<Mutation, { kind: 'sheets' }>;
 const sheetsChange = (doc: FsDocument, sheets: FullSheet[], open = activeSheetId(doc)): SheetsChange => ({ kind: 'sheets', sheets, expected: clone(sheetList(doc)), activeSheetId: open });
-/** A new tab is a settings sheet. It starts as a copy of the settings sheet you're on, or of the first one. */
+/** A new tab is a settings sheet, and blank: no column (owner, December 14, 2026: "new sheets should be blank"). */
 export function addSheet(doc: FsDocument, id: string, name: string): SheetsChange {
-  const list = clone(sheetList(doc)), open = list.find(sheet => sheet.id === activeSheetId(doc))!;
-  const source = open.kind !== 'setup' ? open : list.find(sheet => sheet.kind === 'channels') ?? list.find(sheet => sheet.kind === 'master');
-  return sheetsChange(doc, [...list, { id, name: name.trim(), kind: 'channels', orientation: source?.kind === 'channels' ? source.orientation : 'rows', view: source ? clone(source.view) : channelDefault() }], id);
+  return sheetsChange(doc, [...clone(sheetList(doc)), { id, name: name.trim(), kind: 'channels', orientation: 'rows', view: withNoColumns(channelDefault(), 'channel') }], id);
 }
 export function renameSheet(doc: FsDocument, sheetId: string, name: string): SheetsChange | null {
   const list = clone(sheetList(doc)), sheet = list.find(item => item.id === sheetId);
@@ -334,7 +338,7 @@ export function removeSheet(doc: FsDocument, sheetId: string): SheetsChange | nu
   const open = activeSheetId(doc);
   return sheetsChange(doc, list.filter(sheet => sheet.id !== sheetId), open === sheetId ? (list[index + 1] ?? list[index - 1])!.id : open);
 }
-/** Setup and Master stay first, in that order. Settings sheets can be put in any order after them. */
+/** Setup stays first. Settings sheets can be put in any order after it. */
 export function moveSheet(doc: FsDocument, sheetId: string, beforeId: string | null): SheetsChange | null {
   const list = clone(sheetList(doc)), sheet = list.find(item => item.id === sheetId);
   if (!sheet || isFixed(sheet) || sheetId === beforeId) return null;
@@ -344,21 +348,36 @@ export function moveSheet(doc: FsDocument, sheetId: string, beforeId: string | n
   return same(rest.map(item => item.id), list.map(item => item.id)) ? null : sheetsChange(doc, rest);
 }
 function validateSheets(doc: FsDocument): void {
-  if (!Array.isArray(doc.sheets) || doc.sheets.length < 2 || doc.sheets.length > maxSheets) throw Error('Use up to ' + maxSheets + ' tabs.');
+  if (!Array.isArray(doc.sheets) || doc.sheets.length < 1 || doc.sheets.length > maxSheets) throw Error('Use up to ' + maxSheets + ' tabs.');
   const ids = new Set<string>(), names = new Set<string>();
   for (const sheet of doc.sheets) {
     if (!sheet || typeof sheet.id !== 'string' || !sheet.id || ids.has(sheet.id)) throw Error('Invalid tab identity.');
     const name = typeof sheet.name === 'string' ? sheet.name.trim() : '';
     if (!name || name.length > 64 || names.has(name.toLowerCase())) throw Error('Each tab needs its own name of up to 64 characters.');
-    if (!['rows', 'columns'].includes(sheet.orientation) || !['setup', 'master', 'channels'].includes(sheet.kind)) throw Error('Invalid tab layout.');
+    if (!['rows', 'columns'].includes(sheet.orientation) || !['setup', 'channels'].includes(sheet.kind)) throw Error('Invalid tab layout.');
     ids.add(sheet.id); names.add(name.toLowerCase());
   }
-  if (doc.sheets[0]!.kind !== 'setup' || doc.sheets[1]!.kind !== 'master' || doc.sheets.slice(2).some(isFixed)) throw Error('Setup and Master are the first two tabs.');
+  if (doc.sheets[0]!.kind !== 'setup' || doc.sheets.slice(1).some(isFixed)) throw Error('Setup is the first tab.');
   if (!ids.has(doc.activeSheetId)) throw Error('The open tab is missing.');
   for (const sheet of doc.sheets) validateView(sheet.id === doc.activeSheetId ? doc.view : sheet.view!, scopeOf(sheet.kind));
 }
 export const autoSendOn = (doc?: { autoSend?: boolean }): boolean => doc?.autoSend === true;
-export const masterSelection = (doc?: { master?: string[] }): string[] => doc?.master ?? [];
+export const masterSynced = (doc?: { masterSync?: boolean }): boolean => doc?.masterSync === true;
+/** The channel rows a sheet's Master rows edit: the open sheet's own, or the shared one while the sheets are synced. */
+export const masterSelection = (doc?: FsDocument, sheetId?: string): string[] => !doc ? [] : masterSynced(doc) ? doc.master ?? [] : doc.masters?.[sheetId ?? activeSheetId(doc)] ?? [];
+export const masterState = (doc: FsDocument): MasterState => ({ sync: masterSynced(doc), shared: [...(doc.master ?? [])], sheets: clone(doc.masters ?? {}) });
+/** A new Master selection for a sheet, or for every sheet while they are synced. */
+export const masterChange = (doc: FsDocument, selected: string[], sheetId = activeSheetId(doc)): Extract<Mutation, { kind: 'master' }> => ({ kind: 'master', selected, expected: masterSelection(doc, sheetId), sheetId });
+/**
+ * Sync Master selection, on or off, as one undo step. On: every sheet takes the selection of the sheet it was switched on
+ * from. Off: each settings sheet keeps the shared selection as its own, and they go their own ways from there.
+ */
+export function masterSyncChange(doc: FsDocument, sync: boolean, sheetId = activeSheetId(doc)): Extract<Mutation, { kind: 'master-sync' }> | null {
+  const expected = masterState(doc);
+  if (sync === expected.sync) return null;
+  const next: MasterState = sync ? { sync, shared: masterSelection(doc, sheetId), sheets: expected.sheets } : { sync, shared: [], sheets: Object.fromEntries(doc.sheets.filter(sheet => !isFixed(sheet)).map(sheet => [sheet.id, [...expected.shared]])) };
+  return { kind: 'master-sync', next, expected };
+}
 
 /**
  * The plan's schema version, as the manifest declares it. Version 1 (the installed module, before the page kit) drew a tab's
@@ -366,7 +385,26 @@ export const masterSelection = (doc?: { master?: string[] }): string[] => doc?.m
  * Version 2 gives the size to Hubble, which draws the cells at it in whole pixels, and at Hubble's own 12 when there is none.
  * Widths and heights mean the same in both.
  */
-export const PLAN_VERSION = 2;
+export const PLAN_VERSION = 3;
+/**
+ * Plan 2 to 3 (owner, December 14, 2026): there is no Master tab. Every settings sheet has a Master row and keeps its own
+ * Master selection. The Master tab becomes a settings sheet named "Sheet 1" (the owner's name for it; the next free number if
+ * a sheet has that name) with its columns as they were and the plan's selection as its own. The other sheets start with no
+ * channel selected. Nothing else changes.
+ */
+export function masterToSheet(doc: FsDocument): FsDocument {
+  const sheets = doc.sheets as (Omit<Sheet, 'kind'> & { kind: string })[], at = sheets.findIndex(sheet => sheet.kind === 'master');
+  if (at < 0) return doc;
+  const taken = new Set(sheets.filter((_, index) => index !== at).map(sheet => String(sheet.name).trim().toLowerCase()));
+  let number = 1; while (taken.has('sheet ' + number)) number++;
+  const tab = sheets[at]!;
+  const { master: selected, ...rest } = doc;
+  return {
+    ...rest,
+    sheets: sheets.map((sheet, index) => (index !== at ? sheet : { ...sheet, kind: 'channels', name: 'Sheet ' + number }) as Sheet),
+    ...(Array.isArray(selected) && selected.length ? { masters: { [tab.id]: [...selected] } } : {}),
+  };
+}
 /** The text size version 1 drew when a tab had none saved. */
 export const VERSION_1_TEXT_SIZE = 13;
 /**
@@ -388,10 +426,11 @@ export function migrateView(view: View): View {
 }
 /** The pure document migration Hubble runs when this package is chosen over an older one: every tab's layout, open or not. */
 export function migratePlan(input: { id: string; fromVersion: number; toVersion: number; value: unknown }): FsDocument {
-  if (input.id !== 'fshdr-plan' || input.fromVersion !== 1 || input.toVersion !== PLAN_VERSION) throw Error('The FS-HDR plan can’t be moved from version ' + input.fromVersion + ' to ' + input.toVersion + '.');
+  if (input.id !== 'fshdr-plan' || ![1, 2].includes(input.fromVersion) || input.toVersion !== PLAN_VERSION) throw Error('The FS-HDR plan can’t be moved from version ' + input.fromVersion + ' to ' + input.toVersion + '.');
   const doc = input.value as FsDocument;
   if (!doc || typeof doc !== 'object' || !doc.view || !Array.isArray(doc.sheets)) throw Error('The FS-HDR plan can’t be read.');
-  return validateDocument({ ...doc, view: migrateView(doc.view), sheets: doc.sheets.map(sheet => sheet.view ? { ...sheet, view: migrateView(sheet.view) } : sheet) });
+  const sized = input.fromVersion > 1 ? doc : { ...doc, view: migrateView(doc.view), sheets: doc.sheets.map(sheet => sheet.view ? { ...sheet, view: migrateView(sheet.view) } : sheet) };
+  return validateDocument(masterToSheet(sized));
 }
 
 export function validateDocument(value: unknown): FsDocument {
@@ -415,7 +454,10 @@ export function validateDocument(value: unknown): FsDocument {
   validateSheets(doc);
   if (doc.autoSend !== undefined && typeof doc.autoSend !== 'boolean') throw Error('Invalid send mode.');
   if (doc.adopted !== undefined && typeof doc.adopted !== 'boolean') throw Error('Invalid plan.');
-  if (doc.master !== undefined && (!Array.isArray(doc.master) || doc.master.length > maxUnits * 4 || doc.master.some(id => typeof id !== 'string'))) throw Error('Invalid Master selection.');
+  const selection = (value: unknown) => Array.isArray(value) && value.length <= maxUnits * 4 && value.every(id => typeof id === 'string');
+  if (doc.master !== undefined && !selection(doc.master)) throw Error('Invalid Master selection.');
+  if (doc.masterSync !== undefined && typeof doc.masterSync !== 'boolean') throw Error('Invalid Master selection.');
+  if (doc.masters !== undefined && (!doc.masters || typeof doc.masters !== 'object' || Array.isArray(doc.masters) || Object.keys(doc.masters).length > maxSheets || !Object.values(doc.masters).every(selection))) throw Error('Invalid Master selection.');
   if (JSON.stringify(doc).length > 220000) throw Error('This FS-HDR plan exceeds the workspace document limit.');
   return withoutStrayKept(doc);
 }
@@ -504,19 +546,32 @@ export function applyMutation(before: FsDocument, operation: Mutation): FsDocume
   } else if (operation.kind === 'sheets') {
     if (!same(sheetList(next), operation.expected)) throw Error('The tabs changed in another editor.');
     putSheets(next, clone(operation.sheets), operation.activeSheetId ?? activeSheetId(next));
+    // A sheet that is gone takes its Master selection with it. Undo brings the sheet back with none selected.
+    if (next.masters) { for (const sheetId of Object.keys(next.masters)) if (!next.sheets.some(sheet => sheet.id === sheetId)) delete next.masters[sheetId]; if (!Object.keys(next.masters).length) delete next.masters; }
   } else if (operation.kind === 'units') {
     for (const unit of operation.remove) { const row = next.units.find(u => u.id === unit.id); if (!row || !same(row, unit)) throw Error('An FS-HDR changed before it could be removed.'); }
     const gone = new Set(operation.remove.map(unit => unit.id));
     next.units = next.units.filter(unit => !gone.has(unit.id));
     for (const unit of operation.add) { if (next.units.some(row => row.id === unit.id)) throw Error('This FS-HDR is already in the plan.'); next.units.push(clone(unit)); }
     if (next.master) next.master = next.master.filter(id => !gone.has(parseRowId(id).unitId));
+    for (const [sheetId, selected] of Object.entries(next.masters ?? {})) next.masters![sheetId] = selected.filter(id => !gone.has(parseRowId(id).unitId));
   } else if (operation.kind === 'auto-send') {
     if (typeof operation.autoSend !== 'boolean' || typeof operation.expected !== 'boolean') throw Error('Invalid send mode.');
     if (autoSendOn(next) !== operation.expected) throw Error('The send mode was changed in another editor.');
     next.autoSend = operation.autoSend;
   } else if (operation.kind === 'master') {
-    if (!same(masterSelection(next), operation.expected)) throw Error('The Master selection changed in another editor.');
-    next.master = [...new Set(operation.selected)];
+    const sheetId = operation.sheetId ?? activeSheetId(next);
+    if (!next.sheets.some(sheet => sheet.id === sheetId && !isFixed(sheet))) throw Error('This tab was removed before the change saved.');
+    if (!same(masterSelection(next, sheetId), operation.expected)) throw Error('The Master selection changed in another editor.');
+    if (masterSynced(next)) next.master = [...new Set(operation.selected)]; else (next.masters ??= {})[sheetId] = [...new Set(operation.selected)];
+  } else if (operation.kind === 'master-sync') {
+    if (!same(masterState(next), operation.expected)) throw Error('The Master selection changed in another editor.');
+    const live = new Set(next.sheets.filter(sheet => !isFixed(sheet)).map(sheet => sheet.id)), state = operation.next;
+    if (!state || typeof state.sync !== 'boolean' || !Array.isArray(state.shared) || !state.sheets || typeof state.sheets !== 'object') throw Error('Invalid Master selection.');
+    next.masterSync = state.sync; next.master = [...new Set(state.shared)];
+    next.masters = Object.fromEntries(Object.entries(state.sheets).filter(([sheetId]) => live.has(sheetId)).map(([sheetId, selected]) => [sheetId, [...new Set(selected)]]));
+    if (!next.master.length) delete next.master;
+    if (!Object.keys(next.masters).length) delete next.masters;
   } else throw Error('Unknown edit operation.');
   return validateDocument(next);
 }
@@ -616,6 +671,8 @@ export function withNoColumns(view: View, scope: Scope): View {
   next.expanded = everyGroup(scope, () => false) as Record<string, boolean>;
   return next;
 }
+/** The Master selection as a sync change leaves it, which its Undo expects to find. */
+const masterStateAfter = (before: FsDocument, operation: Extract<Mutation, { kind: 'master-sync' }>): MasterState => masterState(applyMutation(before, operation));
 export function inverse(before: FsDocument, operation: Mutation): Mutation {
   // A blank input label and one with nothing staged both read as empty: `blank` says which one Undo puts back.
   if (operation.kind === 'edit') return { kind: 'edit', edits: operation.edits.map(({ blank: _blank, restore: _restore, ...e }) => ({ ...e, expected: e.value, value: valueOf(before, e.rowId, e.columnId), ...(isBlank(before, e.rowId, e.columnId) ? { blank: true as const } : {}) })) };
@@ -625,5 +682,6 @@ export function inverse(before: FsDocument, operation: Mutation): Mutation {
   if (operation.kind === 'sheets') return { kind: 'sheets', sheets: clone(operation.expected), expected: clone(operation.sheets), ...(operation.activeSheetId === undefined ? {} : { activeSheetId: activeSheetId(before) }) };
   if (operation.kind === 'units') return { kind: 'units', add: clone(operation.remove), remove: clone(operation.add) };
   if (operation.kind === 'auto-send') return { kind: 'auto-send', autoSend: operation.expected, expected: operation.autoSend };
-  return { kind: 'master', selected: [...operation.expected], expected: [...operation.selected] };
+  if (operation.kind === 'master-sync') return { kind: 'master-sync', next: clone(operation.expected), expected: masterStateAfter(before, operation) };
+  return { kind: 'master', selected: [...operation.expected], expected: [...operation.selected], sheetId: operation.sheetId ?? activeSheetId(before) };
 }

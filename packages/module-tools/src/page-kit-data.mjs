@@ -187,6 +187,8 @@ export const PAGE_KIT_MARKS = [
   "data-hubble-sheet-zoom",
   "data-hubble-sheet-zoom-step",
   "data-hubble-sheet-zoom-reset",
+  "data-hubble-sheet-zoom-sync",
+  "data-hubble-sheet-zoom-syncs",
   // k6-toast
   "data-hubble-toasts",
   "data-hubble-toast",
@@ -262,6 +264,8 @@ export const PAGE_KIT_DRAWN_MARKS = [
   "data-hubble-menu-empty",
   "data-hubble-sheet-zoom-step",
   "data-hubble-sheet-zoom-reset",
+  "data-hubble-sheet-zoom-sync",
+  "data-hubble-sheet-zoom-syncs",
   "data-hubble-toasts",
   "data-hubble-toast",
   "data-hubble-toast-arriving",

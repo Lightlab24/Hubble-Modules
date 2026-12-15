@@ -53,13 +53,6 @@ body {
   min-width: 0;
 }
 
-/* The view tabs wait in their place until the plan says which one is open, so no pill is drawn unchosen first. The pill
-   track, which Hubble draws behind them, waits with them (as on VENICE's page). */
-.page[data-starting] [data-hubble-tabs] > *,
-.page[data-starting] [data-hubble-tabs]::before {
-  visibility: hidden;
-}
-
 /* Hubble's search field gives up width before anything beside it moves. */
 .header-search,
 .header-search > div {
@@ -103,4 +96,17 @@ body {
 .copied {
   -webkit-user-select: text;
   user-select: text;
+}
+
+/* The Master selection's count keeps the room of its longest words, in figures of one width, so ticking channels or
+   switching Sync Master selection moves nothing after it in the toolbar. */
+#master-summary {
+  display: inline-block;
+  min-width: 25ch;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#master-sync {
+  display: inline-flex;
+  white-space: nowrap;
 }
