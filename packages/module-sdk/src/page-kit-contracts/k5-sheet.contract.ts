@@ -227,6 +227,15 @@ export const SHEET_ATTRIBUTES = {
   zoom: 'data-hubble-sheet-zoom',
   zoomStep: 'data-hubble-sheet-zoom-step',
   zoomReset: 'data-hubble-sheet-zoom-reset',
+  /**
+   * Sync zoom between sheets (owner, December 14, 2026): on a page with sheet tabs
+   * (`mountSpreadsheetSheets`), Hubble's zoom control has a fourth part, a pressed button that
+   * holds every sheet of the page to one zoom. Hubble writes `data-hubble-sheet-zoom-syncs` on
+   * the control while it has the part, and keeps whether it is on with the page's zooms, on
+   * this Mac. The page writes neither mark and does nothing for it.
+   */
+  zoomSync: 'data-hubble-sheet-zoom-sync',
+  zoomSyncs: 'data-hubble-sheet-zoom-syncs',
 } as const
 
 /** A cell, by the stable IDs of its row and its column. */
@@ -640,7 +649,13 @@ export interface SheetControlsOptions {
    *   Letting go presses nothing more, also back on the first crosspoint. A press that never
    *   leaves its crosspoint is the plain press, with the address alone. A page that takes a
    *   second press on a mark as taking it back should not do so for `drag`. A Shift-drag, and
-   *   a drag begun on a cell that is no crosspoint, still select.
+   *   a drag begun on a cell that is no crosspoint, still select. A drag begun with Option
+   *   (Alt) held presses a diagonal through the crosspoint it began on, one crosspoint a row
+   *   and a column, to the sheet's first or last row. It takes the way the pointer first leaves
+   *   that crosspoint's column (above it or below it; level with it, down to the right or up to
+   *   the left), then follows the pointer's column alone, and takes a way again from the column
+   *   it began in. While Option is held, Hubble draws an X of four arrows on the crosspoint
+   *   under the pointer. Each press is the same `drag` press, so the page does nothing for it.
    *
    * A Hubble from before this option selects, as `select`: the page hears no `drag` press.
    */

@@ -6,7 +6,7 @@ import manifest from '../src/manifest.js';
 import { createBackend, toWire, withinLimit, type Observed, type WireObserved } from '../src/backend.js';
 import { packNumbers, unpackNumbers } from '../src/wire.js';
 import { PREREQUISITE, parameterId, readCatalog } from '../src/device.js';
-import { activeSheetId, addSheet, applyMutation, channelRowId, clone, defaultDocument, fieldById, fields, groups, inverse, moveSheet, newUnit, removeSheet, renameSheet, setUnitCount, sheetList, takesViewName, validateDocument, valueOf, viewSheets, visibleFields, watchedFieldIds, withColumnVisibility, withSectionVisibility, withShownWhenCollapsed, worksheetSheets, type FsDocument, type Mutation } from '../src/model.js';
+import { activeSheetId, addSheet, applyMutation, viewChange, masterChange, masterSelection, masterState, masterSyncChange, masterShows, channelRowId, clone, defaultDocument, fieldById, fields, groups, inverse, moveSheet, newUnit, removeSheet, renameSheet, setUnitCount, sheetList, validateDocument, valueOf, visibleFields, watchedFieldIds, withColumnVisibility, withSectionVisibility, withShownWhenCollapsed, type FsDocument, type Mutation } from '../src/model.js';
 import { fromWire, labelTitle, masterRows, normalize, pendingFields, reportedEdits, rowTitle, rowsFor, shownLabel, shownName, unitTitle } from '../src/rows.js';
 // Decision 39's helpers, read off the module itself so the tests that use them fail one by one on a plan without them.
 import * as rows from '../src/rows.js';
@@ -91,35 +91,62 @@ test('the plan stages unit and channel settings, and clears them without leaving
   assert.deepEqual(applyMutation(doc, more).units.map(unit => unit.values['unit-name']), ['FS-HDR 1', 'FS-HDR 2', 'FS-HDR 3']);
   assert.throws(() => setUnitCount(doc, 41, () => 'x'), /0 to 40/);
 });
-test('Setup and Master are fixed tabs, and settings sheets can be added, renamed, moved and removed', () => {
+test('Setup is the fixed first tab, and settings sheets can be added, renamed, moved and removed', () => {
   let doc = defaultDocument();
-  assert.deepEqual(sheetList(doc).map(sheet => sheet.kind), ['setup', 'master', 'channels']);
-  assert.equal(renameSheet(doc, 'setup', 'Other'), null); assert.equal(removeSheet(doc, 'master'), null); assert.equal(moveSheet(doc, 'setup', null), null);
+  assert.deepEqual(sheetList(doc).map(sheet => [sheet.id, sheet.kind]), [['setup', 'setup'], ['hdr', 'channels']]);
+  assert.equal(renameSheet(doc, 'setup', 'Other'), null); assert.equal(removeSheet(doc, 'setup'), null); assert.equal(moveSheet(doc, 'setup', null), null);
   doc = applyMutation(doc, addSheet(doc, 'framing', 'Framing'));
   assert.equal(doc.activeSheetId, 'framing'); assert.equal(sheetList(doc).at(-1)!.kind, 'channels');
-  assert.deepEqual(visibleFields(doc.view, 'channel').map(f => f.id), visibleFields(sheetList(doc).find(sheet => sheet.id === 'hdr')!.view, 'channel').map(f => f.id));
+  // A new sheet is blank: no column (owner, December 14, 2026).
+  assert.deepEqual(visibleFields(doc.view, 'channel'), []);
   doc = applyMutation(doc, moveSheet(doc, 'framing', 'setup')!);
-  assert.deepEqual(doc.sheets.map(sheet => sheet.id), ['setup', 'master', 'framing', 'hdr']);
+  assert.deepEqual(doc.sheets.map(sheet => sheet.id), ['setup', 'framing', 'hdr']);
   doc = applyMutation(doc, renameSheet(doc, 'framing', 'Crop')!);
+  assert.throws(() => applyMutation(doc, addSheet(doc, 'x', 'setup')), /its own name/);
+  // A plan saved with Setup or a settings sheet open opens on it, and the last settings sheet can go.
+  for (const open of ['setup', 'hdr', 'framing']) assert.equal(activeSheetId(validateDocument(JSON.parse(JSON.stringify(applyMutation(doc, { kind: 'select-sheet', sheetId: open }))))), open);
   doc = applyMutation(doc, removeSheet(doc, 'framing')!);
-  assert.deepEqual(doc.sheets.map(sheet => sheet.id), ['setup', 'master', 'hdr']);
+  doc = applyMutation(doc, removeSheet(doc, 'hdr')!);
+  assert.deepEqual(doc.sheets.map(sheet => sheet.id), ['setup']);
+  assert.throws(() => validateDocument({ ...doc, sheets: [{ id: 'hdr', name: 'HDR', kind: 'channels', orientation: 'rows' }], activeSheetId: 'hdr' }), /Setup is the first tab/);
 });
-test('Setup and Master are the page’s views and the settings sheets its worksheet tabs, and a plan saved with any of them open opens on it', () => {
-  // Owner decision 28 (5B): Setup and Master are pills in the tab row, the settings sheets worksheet tabs under the sheet.
-  let doc = defaultDocument();
-  assert.deepEqual(viewSheets(doc).map(sheet => sheet.id), ['setup', 'master']);
-  assert.deepEqual(worksheetSheets(doc).map(sheet => sheet.id), ['hdr']);
+test('every settings sheet has a Master row, each sheet keeps its own Master selection, and Sync Master selection shares one', () => {
+  let doc = defaultDocument(); doc.units = [newUnit('u1', 'One', ''), newUnit('u2', 'Two', '')];
   doc = applyMutation(doc, addSheet(doc, 'framing', 'Framing'));
-  assert.deepEqual(worksheetSheets(doc).map(sheet => sheet.id), ['hdr', 'framing']);
-  // The plan keeps one open tab, as it always has: a workspace saved with Setup, Master or a settings sheet open opens on it.
-  for (const open of ['setup', 'master', 'hdr', 'framing']) {
-    const saved = validateDocument(JSON.parse(JSON.stringify(applyMutation(doc, { kind: 'select-sheet', sheetId: open }))));
-    assert.equal(activeSheetId(saved), open);
-    assert.equal(viewSheets(saved).some(sheet => sheet.id === open), open === 'setup' || open === 'master', open);
-  }
-  // The worksheet bar can't see Setup and Master any more, so the page keeps their names off a settings sheet.
-  assert.ok(takesViewName(doc, ' master ')); assert.ok(takesViewName(doc, 'SETUP')); assert.ok(!takesViewName(doc, 'Levels'));
-  assert.throws(() => applyMutation(doc, addSheet(doc, 'x', 'Master')), /its own name/);
+  // Always, with channels in rows: no switch turns it on. Setup has none, and channels in columns have none.
+  assert.equal(masterShows(doc), true);
+  assert.equal(masterShows(applyMutation(doc, { kind: 'select-sheet', sheetId: 'setup' })), false);
+  assert.equal(masterShows(applyMutation(doc, { ...viewChange(doc, doc.view), kind: 'sheets', sheets: sheetList(doc).map(sheet => sheet.id === 'framing' ? { ...sheet, orientation: 'columns' as const } : sheet), expected: sheetList(doc) })), false);
+  // A layout saved by the unpublished build that had a switch for each section is still read.
+  assert.doesNotThrow(() => applyMutation(doc, viewChange(doc, { ...doc.view, master: ['framing'] })));
+  // Each sheet's own selection.
+  doc = applyMutation(doc, masterChange(doc, ['u1#1', 'u1#2']));
+  doc = applyMutation(doc, masterChange(doc, ['u2#4'], 'hdr'));
+  assert.deepEqual([masterSelection(doc), masterSelection(doc, 'hdr')], [['u1#1', 'u1#2'], ['u2#4']]);
+  assert.throws(() => applyMutation(doc, { kind: 'master', selected: [], expected: [], sheetId: 'hdr' }), /another editor/);
+  assert.throws(() => applyMutation(doc, masterChange(doc, [], 'setup')), /removed/);
+  // Sync on: every sheet takes the selection of the sheet it was switched on from.
+  const own = doc, sync = masterSyncChange(doc, true)!;
+  assert.equal(masterSyncChange(doc, false), null);
+  doc = applyMutation(doc, sync);
+  assert.deepEqual([masterSelection(doc), masterSelection(doc, 'hdr'), doc.masterSync], [['u1#1', 'u1#2'], ['u1#1', 'u1#2'], true]);
+  doc = applyMutation(doc, masterChange(doc, ['u2#1'], 'hdr'));
+  assert.deepEqual(masterSelection(doc, 'framing'), ['u2#1'], 'a selection made on one sheet is every sheet’s');
+  // Undo of the switch puts each sheet's own selection back.
+  const undone = applyMutation(applyMutation(own, sync), inverse(own, sync));
+  assert.deepEqual(masterState(undone), masterState(own));
+  // Sync off: each sheet keeps the shared selection as its own, and they part from there.
+  doc = applyMutation(doc, masterSyncChange(doc, false)!);
+  assert.deepEqual([masterSelection(doc), masterSelection(doc, 'hdr'), doc.masterSync, doc.master], [['u2#1'], ['u2#1'], false, undefined]);
+  doc = applyMutation(doc, masterChange(doc, [], 'hdr'));
+  assert.deepEqual([masterSelection(doc, 'framing'), masterSelection(doc, 'hdr')], [['u2#1'], []]);
+  // A unit that goes takes its channels out of every selection, and a sheet that goes takes its own with it.
+  doc = applyMutation(doc, { kind: 'units', add: [], remove: [doc.units[1]!] });
+  assert.deepEqual(masterSelection(doc, 'framing'), []);
+  doc = applyMutation(doc, removeSheet(doc, 'framing')!);
+  assert.deepEqual(Object.keys(doc.masters ?? {}), ['hdr']);
+  // It is saved with the plan and travels with an export.
+  assert.deepEqual(validateDocument(JSON.parse(JSON.stringify(own))), own);
 });
 test('ticking a setting in a section that is off brings the section back with only that setting', () => {
   const doc = defaultDocument(), view = sheetList(doc).find(sheet => sheet.id === 'hdr')!.view;
@@ -258,7 +285,7 @@ test('Send writes only what is staged, confirms by readback, and leaves a refuse
   } finally { await h.stop(); await unit.close(); }
 });
 test('the Master selection covers ticked channels, including those of a unit that is not connected, which take presets', async () => {
-  const unit = await fakeUnit(), plan = planFor(unit); plan.units.push(newUnit('u2', 'Away', '127.0.0.1:9')); plan.master = ['u1#1', 'u1#3', 'u2#1'];
+  const unit = await fakeUnit(), plan = planFor(unit); plan.units.push(newUnit('u2', 'Away', '127.0.0.1:9')); plan.masterSync = true; plan.master = ['u1#1', 'u1#3', 'u2#1'];
   const h = host(plan);
   try {
     await h.backend.start!();

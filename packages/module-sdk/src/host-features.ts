@@ -701,6 +701,13 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "Clear all in the Columns editor hides every column, with Undo.",
   ),
   feature(
+    "module-spreadsheet-column-actions-v1",
+    "2.4.0-beta.14",
+    "spreadsheet",
+    "spreadsheet-controls.md",
+    "A page's own commands in the Columns editor's top row, such as one that makes every section match.",
+  ),
+  feature(
     "module-spreadsheet-choice-series-v1",
     "2.4.0-beta.8",
     "spreadsheet",
@@ -741,6 +748,13 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "spreadsheet",
     "spreadsheet-controls.md",
     "A lane that shows no column is its header alone, with the switch under the name, and its controls say how wide that is.",
+  ),
+  feature(
+    "module-spreadsheet-lane-switch-text-v1",
+    "2.4.0-beta.14",
+    "spreadsheet",
+    "spreadsheet-controls.md",
+    "A lane's switch takes `text`, a word drawn right before it, for a switch that is not the lane's own on/off.",
   ),
   feature(
     "module-spreadsheet-history-v1",

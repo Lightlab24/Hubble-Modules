@@ -49,7 +49,7 @@ await simulate({ reset: true });
 let f = await open();
 const frame = page.frameLocator("iframe");
 const pane = (n) => frame.locator(`.pane:nth-child(${n})`);
-const paneNames = () => f.evaluate(() => [...document.querySelectorAll(".pane")].map((section) => [...section.querySelectorAll("tbody td[data-column-id=name]")].map((cell) => cell.textContent.trim())));
+const paneNames = () => f.evaluate(() => [...document.querySelectorAll(".pane")].map((section) => [...section.querySelectorAll("tbody td[data-column-id=name]:not([data-free])")].map((cell) => cell.textContent.trim())));
 const paneSheets = () => f.evaluate(() => [...document.querySelectorAll(".pane")].map((section) => section.querySelector("[role=tab][aria-selected=true]")?.textContent.replace(/\d+$/u, "").trim()));
 const box = async (locator) => locator.boundingBox();
 const counter = () => frame.locator("#device-count").inputValue();
@@ -82,7 +82,7 @@ check("Starts with one pane, on Cameras", JSON.stringify(await paneSheets()) ===
 check("One pane has Add pane and no ×, and the Devices box says nothing more", (await pane(1).locator(".add-pane").isVisible()) && !(await pane(1).locator(".pane-close").isVisible()) && (await target()) === "" && (await counter()) === "9");
 
 // 2. Add pane: RIOs opens beside Cameras at once.
-const addMs = await pressToPixels(pane(1).locator(".add-pane"), () => document.querySelectorAll(".pane").length === 2 && document.querySelectorAll(".pane:nth-child(2) tbody tr").length > 0);
+const addMs = await pressToPixels(pane(1).locator(".add-pane"), () => document.querySelectorAll(".pane").length === 2 && document.querySelectorAll(".pane:nth-child(2) tbody tr.device-row").length > 0);
 const [left, right] = [await box(pane(1)), await box(pane(2))];
 check("Add pane opens RIOs, the first sheet no pane shows, beside Cameras", JSON.stringify(await paneSheets()) === '["Cameras","RIOs"]' && Math.abs(left.y - right.y) < 1 && right.x >= left.x + left.width - 1 && Math.abs(left.width - right.width) < 2, `${addMs} ms press to pixels; ${Math.round(left.width)} and ${Math.round(right.width)} px wide`);
 check("Add pane draws in under 100 ms", addMs < 100, `${addMs} ms`);
@@ -116,13 +116,13 @@ check("Clicking RIO 2 in the next pane moves both", (await counter()) === "7" &&
 
 // 5. Add device in the RIOs pane while its save is held, then a second edit before the first lands.
 await simulate({ holdSaves: true });
-const addDeviceMs = await pressToPixels(frame.locator("#add-device"), () => document.querySelectorAll(".pane:nth-child(2) tbody tr").length === 8);
+const addDeviceMs = await pressToPixels(frame.locator("#add-device"), () => document.querySelectorAll(".pane:nth-child(2) tbody tr.device-row").length === 8);
 const heldNames = (await paneNames())[1];
 check("Add device puts a row in the RIOs pane at once while its save is held", heldNames.length === 8 && (await counter()) === "8" && (await paneNames())[0].length === 9, `${addDeviceMs} ms press to pixels, ${heldNames.at(-1)}`);
 await page.keyboard.type("10.20.110.99");
 await page.keyboard.press("Enter");
 await page.waitForTimeout(200);
-const typed = await pane(2).locator("tbody tr:nth-child(8) td[data-column-id=host]").textContent();
+const typed = await pane(2).locator("tbody tr.device-row:nth-child(8) td[data-column-id=host]").textContent();
 check("A second edit on the new row shows before the first save lands", typed.trim() === "10.20.110.99", typed);
 await simulate({ releaseSaves: true });
 await page.waitForTimeout(800);

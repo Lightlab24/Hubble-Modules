@@ -611,6 +611,11 @@ await mountSpreadsheetColumnGroup({
 | `toggle`   | An on/off switch alone at the far right. A press calls `onChange` with `checked` flipped        |
 | `empty`    | The lane shows none of its columns (`module-spreadsheet-empty-lanes-v1`): its header alone      |
 
+`toggle.text` (`module-spreadsheet-lane-switch-text-v1`) is a word drawn right before the switch,
+and part of it. Give one when the switch is not the lane's own on/off, such as FS-HDR's
+`{ checked, label: "Master row for HDR", text: "Master" }`: a bare switch beside a lane's name
+reads as that lane on or off. An older Hubble ignores it and draws the switch alone.
+
 Hubble draws the header in one order: collapse box, dot, name, sub-label, state words, the
 `+N columns` chip while collapsed, then space, then the switch. A group whose
 `collapsedColumnIds` holds every column has nothing to hide, so it gets no collapse box.
@@ -770,6 +775,19 @@ for five seconds, and ⌘Z anywhere on the page outside typed text runs it while
 the toast shows. Keep the clear in the page's own undo too, so ⌘Z in the grid
 reaches it after the toast has gone. Don't list a "Clear all" row of your own
 on a Hubble that has this; an older one needs that row, with `confirm()` first.
+
+### Commands of your own
+
+Require `module-spreadsheet-column-actions-v1` (check
+`spreadsheetColumnActionsSupported()` first) to put commands of the page's own
+in the Columns menu's top row, before Clear all: a command for the whole list,
+such as one that gives every section the columns of one. Return up to four from
+`getActions`, each with its own `id` and a `label` of up to 32 characters,
+`disabled` when it has nothing to do, and a `title` saying what it does.
+Choosing one calls `onAction(id)` and leaves the menu open, redrawn from
+`getItems` and `getActions`, so the ticks show what changed. Apply the change
+synchronously, as one undo step. An older Hubble draws no such row, so keep the
+command elsewhere on the page for it.
 
 ### Search field
 

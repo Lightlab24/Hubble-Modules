@@ -1379,11 +1379,12 @@
     const sheet = view?.devices ?? {};
     const laneIds = { device: deviceLaneColumns.device.map(([id]) => id), state: deviceLaneColumns.state.map(([id]) => id), lan: Array.from({ length: lanColumnLimit }, (_, index) => lanField(index)), wan: [...deviceGroups.wan.closed, ...deviceGroups.wan.open].map(([id]) => id) };
     const plainObject = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-    Object.assign(deviceSheet, { lanOpen: sheet.lanOpen === true, wanOpen: sheet.wanOpen === true, deviceOpen: sheet.deviceOpen !== false, stateOpen: sheet.stateOpen !== false,
+    delete deviceSheet.lanOpen;
+    Object.assign(deviceSheet, { wanOpen: sheet.wanOpen === true, deviceOpen: sheet.deviceOpen !== false, stateOpen: sheet.stateOpen !== false,
       hidden: [...new Set((Array.isArray(sheet.hidden) ? sheet.hidden : []).filter(id => Object.values(laneIds).some(ids => ids.includes(id)) && !deviceFrozenColumns.includes(id)))],
       // A width or a kept column this version doesn't know is dropped.
       widths: Object.fromEntries(Object.entries(plainObject(sheet.widths)).filter(([id, width]) => Object.values(laneIds).some(ids => ids.includes(id)) && typeof width === 'number' && width >= 36 && width <= 640)),
-      kept: Object.fromEntries(Object.entries(plainObject(sheet.kept)).filter(([lane, ids]) => laneIds[lane] && Array.isArray(ids)).map(([lane, ids]) => [lane, [...new Set(ids.filter(id => laneIds[lane].includes(id)))]])),
+      kept: Object.fromEntries(Object.entries(plainObject(sheet.kept)).filter(([lane, ids]) => lane !== 'lan' && laneIds[lane] && Array.isArray(ids)).map(([lane, ids]) => [lane, [...new Set(ids.filter(id => laneIds[lane].includes(id)))]])),
       sort: deviceSortable.has(sheet.sort?.field) && ['asc', 'desc'].includes(sheet.sort.direction) ? { field: sheet.sort.field, direction: sheet.sort.direction } : null });
     // A sheet's zoom is Hubble's, kept on this Mac (ui-sheet-zoom.js). The zoom an earlier version kept here
     // (sheet.zoom, sheet.cameraZoom) is held until Hubble has kept it for its sheet: the value is then taken out, and

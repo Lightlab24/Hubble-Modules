@@ -70,6 +70,9 @@ export const MODULE_SPREADSHEET_CELL_STATES_FEATURE =
 export const MODULE_SPREADSHEET_LANES_FEATURE = "module-spreadsheet-lanes-v1";
 export const MODULE_SPREADSHEET_EMPTY_LANES_FEATURE =
   "module-spreadsheet-empty-lanes-v1";
+/** A lane's switch takes `text`, a word drawn right before it. An older Hubble draws the switch alone. */
+export const MODULE_SPREADSHEET_LANE_SWITCH_TEXT_FEATURE =
+  "module-spreadsheet-lane-switch-text-v1";
 export const MODULE_SPREADSHEET_HISTORY_FEATURE =
   "module-spreadsheet-history-v1";
 /** Clear all columns in the Columns menu: Hubble asks first, then offers Undo and ⌘Z. */
@@ -195,9 +198,16 @@ export interface SpreadsheetColumnGroup {
   readonly footer?: { readonly text?: string; readonly warning?: string };
   /**
    * An on/off switch alone at the far right of the header. A press reports the group through
-   * onChange with `checked` flipped; `label` is the switch's name.
+   * onChange with `checked` flipped; `label` is the switch's name. `text`
+   * (module-spreadsheet-lane-switch-text-v1) is a word drawn right before the switch, for a
+   * switch that is not the lane's own on/off ("Master"); a press on the word flips the switch
+   * too, and an older Hubble ignores it.
    */
-  readonly toggle?: { readonly checked: boolean; readonly label: string };
+  readonly toggle?: {
+    readonly checked: boolean;
+    readonly label: string;
+    readonly text?: string;
+  };
   /**
    * The lane shows none of its columns (module-spreadsheet-empty-lanes-v1), such as when every
    * column it would show is hidden. A lane that is collapsed and keeps no column shows none
@@ -643,6 +653,7 @@ async function importRuntime() {
     ) => SpreadsheetReorderControls;
     historySupported?: boolean;
     columnClearSupported?: boolean;
+    columnActionsSupported?: boolean;
     cellStatesSupported?: boolean;
     lanesSupported?: boolean;
     emptyLanesSupported?: boolean;
@@ -1214,6 +1225,11 @@ export async function spreadsheetColumnClearSupported(): Promise<boolean> {
   const runtime = await loadRuntime();
   return runtime.columnClearSupported === true;
 }
+/** Whether this Hubble's Columns menu draws the page's own commands from `getActions`. */
+export async function spreadsheetColumnActionsSupported(): Promise<boolean> {
+  const runtime = await loadRuntime();
+  return runtime.columnActionsSupported === true;
+}
 /** Whether this Hubble's Columns editor has column sections. Older hosts show the plain editor. */
 export async function spreadsheetColumnSectionsSupported(): Promise<boolean> {
   const runtime = await loadRuntime();
@@ -1248,6 +1264,24 @@ export interface SpreadsheetColumnEditorOptions {
    * own undo too, so a later ⌘Z in the grid still reaches it.
    */
   onClearAll?(): (() => void) | void;
+  /**
+   * Commands of the page's own for the whole list, such as Match lanes, in the menu's top row
+   * before Clear all. Requires column-actions-v1: check spreadsheetColumnActionsSupported()
+   * first, because an older Hubble draws none, and keep the command somewhere else on the page
+   * for it. Up to four, each with its own id and a label of up to 32 characters. Read on every
+   * refresh(); choosing one calls `onAction` and leaves the menu open, redrawn, so the ticks
+   * show what it changed.
+   */
+  getActions?(): readonly SpreadsheetColumnEditorAction[];
+  onAction?(id: string): void;
+}
+/** A command of the page's own in the Columns menu's top row. */
+export interface SpreadsheetColumnEditorAction {
+  readonly id: string;
+  readonly label: string;
+  readonly disabled?: boolean;
+  /** What it does, or why it is disabled, as its tip. */
+  readonly title?: string;
 }
 /** A search field for the page's own toolbar. Requires column-search-v1. */
 export interface SpreadsheetColumnSearchOptions {

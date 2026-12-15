@@ -28,7 +28,7 @@ try {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(origin);
   const frame = page.frameLocator("iframe");
-  await frame.locator("#device-grid tbody tr").nth(3).waitFor({ timeout: 15_000 });
+  await frame.locator("#device-grid tbody tr.device-row").nth(3).waitFor({ timeout: 15_000 });
   await page.waitForTimeout(700);
   let inner = page.frames().find((item) => item !== page.mainFrame());
   const shot = async (name) => shots && (await page.screenshot({ path: `${shots}/graph-${name}.png` }));
@@ -37,7 +37,7 @@ try {
     const timeline = document.getElementById("timeline");
     const grid = document.getElementById("device-grid");
     const work = document.querySelector(".work-area").getBoundingClientRect();
-    const rows = [...grid.tBodies[0].rows].filter((row) => row.getBoundingClientRect().bottom <= work.bottom + 0.5).length;
+    const rows = [...grid.tBodies[0].querySelectorAll("tr.device-row")].filter((row) => row.getBoundingClientRect().bottom <= work.bottom + 0.5).length;
     return {
       folded: timeline.dataset.folded === "true",
       controls: timeline.dataset.controls === "true",
@@ -144,7 +144,7 @@ try {
   const listRoom = await box(".work-area");
   // The header is the lane's name over the column names, with a little room above; a row is Hubble's
   // sheet row (38 px at every text size), read from the page rather than copied.
-  const row = (await box("#device-grid tbody tr")).height;
+  const row = (await box("#device-grid tbody tr.device-row")).height;
   const least = (await box("#device-grid thead")).bottom - listRoom.top + 2 * row;
   check("End makes it the tallest that leaves the list its header and two rows", now.rows === 2 && listRoom.height >= least && listRoom.height < least + row, `${listRoom.height} px, ${now.rows} rows of ${row} px, header and two rows ${least} px`);
   await page.keyboard.press("Home");
@@ -174,7 +174,7 @@ try {
   check("the shortest window folds the graph for itself, not as if it were hidden", now.folded && now.squeezed && !(await place()).graphHidden);
   await shot("6-300");
   // In a short window, walking down the list never scrolls the page out of the window.
-  await frame.locator("#device-grid tbody tr").first().locator("td").nth(1).click();
+  await frame.locator("#device-grid tbody tr.device-row").first().locator("td").nth(1).click();
   for (let step = 0; step < 10; step++) await page.keyboard.press("ArrowDown");
   now = await state();
   check("walking down the list in a short window keeps the page in its window", now.headerTop === 0 && now.scrolled === 0, JSON.stringify(now));
@@ -185,7 +185,7 @@ try {
 
   // A reload opens at the size the window was left at.
   await page.reload();
-  await frame.locator("#device-grid tbody tr").nth(3).waitFor();
+  await frame.locator("#device-grid tbody tr.device-row").nth(3).waitFor();
   await page.waitForTimeout(500);
   inner = page.frames().find((item) => item !== page.mainFrame());
   check("a reload opens at the size it was left at", (await state()).height === middle);

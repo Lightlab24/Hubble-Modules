@@ -200,7 +200,7 @@ test('Devices has a Columns list: Show hides a column, and When collapsed says w
   await expect(menu).toBeVisible();
   test.skip(await menu.locator('.workbook-column-keep').count() === 0, 'This Hubble has no column sections');
   const show = (id: string) => menu.locator('[data-column-choice="' + id + '"]'), keep = (id: string) => menu.locator('[data-column-keep="' + id + '"]');
-  expect(await menu.locator('[data-column-choice^="section:"]').evaluateAll(ticks => ticks.map(tick => tick.getAttribute('data-column-choice')))).toEqual(['section:device', 'section:lan', 'section:wan', 'section:state']);
+  expect(await menu.locator('[data-column-choice^="section:"]').evaluateAll(ticks => ticks.map(tick => tick.getAttribute('data-column-choice')))).toEqual(['section:device', 'section:lan1', 'section:lan2', 'section:wan', 'section:state']);
   // The number, the name and the bin are not listed: they always stay.
   for (const id of ['row', 'name', 'remove']) await expect(show(id)).toHaveCount(0);
   // Show: Type leaves the sheet, and the found and New device rows still line up under it.

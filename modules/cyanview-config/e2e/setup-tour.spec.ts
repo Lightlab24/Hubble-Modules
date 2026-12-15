@@ -295,9 +295,9 @@ test('a column is rung whole however its heading reads, sorted or with its group
   const f = ui(page);
   await card(page).getByRole('button', { name: 'Exit tour' }).click();
   await findRig(page);
-  // Sorted by Name, the heading reads "Name ↑"; with LAN open, its group reads differently too.
+  // Sorted by Name, the heading reads "Name ↑"; with WAN open, its group reads differently too.
   await f.locator('[data-role="device-sheet"] [data-device-sort="name"]').click();
-  await f.getByRole('button', { name: 'Expand LAN IP settings' }).click();
+  await f.getByRole('button', { name: 'Expand WAN settings' }).click();
   await toggle(page).click();
   await goTo(page, 3);
   await expect(title(page)).toHaveText('Name');
