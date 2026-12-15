@@ -31,7 +31,7 @@ test('a sort heading, a lane’s collapse box and a row’s bin keep the keyboar
   // The table itself stays, so Hubble's viewport and the scroll place stay with it.
   expect(await sheet(f).locator('table[data-device-sheet]').evaluate((element, first) => element === first, table)).toBe(true);
 
-  const fold = sheet(f).locator('th[data-device-group-header="lan"] button:is([aria-label^="Expand "], [aria-label^="Collapse "])');
+  const fold = sheet(f).locator('th[data-device-group-header="wan"] button:is([aria-label^="Expand "], [aria-label^="Collapse "])');
   await fold.focus();
   await page.keyboard.press('Enter');
   await expect(fold).toHaveAttribute('aria-label', /^Collapse /);
