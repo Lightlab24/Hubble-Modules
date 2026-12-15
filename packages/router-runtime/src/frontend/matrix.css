@@ -202,6 +202,8 @@
   margin-bottom: 4px;
 }
 .router-matrix-levels {
+  /* A press dragged down the levels ticks them: it selects no words on the way. */
+  user-select: none;
   margin: 0;
   padding: 0;
   list-style: none;

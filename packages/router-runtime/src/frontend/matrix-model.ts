@@ -437,6 +437,45 @@ export function toggleLevel(
   return levels.map((entry) => entry.level).filter((each) => chosen.has(each));
 }
 
+/**
+ * A Shift-press on one level: that level alone. On the level that is already the only one ticked,
+ * the other way round: every level but it.
+ */
+export function soloLevel(
+  ticked: readonly number[],
+  level: number,
+  levels: readonly MatrixLevel[],
+): readonly number[] {
+  const alone = ticked.length === 1 && ticked[0] === level;
+  return levels
+    .map((entry) => entry.level)
+    .filter((each) => (each === level) !== alone);
+}
+
+/**
+ * A drag down the levels: every level from the one the press went down on (`from`) to the one
+ * under the pointer (`to`) ticked or unticked as the first one was, and every other level as it
+ * was when the press went down (`base`), so dragging back gives the levels passed back.
+ */
+export function paintLevels(
+  base: readonly number[],
+  from: number,
+  to: number,
+  on: boolean,
+  levels: readonly MatrixLevel[],
+): readonly number[] {
+  const order = levels.map((entry) => entry.level);
+  const start = order.indexOf(from);
+  const end = order.indexOf(to);
+  if (start < 0 || end < 0) return base;
+  const first = Math.min(start, end);
+  const last = Math.max(start, end);
+  const chosen = new Set(base);
+  return order.filter((each, index) =>
+    index >= first && index <= last ? on : chosen.has(each),
+  );
+}
+
 /** Destinations that match the search, and with Fed only, those fed by the armed source. */
 export function matrixRowsMatching(
   destinations: readonly MatrixEndpoint[],

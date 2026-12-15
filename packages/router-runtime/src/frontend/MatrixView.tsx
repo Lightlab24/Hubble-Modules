@@ -838,13 +838,28 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
             </output>
           </div>
         )}
+        {automaticTake && editable && subject === "routes" ? (
+          // Beside the crosspoints, where the operator is looking as they press: a press here
+          // changes a live route. The switch itself is on the page's last line.
+          <div data-hubble-group>
+            <span
+              data-hubble-tag
+              data-tone="attention"
+              data-hubble-key={`${sheetName}-automatic-take`}
+              data-hubble-tip="Automatic Take is on: a press routes at once. Turn it off beside Take."
+            >
+              Auto Take
+            </span>
+          </div>
+        ) : null}
         {multiLevel ? (
           <div data-hubble-group>
             {/* Hubble's side panel presses this to open and fold Levels to change. */}
             <button
               ref={levelsButton}
               type="button"
-              data-hubble-button="quiet"
+              // Edged, so it reads as a button; Hubble fills it while the panel is open.
+              data-hubble-button="other"
               data-hubble-key={`${sheetName}-levels`}
               className="router-matrix-levels-button"
             >
