@@ -74,6 +74,7 @@
     const cell = (column, content, extra = '') => '<td data-device-column="' + column.id + '"' + (column.id === 'remove' ? '' : ' data-hubble-row="' + id + '" data-hubble-column="' + esc(column.id) + '"') + deviceFrozen(column) + extra + '>' + content + '</td>';
     const model = column => blankDeviceCellModel(blank, column.id);
     return '<tr class="hc-device-blank-row" data-device-row="' + id + '" data-device-blank="' + esc(blank.kind) + '">' + columns.map(column => {
+      if (column.gap) return deviceGapCell();
       // A value the page refused stays in its cell as it was typed, until it is mended (ui-device-grid.js).
       const refused = deviceRefused.get(blank.id + ':' + column.id);
       if (refused) return cell(column, sheetText(refused.text));

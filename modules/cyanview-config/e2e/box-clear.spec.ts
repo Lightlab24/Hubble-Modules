@@ -226,6 +226,11 @@ test('a Gateway already here is cleared from the review, and your cameras on it 
   const dialog = review(f);
   await expect(f.getByRole('dialog', { name: 'Clear RCPs and Gateways?' })).toBeVisible();
   const gateway = dialog.locator('.hc-setup-review-item').filter({ hasText: 'Gateway 1' });
+  // With a Gateway listed, Delete its LAN addresses starts unticked. Ticked, it says what goes.
+  const lans = dialog.locator('[data-setup-choice="lans"]');
+  await expect(lans).not.toBeChecked();
+  await expect(gateway).not.toContainText('LAN:');
+  await lans.check();
   await expect(gateway).toContainText('LAN: deletes 10.20.101.200/16');
   await expect(gateway).toContainText('Cameras: deletes 1 not set up by Hubble and your Camera 1. Your Cameras 1 and 5 stay in the project and wait under Not sent.');
   for (const id of [MASTER, DOWNSTREAM]) await dialog.locator('[data-setup-review="' + id + '"]').uncheck();
@@ -243,6 +248,22 @@ test('a Gateway already here is cleared from the review, and your cameras on it 
   const kept = (await rpc('read-plan')).plan.cameras.filter((camera: { device: string }) => camera.device === GATEWAY);
   expect(kept.map((camera: { name: string }) => camera.name).sort()).toEqual(['Planned', 'Wide']);
   expect(kept.every((camera: { elementKey?: string; pending: boolean }) => !camera.elementKey && camera.pending)).toBe(true);
+});
+
+test('a Gateway cleared as the review opens keeps its LAN addresses (asked Dec 14, 2026)', async ({ page, request }) => {
+  const f = await openGateway(page, request);
+  await f.locator('[data-action="review-setup-clear"]').click();
+  const dialog = review(f);
+  await expect(dialog.locator('[data-setup-choice="lans"]')).not.toBeChecked();
+  await expect(dialog.locator('[data-setup-choice="wan"]')).toBeChecked();
+  await expect(dialog.locator('[data-setup-choice="cameras"]')).toBeChecked();
+  for (const id of [MASTER, DOWNSTREAM]) await dialog.locator('[data-setup-review="' + id + '"]').uncheck();
+  await confirm(f).click();
+  await expect(column(f, GATEWAY, 'sync')).toHaveText('Cleared', { timeout: 15000 });
+  const box = (await fleet(request))[0]!;
+  expect(Object.keys(box.config.Camera)).toEqual([]);
+  expect(addresses(box)).toContain('10.20.101.200');
+  await expect(column(f, GATEWAY, 'lan1')).toHaveText('10.20.101.200/16');
 });
 
 test('a Gateway typed in is added as it is, with its cameras and addresses', async ({ page, request }) => {

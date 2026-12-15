@@ -177,6 +177,20 @@ camera").
   it, and its column only held Master and Source. Choose another master and its column is back, and the new one's goes.
   A camera whose own master is another RCP can't be sent to the project's master from this lane while that is so.
 
+Also in 0.9.0, Devices' groups are lanes of their own (asked Dec 14, 2026: "we need devides to ahve lanes now please, I
+want to be able to add lan IPs and static IPs", and "when a gateway comes up to reset default it so clearing the lan IPs
+isn't checked").
+- **Device, LAN IP settings, WAN settings and State each stand apart**, with a 12px gap of bare sheet before every lane
+  after Device and their own rounded corners, as Configuration's camera sheet draws its lanes. Until then they were one
+  plane with a divider between. A LAN address is added in LAN IP settings' spare column (or with LAN address on the
+  toolbar), and a static WAN in WAN settings (Mode Static, then WAN IP, Gateway and DNS), as before. The found rows and
+  the New device row keep the Device lane's columns, and their last cell lies across the other lanes after its gap.
+  Nothing new is saved.
+- **A review that lists a Gateway starts with Delete its LAN addresses unticked**, in Add and clear… and in Clear RCPs
+  and Gateways…, since a Gateway's LAN addresses are how the rig reaches it. A review of RCPs alone starts with it
+  ticked. The tick can still be changed, and nothing about it is saved.
+`e2e/devices-sheet.spec.ts` and `e2e/box-clear.spec.ts` check both.
+
 Also in 0.9.0, what a lane keeps when collapsed can be set everywhere a lane folds, and Devices' columns drag to a
 width (asked Dec 14, 2026: "in the entire module i need to be able to set when collapsed and also on devices i can't set
 the colluumn width").

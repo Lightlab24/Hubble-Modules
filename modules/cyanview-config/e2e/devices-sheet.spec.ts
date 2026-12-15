@@ -106,6 +106,33 @@ test('Devices is one sheet with a row per controller, and its groups and sort ar
 
 // A number typed in # renumbers the device since 0.1.105; defaults.spec.ts covers it, with the save held.
 
+test('Device, LAN IP settings, WAN settings and State are each a lane, with bare sheet between (asked Dec 14, 2026)', async ({ page, request }) => {
+  const f = await open(page, request);
+  const table = sheet(f).locator('table[data-device-sheet]');
+  // A gap before every lane after Device, in every row but the headings over each kind, which are bare sheet already,
+  // and the New device and found rows, whose last cell lies across the other lanes after the Device lane's gap.
+  const perRow = await table.evaluate(element => [...(element as HTMLTableElement).rows].filter(row => !row.querySelector('[data-hubble-lane-heading]') && !row.matches('.hc-device-add, .hc-device-found')).map(row => row.querySelectorAll(':scope > [data-hubble-lane-gap]').length));
+  expect(new Set(perRow)).toEqual(new Set([3]));
+  const look = await table.evaluate(element => {
+    const row = (element as HTMLTableElement).querySelector('tr[data-device-row]') as HTMLTableRowElement, gaps = [...row.querySelectorAll<HTMLElement>(':scope > [data-hubble-lane-gap]')];
+    const heads = [...(element as HTMLTableElement).tHead!.rows[0].querySelectorAll<HTMLElement>('th[data-device-group-header]')];
+    return {
+      gapWidths: gaps.map(gap => Math.round(gap.getBoundingClientRect().width)), gapBackground: getComputedStyle(gaps[0]).backgroundColor,
+      laneBackground: getComputedStyle(gaps[0].nextElementSibling as HTMLElement).backgroundColor,
+      around: gaps.map(gap => [(gap.previousElementSibling as HTMLElement).getAttribute('data-hubble-lane'), (gap.nextElementSibling as HTMLElement).getAttribute('data-hubble-lane')]),
+      heads: heads.map(head => [head.dataset.deviceGroupHeader, head.getAttribute('data-hubble-lane'), getComputedStyle(head).borderTopLeftRadius]),
+    };
+  });
+  expect(look.gapWidths).toEqual([12, 12, 12]);
+  expect(look.gapBackground).not.toBe(look.laneBackground);
+  for (const [before, after] of look.around) { expect(before).toContain('end'); expect(after).toContain('start'); }
+  expect(look.heads.map(([lane]) => lane)).toEqual(['device', 'lan', 'wan', 'state']);
+  for (const [, mark, radius] of look.heads) { expect(mark).toBe('start end top'); expect(radius).not.toBe('0px'); }
+  // The New device row still takes an address, after the Device lane's gap.
+  await expect(sheet(f).locator('tr.hc-device-add [data-hubble-lane-gap]')).toHaveCount(1);
+  await page.screenshot({ path: test.info().outputPath('devices-lanes.png'), clip: { x: 0, y: 0, width: 1600, height: 620 } });
+});
+
 test('a device is renamed in its Name cell, with the save held', async ({ page, request }) => {
   const f = await open(page, request);
   await request.post('/__simulate', { data: { holdPlanWrites: true } });
