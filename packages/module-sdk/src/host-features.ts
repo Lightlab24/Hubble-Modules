@@ -743,6 +743,13 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "A lane that shows no column is its header alone, with the switch under the name, and its controls say how wide that is.",
   ),
   feature(
+    "module-spreadsheet-lane-switch-text-v1",
+    "2.4.0-beta.14",
+    "spreadsheet",
+    "spreadsheet-controls.md",
+    "A lane's switch takes `text`, a word drawn right before it, for a switch that is not the lane's own on/off.",
+  ),
+  feature(
     "module-spreadsheet-history-v1",
     "2.4.0-beta.1",
     "spreadsheet",

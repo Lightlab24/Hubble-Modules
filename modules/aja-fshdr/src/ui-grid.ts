@@ -397,10 +397,11 @@ export async function createGrid(options: GridOptions) {
   function groupDescriptor(id: string): SpreadsheetColumnGroup {
     const group = groupById.get(id)!;
     // Every section stands apart as a lane of its own. Its footer counts what it holds and what waits, and on a settings
-    // sheet its header has the switch for its Master row (Hubble's lane toggle).
+    // sheet its header has the switch for its Master row (Hubble's lane toggle), with the word "Master" before it on a
+    // Hubble that draws one (module-spreadsheet-lane-switch-text-v1); an older Hubble draws the switch alone.
     // A section whose every column is hidden shows none, open or not: Hubble draws it as its header alone (module-spreadsheet-empty-lanes-v1).
     const empty = !shownFields().some(f => f.group === id);
-    return { id, label: group.label, columns: fieldsOfGroup(id).map(f => ({ id: f.id, label: f.label, fill: 'copy' })), expanded: !!view().expanded[id], collapsedColumnIds: view().collapsed[id] ?? group.collapsed, ...(laned() ? { separate: true, ...(empty ? { empty } : {}), footer: waitingFooter(id), ...(kind === 'channels' ? { toggle: { checked: mastered().includes(id), label: 'Master row for ' + group.label } } : {}) } : {}) };
+    return { id, label: group.label, columns: fieldsOfGroup(id).map(f => ({ id: f.id, label: f.label, fill: 'copy' })), expanded: !!view().expanded[id], collapsedColumnIds: view().collapsed[id] ?? group.collapsed, ...(laned() ? { separate: true, ...(empty ? { empty } : {}), footer: waitingFooter(id), ...(kind === 'channels' ? { toggle: { checked: mastered().includes(id), label: 'Master row for ' + group.label, text: 'Master' } } : {}) } : {}) };
   }
   /** The lane over the columns that name each row. It has nothing to hide, so Hubble gives it no collapse box. */
   function identityDescriptor(): SpreadsheetColumnGroup {
@@ -419,7 +420,7 @@ export async function createGrid(options: GridOptions) {
         count++; if (!live(row)) { held++; names.add(unitCalled(row.unit)); }
       }
     }
-    return { text: count ? plural(count, 'change') + ' not sent' : plural(shownFields().filter(f => f.group === groupId).length, 'setting') + (mastered().includes(groupId) ? ' · Master row' : ''), ...(held ? { warning: held + ' waiting for ' + (names.size === 1 ? [...names][0] : names.size + ' units') } : {}) };
+    return { text: count ? plural(count, 'change') + ' not sent' : plural(shownFields().filter(f => f.group === groupId).length, 'setting'), ...(held ? { warning: held + ' waiting for ' + (names.size === 1 ? [...names][0] : names.size + ' units') } : {}) };
   }
   /** The line over a unit's rows: its name, its address, and its state in words. */
   function unitHeading(unit: NonNullable<Row['unit']>): SpreadsheetLaneHeading {
@@ -785,12 +786,12 @@ export async function createGrid(options: GridOptions) {
     }
     for (const field of visible) { const w = view().widths[field.id] ?? field.width; trackFor(field.id).style.width = w + 'px'; width += w; }
     // A lane is never narrower than its header needs for the collapse box, the section's name, "+N columns" and, on a
-    // settings sheet, the Master switch: its last column takes up the difference, on screen only. A one-column lane cut
+    // settings sheet, the Master switch with its word: its last column takes up the difference, on screen only. A one-column lane cut
     // its name to a letter ("I…" for Input) once the switch stood beside it.
     for (const id of groupOrder) {
       const list = inGroup(id); if (!list.length) continue;
       const total = list.reduce((sum, f) => sum + (view().widths[f.id] ?? f.width), 0), hidden = fieldsOfGroup(id).length - list.length;
-      const needed = 56 + Math.ceil(groupById.get(id)!.label.length * 7.5) + (kind === 'channels' ? 40 : 0) + (hidden ? 96 : 0);
+      const needed = 56 + Math.ceil(groupById.get(id)!.label.length * 7.5) + (kind === 'channels' ? 88 : 0) + (hidden ? 96 : 0);
       if (total >= needed) continue;
       const last = list[list.length - 1]!; trackFor(last.id).style.width = (view().widths[last.id] ?? last.width) + needed - total + 'px'; width += needed - total;
     }
