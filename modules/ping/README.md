@@ -92,6 +92,7 @@ until one is added. It needs `module-spreadsheet-column-groups-v1`.
   undo step.
 - **Drag a lane by its name** to another place among the sheet's lanes: hold it, then move it
   sideways, as a column group moves on the Button Matrix.
+- **Double-click a lane's name** to type a new one in place: Enter keeps it, Escape leaves it.
 - **A lane's own menu** (the button at the end of its name): Add device, Add lane, Rename lane…,
   Move lane left and right, **Match all lanes**, which gives every lane on every sheet the columns
   this one keeps while collapsed, and Remove lane, which takes the lane's devices with it after

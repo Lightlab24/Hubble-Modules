@@ -841,6 +841,7 @@ try {
       rows: () => shown.rows(),
       lanes: () => shown.lanes(),
       laneItems: (lane) => laneItems(pane, lane),
+      onRenameLane: (laneId, name) => tryChange(() => renameLane(store.document, laneId, name)),
       span: () => place.now.span,
       sheet: () => shown.openId(),
       // A sheet's own window has no pane bar: its one list's zoom sits in the toolbar.

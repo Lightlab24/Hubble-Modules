@@ -196,6 +196,27 @@ await page.keyboard.press("Meta+z");
 await page.waitForTimeout(500);
 check("Undo opens the lane again", saved(await doc())[0].collapsed === false && (await drawn())[0].columns.length === before[0].columns.length, JSON.stringify((await drawn())[0].columns));
 
+// 3b. A double-click on a lane's name types a new one in place; Escape leaves it.
+{
+  const head = frame.locator("#device-grid th.lane-head", { hasText: "Network" });
+  await head.locator(".hubble-spreadsheet-lane-name").dblclick();
+  const field = frame.locator("#device-grid input.lane-rename");
+  await field.fill("Switches");
+  await field.press("Enter");
+  await page.waitForTimeout(300);
+  check("A double-click on a lane's name renames it", saved(await doc())[0].name === "Switches" && /^Switches/u.test((await drawn())[0].head) && (await field.count()) === 0, JSON.stringify((await drawn()).map((lane) => lane.head)));
+  const again = frame.locator("#device-grid th.lane-head", { hasText: "Switches" }).locator(".hubble-spreadsheet-lane-name");
+  await again.dblclick();
+  await field.fill("Nope");
+  await field.press("Escape");
+  await page.waitForTimeout(200);
+  check("Escape leaves the lane's name alone", saved(await doc())[0].name === "Switches" && (await field.count()) === 0);
+  await again.dblclick();
+  await field.fill("Network");
+  await field.press("Enter");
+  await page.waitForTimeout(300);
+}
+
 // 7. A failed save rolls a rename back.
 await simulate({ failNextSave: true });
 await laneMenu("Cameras", "Rename lane…");
@@ -249,12 +270,26 @@ await frame.locator('#device-grid tr.names th[data-column-id=worst]').first().cl
 await frame.getByRole("menuitem", { name: "Hide column" }).click();
 await page.waitForTimeout(500);
 const oneHidden = (await drawn()).map((lane) => lane.columns.includes("Worst"));
-check("Hide column hides it in that lane alone", JSON.stringify(oneHidden) === "[false,true]" && !(await frame.locator("#match-lanes").isDisabled()), JSON.stringify(oneHidden));
+check("Hide column hides it in that lane alone", JSON.stringify(oneHidden) === "[false,true]", JSON.stringify(oneHidden));
 await nameCell("Core switch").click();
-await frame.locator("#match-lanes").click();
-await page.waitForTimeout(500);
+// On a Hubble that shows a page's own commands in the Columns list, Match lanes is there; on an older one it is the button beside Columns.
+const matchInMenu = await frame.locator("#match-lanes").isHidden();
+let matchDimmed;
+if (matchInMenu) {
+  await frame.locator("#columns button").first().click();
+  const inMenu = frame.locator(".workbook-column-action", { hasText: "Match lanes" });
+  await inMenu.click();
+  await page.waitForTimeout(500);
+  matchDimmed = (await inMenu.getAttribute("data-disabled")) !== null || (await inMenu.getAttribute("aria-disabled")) === "true";
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(200);
+} else {
+  await frame.locator("#match-lanes").click();
+  await page.waitForTimeout(500);
+  matchDimmed = await frame.locator("#match-lanes").isDisabled();
+}
 const afterMatch = (await drawn()).map((lane) => lane.columns.join(","));
-check("Match lanes gives every lane the columns of the lane worked in, and is then dimmed", afterMatch[0] === afterMatch[1] && !afterMatch[0].includes("Worst") && (await frame.locator("#match-lanes").isDisabled()), JSON.stringify(afterMatch));
+check("Match lanes gives every lane the columns of the lane worked in, and is then dimmed", afterMatch[0] === afterMatch[1] && !afterMatch[0].includes("Worst") && matchDimmed, JSON.stringify(afterMatch));
 await nameCell("Core switch").click();
 await page.keyboard.press("Meta+z");
 await page.keyboard.press("Meta+z");

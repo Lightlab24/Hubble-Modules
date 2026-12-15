@@ -99,6 +99,7 @@ body{color:var(--hubble-text);font:var(--hubble-text-size) var(--hubble-font)}
 .device-grid .lane-line{position:sticky;left:12px;display:flex;align-items:center;width:100%;max-width:100%}
 .device-grid .lane-slot{flex:1 1 0;min-width:0}
 /* A lane's own menu button, at the end of its name: Ping's commands for the lane (rename, add, move, match, remove). */
+.device-grid .lane-rename{position:absolute;left:var(--hubble-space-2);top:50%;translate:0 -50%;width:min(220px,calc(100% - var(--hubble-space-4)));z-index:2}
 .device-grid .lane-more{flex:none;margin-right:var(--hubble-space-3)}
 .device-grid .lane-more svg{display:block;width:14px;height:14px;fill:currentColor}
 /* Past a lane's last device the sheet is bare (ui-grid.ts); the first such cell holds the lane's strip, on a plane of

@@ -59,6 +59,8 @@ export interface GridOptions {
   lanes(): Lane[];
   /** The commands of a lane's own menu (rename, add, move, match, remove), which the page runs. */
   laneItems(lane: Lane): SpreadsheetMenuItem[];
+  /** A name typed over a lane's own, after a double-click on it. */
+  onRenameLane(laneId: string, name: string): void;
   /** The Show last this window shows, which the strip column is named after. */
   span(): string;
   /**
@@ -529,6 +531,41 @@ export async function createDeviceGrid(options: GridOptions) {
     });
     headLine.append(more);
     headCell.append(headLine);
+    // A double-click on a lane's name types a new one right there; holding the name still drags the lane.
+    headCell.addEventListener("dblclick", (event) => {
+      if (event.target instanceof Element && event.target.closest("button, input")) return;
+      const now = laneNow(lane.id);
+      if (!now) return;
+      event.preventDefault();
+      const input = document.createElement("input");
+      input.type = "text";
+      input.className = "lane-rename";
+      input.setAttribute("data-hubble-field", "");
+      input.dataset.hubbleKey = `lane-rename:${lane.id}`;
+      input.maxLength = 64;
+      input.autocomplete = "off";
+      input.setAttribute("aria-label", "Lane name");
+      input.value = now.name;
+      let over = false;
+      const close = (keep: boolean) => {
+        if (over) return;
+        over = true;
+        const name = input.value.trim();
+        input.remove();
+        if (keep && name && name !== (laneNow(lane.id)?.name ?? "")) options.onRenameLane(lane.id, name);
+      };
+      // The field's keys and presses are its own: none reaches the sheet's cells or starts a drag of the lane.
+      for (const type of ["pointerdown", "mousedown", "dblclick", "keyup", "keypress", "copy", "cut", "paste"]) input.addEventListener(type, (inner) => inner.stopPropagation());
+      input.addEventListener("keydown", (inner) => {
+        inner.stopPropagation();
+        if (inner.key === "Enter") close(true);
+        else if (inner.key === "Escape") close(false);
+      });
+      input.addEventListener("blur", () => close(true));
+      headLine.append(input);
+      input.focus();
+      input.select();
+    });
     footCell.className = "lane-foot";
     footCell.setAttribute(
       "data-hubble-own",
