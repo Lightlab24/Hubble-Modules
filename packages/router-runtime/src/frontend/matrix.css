@@ -1,10 +1,10 @@
 /* Routes as Matrix. Hubble draws the toolbar, its fields, switch and buttons, the sheet's cells,
-   the crosspoint columns (their standing headings and marks), selection and states, the Levels
-   picker and its popover, the check boxes and the region states. This file places them, and draws only
+   the crosspoint columns (their standing headings and marks), selection and states, the docked
+   Levels panel, the check boxes and the region states. This file places them, and draws only
    what is the module's own (data-hubble-own): the lit source's wash and the legend's small
    pictures of the marks, outside the sheet. */
 
-/* The toolbar, then the sheet. The view is as tall as the frame gives it,
+/* The toolbar, then the sheet beside the Levels dock. The view is as tall as the frame gives it,
    and never shorter than its toolbar plus the sheet's least: a one-row heading (the numbers
    alone, MatrixView's compact headings) and two rows, at the sheet's zoom. A frame shorter than
    that scrolls the page rather than squeezing the sheet. Its scroll stays in the sheet's box. */
@@ -18,6 +18,16 @@
   min-height: min-content;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: max-content minmax(var(--router-matrix-least), 1fr);
+}
+/* With the Levels panel open, docked or over the sheet, the view also holds the panel's heading,
+   All and two levels whole (All's line and room under it are 5px, a level 28px), so a short window
+   scrolls the page a little rather than show one level at a time (review of round 9b: at 280px
+   tall the panel's body was 41 to 62px). The rest of the levels scroll inside the panel. */
+.router-matrix[data-levels-open] {
+  --router-matrix-least: max(
+    calc(3 * var(--hubble-sheet-row-height-short) * var(--router-matrix-zoom, 1)),
+    calc(var(--hubble-panel-header-height) + 2 * var(--hubble-space-3) + 5px + 3 * 28px)
+  );
 }
 /* What gives way when the toolbar is short of room, before anything wraps to a second line
    (owner, December 12, 2026: Salvos as Matrix on one line at 1366x800 with the salvo list and the
@@ -50,7 +60,8 @@
   white-space: nowrap;
 }
 
-/* The sheet's box: the sheet takes all of it. */
+/* The sheet, and beside it the Levels panel the kit docks (it lays the body out as a row while
+   the panel is mounted); the sheet takes the room that is left. */
 .router-matrix-body {
   display: flex;
   min-width: 0;
@@ -58,7 +69,9 @@
   /* The sheet's frozen and pinned cells stack inside the view, never over the page's pinned
      strips (the last line, the failed row) when the page scrolls in a short window. */
   isolation: isolate;
-  /* The body is as tall as the view gives it, never as tall as what it holds. */
+  /* The body is as tall as the view gives it, never as tall as what it holds: the docked Levels
+     panel's ticks, View routes and legend scroll inside the panel and never make the page taller,
+     so the page's header stays in view (December 12, 2026: the panel was 674px at every size). */
   contain: size;
 }
 .router-matrix-frame {
@@ -180,9 +193,8 @@
   }
 }
 
-/* What the kit's Levels to change popover holds. The legend stands in one column there. */
-.router-matrix-levels-popover > .router-matrix-legend {
-  flex-direction: column;
+/* What the kit's docked Levels panel holds. */
+.router-matrix-dock-body > .router-matrix-legend {
   margin-top: 8px;
 }
 .router-matrix-levels-all {
@@ -190,6 +202,8 @@
   margin-bottom: 4px;
 }
 .router-matrix-levels {
+  /* A press dragged down the levels ticks them: it selects no words on the way. */
+  user-select: none;
   margin: 0;
   padding: 0;
   list-style: none;

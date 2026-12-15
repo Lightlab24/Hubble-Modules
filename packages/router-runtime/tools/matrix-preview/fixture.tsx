@@ -1,7 +1,7 @@
 // The Matrix view on a simulated router, for the preview (matrix-preview.mts). The page around it
 // here is a stand-in: the real page's frame, failed row and last line are router-frame-dest's.
 //
-// Query: router=ultrix|kumo|big, state=ready|some|failed|reconnecting,
+// Query: router=ultrix|kumo|big, state=ready|some|failed|reconnecting, closed=1 (Levels folded),
 // auto=1 (Automatic Take on), subject=salvo (a salvo against what is on air).
 import { useCallback, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -107,6 +107,7 @@ function FixturePage(): React.JSX.Element {
   const [armed, setArmed] = useState<number | null>(
     routerName === "ultrix" ? 3 : null,
   );
+  const [panelOpen, setPanelOpen] = useState(query.get("closed") !== "1");
   const [automaticTake, setAutomaticTake] = useState(query.get("auto") === "1");
   const [presses] = useState<MatrixPress[]>([]);
 
@@ -200,6 +201,8 @@ function FixturePage(): React.JSX.Element {
           lockedReason="Waiting for the router to reconnect"
           stale={reconnecting ? "Reconnecting to Router: route truth stale" : null}
           automaticTake={automaticTake}
+          levelsPanelOpen={panelOpen}
+          onLevelsPanelOpenChange={setPanelOpen}
           onPress={onPress}
           onTickedLevelsChange={setTicked}
           onError={(message) => {

@@ -6,9 +6,9 @@ import { z } from "zod";
  * Routes and Salvos each keep their own, because a press on Routes changes live routes and one on
  * Salvos changes a salvo: a choice made in one must not change what a press does in the other.
  *
- * - `levelsOpen`: no longer read. Levels to change was a panel docked beside the crosspoints, and
- *   this was its fold; it is a popover under the Levels picker now, closed until pressed. The
- *   field stays so a document an earlier version saved reads and saves whole.
+ * - `levelsOpen`: the panel is open (true) or folded (false). Null until the operator first folds
+ *   or opens it: then it opens beside the crosspoints, or folded in a window 760px wide or less,
+ *   where the kit lays it over them.
  * - `tickedLevels`: the levels ticked, which a press changes. Null for every level, including
  *   levels the router gains later. Level numbers, in order, each once; empty for none.
  *

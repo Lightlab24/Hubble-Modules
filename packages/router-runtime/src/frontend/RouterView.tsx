@@ -901,18 +901,20 @@ function RouterWorkspace({
   readonly state: RouterState;
 }): React.JSX.Element {
   const [sheetSearchInput, setSheetSearchInput] = useState("");
-  // Hubble's level names: headings, the Columns menu, Levels to change and the failed rows
+  // Hubble's level names: headings, the Columns menu, the Levels panel and the failed rows
   // follow a rename at once.
   const levelNamesView = useLevelNames();
   const configuredLevels = useMemo(
     () => Array.from({ length: state.levels }, (_, index) => index + 1),
     [state.levels],
   );
-  // The levels a Matrix press changes ("Levels to change"), as last left (saved in router-view's
-  // `matrix`): every level at first.
+  // The levels a Matrix press changes ("Levels to change") and the Levels panel's fold, as last
+  // left (saved in router-view's `matrix`): every level and open (folded at 760px or less) at first.
   const {
     ticked: stagingLevels,
     setTicked: setStagingLevels,
+    open: levelsPanelOpen,
+    setOpen: setLevelsPanelOpen,
   } = useMatrixLevels("routes", configuredLevels);
   // "Replace staged source with X": the source the question is about, while it is asked.
   const [replaceSourceCandidate, setReplaceSourceCandidate] = useState<
@@ -1214,7 +1216,7 @@ function RouterWorkspace({
   const matrixLevels = useMemo(
     () =>
       configuredLevels.map((level) => ({ level, name: levelName(level) })),
-    // A rename redraws Levels to change and the Levels picker.
+    // A rename redraws the Levels panel and the Levels button.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [configuredLevels, levelNamesView],
   );
@@ -1445,6 +1447,8 @@ function RouterWorkspace({
               staged={matrixOverlays.staged}
               failed={matrixOverlays.failed}
               tickedLevels={stagingLevels}
+              levelsPanelOpen={levelsPanelOpen}
+              onLevelsPanelOpenChange={setLevelsPanelOpen}
               armedSource={state.selection.source}
               editable={matrixEditable}
               lockedReason={

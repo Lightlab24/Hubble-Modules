@@ -29,6 +29,8 @@ import {
   matrixWindow,
   replacedRouteWords,
   toggleLevel,
+  soloLevel,
+  paintLevels,
   type MatrixFailure,
   type MatrixLevel,
 } from "../src/frontend/matrix-model.js";
@@ -424,6 +426,15 @@ describe("words", () => {
   it("keeps the router's order when a level is ticked", () => {
     expect(toggleLevel([3, 1], 2, true, LEVELS)).toEqual([1, 2, 3]);
     expect(toggleLevel([1, 2, 3], 2, false, LEVELS)).toEqual([1, 3]);
+    // A Shift-press: that level alone; on the only level ticked, every level but it.
+    const every = LEVELS.map(({ level }) => level);
+    expect(soloLevel([1, 3], 2, LEVELS)).toEqual([2]);
+    expect(soloLevel(every, 2, LEVELS)).toEqual([2]);
+    expect(soloLevel([2], 2, LEVELS)).toEqual(every.filter((each) => each !== 2));
+    // A drag: the levels passed take the first one's change; dragging back gives them back.
+    expect(paintLevels([3], 1, 2, true, LEVELS)).toEqual([1, 2, 3]);
+    expect(paintLevels([1, 2, 3], 3, 2, false, LEVELS)).toEqual([1]);
+    expect(paintLevels([1, 2, 3], 3, 3, false, LEVELS)).toEqual([1, 2]);
   });
 });
 
@@ -543,7 +554,7 @@ describe("LevelsPanel", () => {
 
   it("ticks each level by name and counts what is ticked", () => {
     const markup = render(LEVELS, [1, 2, 3]);
-    // Its name, "Levels to change", is the kit popover's label (matrix-kit.tsx).
+    // The panel's title, "Levels to change", is the kit's side panel's (matrix-kit.tsx).
     expect(markup).toContain("3 of 17");
     expect(markup.match(/data-hubble-check/gu)).toHaveLength(18);
     expect(markup).toContain("Audio 16");
