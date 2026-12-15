@@ -201,7 +201,8 @@ const levels = mountSidePanel({
 - **In a window 760px wide or narrower** it lies over the region's right edge as a panel that is
   not docked does: its close button, Escape and the keyboard moved into it. It changes form where
   it is, open or folded, as the window crosses that width; nothing of the page changes.
-- No shadow and no entrance: it is part of the page. Do not shrink or move the content yourself.
+- No shadow: it is part of the page. Hubble slides it in and out when the operator unfolds or
+  folds it (not when the page opens with it open, and not under reduced motion). Do not shrink or move the content yourself.
 
 ## Popover
 

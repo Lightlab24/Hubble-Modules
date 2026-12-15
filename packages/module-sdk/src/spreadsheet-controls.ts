@@ -296,8 +296,14 @@ export interface SpreadsheetColumnGroupControls {
    * `getGroup()` first, so call it while laying out and give the result to the lane's one track.
    * A lane that shows columns answers 0: its columns say its width. Absent on a Hubble without
    * the feature, and on a lane heading's controls.
+   *
+   * `openWidth` (module-spreadsheet-empty-lane-open-width-v1) is how wide the lane is with its
+   * columns shown, in the grid's pixels: the answer is then no more than that, so minimizing a
+   * lane never widens it. The state words give way and then the name is cut short; the box,
+   * "+N" and the switch stay whole, so a lane open narrower than those answers their width.
+   * Leave it out for a lane that opens to nothing. An older Hubble ignores it.
    */
-  emptyWidth?(): number;
+  emptyWidth?(openWidth?: number): number;
   dispose(): void;
 }
 export interface SpreadsheetEdit extends SpreadsheetAddress {
@@ -657,6 +663,7 @@ async function importRuntime() {
     cellStatesSupported?: boolean;
     lanesSupported?: boolean;
     emptyLanesSupported?: boolean;
+    emptyLaneOpenWidthSupported?: boolean;
     mountLaneHeading?: (
       options: SpreadsheetLaneHeadingOptions,
     ) => SpreadsheetColumnGroupControls;
@@ -1210,6 +1217,15 @@ export async function spreadsheetLanesSupported(): Promise<boolean> {
 export async function spreadsheetEmptyLanesSupported(): Promise<boolean> {
   const runtime = await loadRuntime();
   return runtime.emptyLanesSupported === true;
+}
+/**
+ * Whether this Hubble keeps a lane that shows no column no wider than the lane open, given
+ * `emptyWidth(openWidth)` (module-spreadsheet-empty-lane-open-width-v1). Where it does not, the
+ * argument is ignored and a lane of one narrow column can be wider minimized than open.
+ */
+export async function spreadsheetEmptyLaneOpenWidthSupported(): Promise<boolean> {
+  const runtime = await loadRuntime();
+  return runtime.emptyLaneOpenWidthSupported === true;
 }
 /** A heading across the grid for the rows under it, in a cell that carries `data-hubble-lane-heading`. */
 export async function mountSpreadsheetLaneHeading(
