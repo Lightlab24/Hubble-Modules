@@ -1,7 +1,7 @@
 import { connectModuleFrontend, ModuleFrontendValueSchema } from "@hubble/module-sdk/frontend";
 import { confirm, mountSegmented, mountStepper, mountSwitch, showToast, type ToastHandle } from "@hubble/module-sdk/controls";
-import { attachPage } from "@hubble/module-sdk/page-kit";
-import { createSpreadsheetContextMenu, mountSpreadsheetColumnEditor, mountSpreadsheetSheets, mountSpreadsheetToolbar, prepareSpreadsheetRuntime } from "@hubble/module-sdk/spreadsheet-controls";
+import { attachPage, promptForm } from "@hubble/module-sdk/page-kit";
+import { createSpreadsheetContextMenu, type SpreadsheetMenuItem, mountSpreadsheetColumnEditor, mountSpreadsheetSheets, mountSpreadsheetToolbar, prepareSpreadsheetRuntime } from "@hubble/module-sdk/spreadsheet-controls";
 import type { LiveReply, LiveRequest } from "./backend.js";
 import { bandsChange, columnMoveChange, columnVisibilityChange, settingsChange, viewChange } from "./changes.js";
 import { createColorsEditor } from "./colors-editor.js";
@@ -32,6 +32,16 @@ import {
   formatDuration,
   removeRows,
   addSheet,
+  addLane,
+  laneRows,
+  lanesMatch,
+  lanesOf,
+  matchLanes,
+  moveLane,
+  removeLane,
+  renameLane,
+  MAX_LANES,
+  type Lane,
   moveRowsToSheet,
   moveSheet,
   removeSheet,
@@ -471,15 +481,97 @@ try {
     update();
   }
 
-  /** A new device on a pane's sheet, before `beforeId` (or at the end), with its IP Address cell selected. */
-  function insert(pane: Pane | undefined, beforeId: string | null) {
+  /** A new device in a lane of a pane's sheet (the lane last worked in, unless one is named), before `beforeId` or at the lane's end, with its IP Address cell selected. */
+  function insert(pane: Pane | undefined, laneId: string | undefined, beforeId: string | null) {
     if (!pane) return;
     if (store.document.devices.length >= MAX_DEVICES) {
       report(`Use up to ${MAX_DEVICES} devices.`);
       return;
     }
-    const row = pane.shown.newDevice(crypto.randomUUID());
-    if (row && store.submit(insertRows(store.document, [row], beforeId))) pane.grid.select({ rowId: row.id, columnId: "host" });
+    const lane = laneId ?? pane.grid.activeLane();
+    const row = pane.shown.newDevice(crypto.randomUUID(), lane);
+    if (row && store.submit(insertRows(store.document, [row], beforeId))) {
+      if (lane) pane.grid.setActiveLane(lane);
+      pane.grid.select(row.id, "host");
+      refreshTarget();
+    }
+  }
+
+  // Lanes: each sheet's devices in named lanes side by side, each with its own list. Hubble's lane
+  // header folds a lane and chooses the columns it keeps; these are the lane's other commands.
+  /** Asks for a lane's name in Hubble's dialog; null when cancelled. */
+  async function askLaneName(title: string, submitLabel: string, value: string): Promise<string | null> {
+    const answer = await promptForm({
+      title,
+      submitLabel,
+      fields: [{ id: "name", label: "Name", value, required: true, validate: (typed) => (String(typed).trim().length > 64 ? "Use a name of up to 64 characters." : null) }],
+    });
+    return answer ? String(answer.name ?? "").trim() : null;
+  }
+  /** Add lane: a new, empty lane after the sheet's others, named first. It keeps the columns the others keep when collapsed. */
+  async function addLaneTo(pane: Pane | undefined) {
+    const sheet = pane?.shown.sheet();
+    if (!pane || !sheet) return;
+    const lanes = lanesOf(store.document, sheet.id);
+    if (lanes.length >= MAX_LANES) {
+      sayAside(`Use up to ${MAX_LANES} lanes on a sheet.`);
+      return;
+    }
+    let number = lanes.length + 1;
+    while (lanes.some((lane) => lane.name.trim().toLowerCase() === `lane ${number}`)) number++;
+    const name = await askLaneName("Add lane", "Add lane", `Lane ${number}`);
+    if (name === null) return;
+    const id = crypto.randomUUID();
+    if (tryChange(() => addLane(store.document, id, sheet.id, name))) {
+      pane.grid.setActiveLane(id);
+      refreshTarget();
+    }
+  }
+  async function renameLaneIn(lane: Lane) {
+    const name = await askLaneName("Rename lane", "Rename", lane.name);
+    if (name !== null) tryChange(() => renameLane(store.document, lane.id, name));
+  }
+  /** Remove lane: an empty lane, or one with only counted rows, goes at once. Filled-in devices are named first. */
+  async function removeLaneFrom(lane: Lane) {
+    const operation = removeLane(store.document, lane.id);
+    if (!operation) return;
+    const filled = operation.removed.filter(deviceHasData);
+    if (filled.length) {
+      const names = filled.slice(0, 8).map((row) => valueOf(row, "name")).join(", ");
+      const sure = await confirm({
+        title: `Remove the ${lane.name} lane?`,
+        message: `This takes the lane and its ${operation.removed.length} device${operation.removed.length === 1 ? "" : "s"} off, with their addresses and alert settings, and stops pinging them. Filled in: ${names}${filled.length > 8 ? ` and ${filled.length - 8} more` : ""}. Undo brings them back.`,
+        confirmLabel: "Remove lane",
+        danger: true,
+      });
+      if (!sure) return;
+    }
+    // The lanes may have changed while the question was open, so work it out again.
+    const removing = tryChange(() => {
+      const again = removeLane(store.document, lane.id);
+      if (!again) return null;
+      const { removed: _gone, ...change } = again;
+      return change;
+    });
+    if (removing && !filled.length) offerUndo(`${lane.name} lane removed`);
+  }
+  /** A lane's own menu, from the button at the end of its name. */
+  function laneItems(pane: Pane, lane: Lane): SpreadsheetMenuItem[] {
+    const peers = lanesOf(store.document, lane.sheetId);
+    const index = peers.findIndex((item) => item.id === lane.id);
+    return [
+      { id: "add-device", label: "Add device", icon: "add", disabled: store.document.devices.length >= MAX_DEVICES, run: () => insert(pane, lane.id, null) },
+      { id: "add-lane", label: "Add lane", icon: "add", disabled: peers.length >= MAX_LANES, run: () => void addLaneTo(pane) },
+      { separator: true },
+      { id: "rename", label: "Rename lane…", run: () => void renameLaneIn(lane) },
+      { id: "left", label: "Move lane left", disabled: index <= 0, run: () => tryChange(() => moveLane(store.document, lane.id, -1)) },
+      { id: "right", label: "Move lane right", disabled: index < 0 || index >= peers.length - 1, run: () => tryChange(() => moveLane(store.document, lane.id, 1)) },
+      { separator: true },
+      // Every lane, on every sheet, then keeps the columns this one keeps while collapsed.
+      { id: "match", label: "Match all lanes", disabled: lanesMatch(store.document), run: () => tryChange(() => matchLanes(store.document, lane.id)) },
+      { separator: true },
+      { id: "remove", label: "Remove lane", icon: "delete", danger: true, disabled: peers.length < 2, run: () => void removeLaneFrom(lane) },
+    ];
   }
 
   /** Removes devices as one undo step. One row goes at once; several are named first when any is filled in. */
@@ -614,18 +706,36 @@ try {
   function markPanes() {
     panes.forEach((pane, index) => (pane.section.dataset.active = String(panes.length > 1 && index === active)));
   }
-  /** The Devices box counts the active pane's sheet, and with several panes says which sheet that is. */
+  /** The lane Add device and the Devices box work on in a pane, when its sheet has several: the one last worked in. */
+  function targetLane(pane: Pane): Lane | undefined {
+    const lanes = pane.shown.lanes();
+    if (lanes.length < 2) return undefined;
+    const id = pane.grid?.activeLane();
+    return lanes.find((lane) => lane.id === id) ?? lanes[0];
+  }
+  /** The Devices box counts the active pane's sheet, or the lane worked in when it has several, and says which that is. */
   function refreshTarget() {
     const pane = activePane();
     const several = panes.length > 1;
     const name = pane?.shown.sheet()?.name ?? "";
+    // With several lanes on the sheet, they work on one lane: the one last worked in.
+    const lane = pane ? targetLane(pane) : undefined;
     const target = el("pane-target");
-    target.hidden = !several;
-    setText(target, several ? `on ${name}` : "");
-    setAttribute(target, "data-hubble-tip", several ? `Add device and the Devices box work on the ${name} pane, the one last clicked in` : "");
+    target.hidden = !several && !lane;
+    const where = [lane ? `in ${lane.name}` : "", several ? `on ${name}` : ""].filter(Boolean).join(" ");
+    setText(target, where);
+    setAttribute(
+      target,
+      "data-hubble-tip",
+      lane
+        ? `Add device and the Devices box work on the ${lane.name} lane${several ? ` of the ${name} pane` : ""}, the one last clicked in`
+        : several
+          ? `Add device and the Devices box work on the ${name} pane, the one last clicked in`
+          : "",
+    );
     // Never overwrite the number while it is being typed.
     const counter = el<HTMLInputElement>("device-count");
-    const onSheet = String(pane?.shown.rows().length ?? 0);
+    const onSheet = String(lane ? laneRows(store.document, lane.id).length : (pane?.shown.rows().length ?? 0));
     if (document.activeElement !== counter && counter.value !== onSheet) counter.value = onSheet;
   }
 
@@ -676,15 +786,18 @@ try {
       store,
       live: () => live.devices,
       rows: () => shown.rows(),
+      lanes: () => shown.lanes(),
+      laneItems: (lane) => laneItems(pane, lane),
       span: () => place.now.span,
       sheet: () => shown.openId(),
       // A sheet's own window has no pane bar: its one list's zoom sits in the toolbar.
       zoomSlot: own ? el("own-zoom") : parts.zoom,
-      onInsert: (beforeId) => insert(pane, beforeId),
+      onInsert: (laneId, beforeId) => insert(pane, laneId, beforeId),
       onRemove: (rowIds) => void removeDevices(rowIds),
       onSelect(rowId) {
         setActive(pane);
         refreshTabs();
+        refreshTarget();
         if (rowId === selectedId) return;
         selectedId = rowId;
         windowVersion++;
@@ -722,7 +835,7 @@ try {
     for (const type of ["pointerdown", "focusin"]) section.addEventListener(type, () => setActive(pane), true);
     // A selection made by dragging or with the keyboard changes no device, so look again after each.
     for (const type of ["pointerup", "keyup"]) parts.table.addEventListener(type, () => refreshTabs());
-    parts.emptyAdd.addEventListener("click", () => insert(pane, null));
+    parts.emptyAdd.addEventListener("click", () => insert(pane, undefined, null));
     parts.addPane.addEventListener("click", () => void addPane());
     // In a narrow pane Add pane is its icon alone, so the sheet tabs keep room beside Hubble's zoom control.
     const roomy = new ResizeObserver(() =>
@@ -796,10 +909,7 @@ try {
         .order.filter((id) => id !== "name")
         .map((id) => ({ id, label: id === "strip" ? spanOf(place.now.span).heading : columnOf(id)!.label, visible: !view().hidden.includes(id) })),
     onVisibilityChange(id, visible) {
-      for (const pane of panes) {
-        const selected = pane.grid.selected();
-        if (!visible && selected?.columnId === id) pane.grid.select({ rowId: selected.rowId, columnId: "name" }, false);
-      }
+      if (!visible) for (const pane of panes) pane.grid.leaveColumn(id);
       store.submit(columnVisibilityChange(store.document, id, visible));
     },
     onMove: (id, beforeId) => store.submit(columnMoveChange(store.document, id, beforeId)),
@@ -1008,7 +1118,8 @@ try {
     );
     refreshTarget();
     for (const pane of panes) {
-      pane.parts.empty.hidden = pane.shown.rows().length > 0;
+      // A sheet with several lanes always shows them, each with its own Add device; one empty lane shows the sheet's words.
+      pane.parts.empty.hidden = pane.shown.rows().length > 0 || pane.shown.lanes().length > 1;
       setText(pane.parts.emptyTitle, devices.length ? "No devices on this sheet" : "No devices yet");
       const name = pane.shown.sheet()?.name ?? "Ping";
       setAttribute(pane.section, "aria-label", `${name} pane`);
@@ -1020,7 +1131,8 @@ try {
   }
   store.subscribe(update);
 
-  el("add-device").addEventListener("click", () => insert(activePane(), null));
+  el("add-device").addEventListener("click", () => insert(activePane(), undefined, null));
+  el("add-lane").addEventListener("click", () => void addLaneTo(activePane()));
 
   // The Devices box sets how many rows there are: new blank ones at the end, or the last ones taken off.
   const countInput = el<HTMLInputElement>("device-count");
@@ -1030,7 +1142,7 @@ try {
     counting = true;
     try {
       const pane = activePane();
-      const operation = pane?.shown.count(countInput.value.trim() === "" ? NaN : Number(countInput.value), () => crypto.randomUUID());
+      const operation = pane?.shown.count(countInput.value.trim() === "" ? NaN : Number(countInput.value), () => crypto.randomUUID(), targetLane(pane)?.id);
       if (!operation) return;
       const { removed, ...mutation } = operation;
       const filled = removed.filter(deviceHasData);
@@ -1051,7 +1163,7 @@ try {
       sayAside(error instanceof Error ? error.message : String(error));
     } finally {
       counting = false;
-      countInput.value = String(activePane()?.shown.rows().length ?? 0);
+      refreshTarget();
     }
   }
   countInput.addEventListener("change", () => void applyCount());

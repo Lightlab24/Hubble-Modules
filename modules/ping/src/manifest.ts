@@ -29,6 +29,8 @@ export default defineModuleManifest({
       // Hubble draws the Devices lane and each cell's state. The page has no look of its own to fall back on.
       "module-buttons-v1",
       "module-spreadsheet-lanes-v1",
+      // Each lane folds to the columns it keeps: Hubble's collapse box and Shown when collapsed.
+      "module-spreadsheet-column-groups-v1",
       "module-spreadsheet-cell-states-v1",
       // Removing a device shows Undo in Hubble's toast.
       "module-page-toast-undo-v1",

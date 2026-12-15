@@ -150,7 +150,23 @@ export interface DeviceRow {
   readonly values: Record<string, string>;
   /** The sheet the device is on. Absent, or a sheet that is gone, is the first sheet. */
   readonly sheetId?: string;
+  /** The lane of its sheet the device is in. Absent, or a lane that is gone, is the sheet's first lane. */
+  readonly laneId?: string;
 }
+/**
+ * A named lane of a sheet: its own list of devices, beside the sheet's other lanes. Each lane has
+ * every column; collapsed, it keeps Device and the columns in `kept`.
+ */
+export interface Lane {
+  id: string;
+  name: string;
+  sheetId: string;
+  collapsed?: boolean;
+  /** The columns shown beside Device while the lane is collapsed. Absent is Status alone. */
+  kept?: string[];
+}
+export const MAX_LANES = 12;
+export const DEFAULT_KEPT: readonly string[] = ["status"];
 /** A named tab of devices. Every device is on one; all of them are pinged whichever is open. */
 export interface Sheet {
   id: string;
@@ -196,6 +212,8 @@ export interface PingDocument {
   devices: DeviceRow[];
   /** The sheets in order. Absent is one sheet, Devices, holding every device. */
   sheets?: Sheet[];
+  /** Every sheet's lanes, each sheet's in order. A sheet with none here has one lane, Devices, holding all of its devices. */
+  lanes?: Lane[];
   settings: Settings;
   view: View;
 }
@@ -218,7 +236,7 @@ export type Mutation = (
    * Adding, removing, moving and counting devices, as one step. `count` is what the Devices box
    * was set to: if another window added devices to the sheet meanwhile, fewer new ones are added.
    */
-  | { kind: "rows"; rows: DeviceRow[]; expected: DeviceRow[]; count?: { sheetId: string; count: number }; moved?: string[] }
+  | { kind: "rows"; rows: DeviceRow[]; expected: DeviceRow[]; count?: { sheetId: string; laneId?: string; count: number }; moved?: string[] }
   | { kind: "settings"; settings: Settings; expected: Settings }
   /** `moved`: the column a move in the Columns list moved, so another window's moves stay as they are. */
   | { kind: "view"; view: View; expected: View; moved?: string[] }
@@ -227,6 +245,11 @@ export type Mutation = (
    * with it, so the device list can change too. Which sheet is open is each window's own.
    */
   | { kind: "sheets"; sheets: Sheet[]; expected: Sheet[]; rows?: DeviceRow[]; expectedRows?: DeviceRow[]; moved?: string[] }
+  /**
+   * Adding, renaming, moving, collapsing or removing lanes, as one step: every sheet's lanes, as
+   * `allLanes` lists them. Removing a lane takes its devices with it, so the device list can change too.
+   */
+  | { kind: "lanes"; lanes: Lane[]; expected: Lane[]; rows?: DeviceRow[]; expectedRows?: DeviceRow[]; moved?: string[] }
 ) & { strict?: boolean };
 
 export const clone = <T>(value: T): T => structuredClone(value);
@@ -397,6 +420,23 @@ export function validateDocument(value: unknown): PingDocument {
     }
   }
   for (const row of doc.devices) if (row.sheetId !== undefined && (typeof row.sheetId !== "string" || row.sheetId.length > 96)) throw Error("Invalid device sheet.");
+  for (const row of doc.devices) if (row.laneId !== undefined && (typeof row.laneId !== "string" || row.laneId.length > 96)) throw Error("Invalid device lane.");
+  if (doc.lanes !== undefined) {
+    if (!Array.isArray(doc.lanes) || doc.lanes.length > MAX_SHEETS * MAX_LANES) throw Error("Invalid lanes.");
+    const laneIds = new Set<string>();
+    const onSheet = new Map<string, number>();
+    for (const lane of doc.lanes) {
+      if (!lane || typeof lane.id !== "string" || !lane.id || lane.id.length > 96 || laneIds.has(lane.id)) throw Error("Invalid lane identity.");
+      laneIds.add(lane.id);
+      if (typeof lane.name !== "string" || !lane.name.trim() || lane.name.length > 64) throw Error("Give each lane a name of up to 64 characters.");
+      if (typeof lane.sheetId !== "string" || !lane.sheetId || lane.sheetId.length > 96) throw Error("Invalid lane sheet.");
+      onSheet.set(lane.sheetId, (onSheet.get(lane.sheetId) ?? 0) + 1);
+      if (onSheet.get(lane.sheetId)! > MAX_LANES) throw Error(`Use up to ${MAX_LANES} lanes on a sheet.`);
+      if (lane.collapsed !== undefined && typeof lane.collapsed !== "boolean") throw Error("Invalid lane.");
+      if (lane.kept !== undefined && (!Array.isArray(lane.kept) || new Set(lane.kept).size !== lane.kept.length || lane.kept.some((id) => !columnOf(id) || id === "name")))
+        throw Error("Invalid lane columns.");
+    }
+  }
   validateSettings(doc.settings);
   validateView(doc.view);
   if (doc.view.sheetId !== undefined && (typeof doc.view.sheetId !== "string" || doc.view.sheetId.length > 96)) throw Error("Invalid open sheet.");
@@ -443,8 +483,9 @@ function mergeRows(base: readonly DeviceRow[], mine: readonly DeviceRow[], their
     if (!before || !after) return current;
     const values = mergeRecord((columnId) => cellName(current, columnId), before.values, after.values, current.values, merge);
     const sheetId = mergeValue(`${deviceName(current)}'s sheet`, before.sheetId, after.sheetId, current.sheetId, merge);
-    const { sheetId: _was, ...rest } = current;
-    return { ...rest, values, ...(sheetId === undefined ? {} : { sheetId }) };
+    const laneId = mergeValue(`${deviceName(current)}'s lane`, before.laneId, after.laneId, current.laneId, merge);
+    const { sheetId: _was, laneId: _lane, ...rest } = current;
+    return { ...rest, values, ...(sheetId === undefined ? {} : { sheetId }), ...(laneId === undefined ? {} : { laneId }) };
   });
 }
 
@@ -525,9 +566,10 @@ export function applyMutation(document: PingDocument, operation: Mutation, clash
     if (operation.count) {
       // The Devices box asked for this many on the sheet: devices another window added meanwhile
       // count, so fewer new ones go in. Nothing already there is taken off for it.
-      const { sheetId, count } = operation.count;
-      while (sheetRows(next, sheetId).length > count) {
-        const extra = sheetRows(next, sheetId).filter((row) => added.has(row.id)).at(-1);
+      const { sheetId, laneId, count } = operation.count;
+      const counted = () => (laneId === undefined ? sheetRows(next, sheetId) : laneRows(next, laneId));
+      while (counted().length > count) {
+        const extra = counted().filter((row) => added.has(row.id)).at(-1);
         if (!extra) break;
         next.devices = next.devices.filter((row) => row.id !== extra.id);
       }
@@ -564,6 +606,39 @@ export function applyMutation(document: PingDocument, operation: Mutation, clash
       sheets[index] = { ...sheet, name: `Sheet ${number}` };
     });
     next.sheets = sheets;
+  } else if (operation.kind === "lanes") {
+    // A device with no lane of its own is in its sheet's first lane. Write its lane down before the
+    // lanes change, so that moving another lane to the front never moves devices with it.
+    next.devices = pinnedToLanes(next.devices, sheetsOf(next), allLanes(next));
+    if (operation.rows) {
+      const had = new Set(next.devices.map((row) => row.id));
+      next.devices = mergeRows(
+        pinnedToLanes(operation.expectedRows ?? [], sheetsOf(next), operation.expected),
+        pinnedToLanes(operation.rows, sheetsOf(next), operation.lanes),
+        next.devices,
+        merge,
+      );
+      freeNames(next, new Set(next.devices.filter((row) => !had.has(row.id)).map((row) => row.id)));
+    }
+    const was = new Map(operation.expected.map((lane) => [lane.id, lane]));
+    const wanted = new Map(operation.lanes.map((lane) => [lane.id, lane]));
+    const now = new Map(allLanes(next).map((lane) => [lane.id, lane]));
+    next.lanes = mergeOrder([...was.keys()], [...wanted.keys()], [...now.keys()], operation.moved).map((id) => {
+      const current = now.get(id);
+      const before = was.get(id);
+      const after = wanted.get(id);
+      if (!current) return clone(after!);
+      if (!before || !after) return current;
+      const lane: Lane = { ...current, name: mergeValue(`The ${current.name} lane's name`, before.name, after.name, current.name, merge) };
+      // How a lane is folded is layout: the newest change wins, and nothing is said of it.
+      const collapsed = mergeValue("", before.collapsed, after.collapsed, current.collapsed, quietly());
+      const kept = mergeValue("", before.kept, after.kept, current.kept, quietly());
+      if (collapsed === undefined) delete lane.collapsed;
+      else lane.collapsed = collapsed;
+      if (kept === undefined) delete lane.kept;
+      else lane.kept = kept;
+      return lane;
+    });
   } else {
     next.view = mergeView(operation.expected, operation.view, next.view, operation.moved);
   }
@@ -590,14 +665,22 @@ export function inverse(before: PingDocument, operation: Mutation): Mutation {
       ...(operation.rows ? { rows: clone(operation.expectedRows!), expectedRows: clone(operation.rows) } : {}),
       ...moved,
     };
+  if (operation.kind === "lanes")
+    return {
+      kind: "lanes",
+      lanes: clone(operation.expected),
+      expected: clone(operation.lanes),
+      ...(operation.rows ? { rows: clone(operation.expectedRows!), expectedRows: clone(operation.rows) } : {}),
+      ...moved,
+    };
   return { kind: "view", view: clone(operation.expected), expected: clone(operation.view), ...moved };
 }
 
 /** A new device on a sheet, named after the first free "Device N". */
-export function newDevice(document: PingDocument, id: string, sheetId: string): DeviceRow {
+export function newDevice(document: PingDocument, id: string, sheetId: string, laneId?: string): DeviceRow {
   let number = document.devices.length + 1;
   while (document.devices.some((row) => sameName(valueOf(row, "name"), `Device ${number}`))) number++;
-  return { id, values: { name: `Device ${number}`, enabled: "TRUE", host: "", over: "", lost: "" }, sheetId };
+  return { id, values: { name: `Device ${number}`, enabled: "TRUE", host: "", over: "", lost: "" }, sheetId, ...(laneId === undefined ? {} : { laneId }) };
 }
 
 /** The sheets in order; a document from before sheets has one, Devices, holding everything. */
@@ -668,7 +751,143 @@ export function moveRowsToSheet(document: PingDocument, ids: readonly string[], 
   if (!sheetsOf(document).some((sheet) => sheet.id === sheetId)) return null;
   const moving = document.devices.filter((row) => ids.includes(row.id) && sheetOf(document, row) !== sheetId);
   if (!moving.length) return null;
-  return { kind: "rows", rows: document.devices.map((row) => (moving.includes(row) ? { ...clone(row), sheetId } : clone(row))), expected: clone(document.devices) };
+  // On its new sheet a device goes in the first lane.
+  const moved = (row: DeviceRow): DeviceRow => {
+    const { laneId: _lane, ...rest } = clone(row);
+    return { ...rest, sheetId };
+  };
+  return { kind: "rows", rows: document.devices.map((row) => (moving.includes(row) ? moved(row) : clone(row))), expected: clone(document.devices) };
+}
+
+/** The lane a sheet has until lanes are written down for it: Devices, holding every device on the sheet. */
+const firstLane = (sheetId: string): Lane => ({ id: `${sheetId}:devices`, name: "Devices", sheetId });
+/** A sheet's lanes, in order. */
+export function lanesOf(document: PingDocument, sheetId: string): Lane[] {
+  const own = (document.lanes ?? []).filter((lane) => lane.sheetId === sheetId);
+  return own.length ? own : [firstLane(sheetId)];
+}
+/** Every lane: the ones written down, then the one lane of each sheet that has none written down. */
+export function allLanes(document: PingDocument): Lane[] {
+  const stored = document.lanes ?? [];
+  return [...stored, ...sheetsOf(document).filter((sheet) => !stored.some((lane) => lane.sheetId === sheet.id)).map((sheet) => firstLane(sheet.id))];
+}
+/** The lane a device is in. */
+export function laneOf(document: PingDocument, row: DeviceRow): string {
+  const lanes = lanesOf(document, sheetOf(document, row));
+  return row.laneId !== undefined && lanes.some((lane) => lane.id === row.laneId) ? row.laneId : lanes[0]!.id;
+}
+/** The devices in a lane, in list order. */
+export const laneRows = (document: PingDocument, laneId: string) => document.devices.filter((row) => laneOf(document, row) === laneId);
+/** The columns a lane keeps beside Device while it is collapsed. */
+export const keptOf = (lane: Lane): readonly string[] => lane.kept ?? DEFAULT_KEPT;
+/** Each device's lane written down, so that a change to which lane comes first never moves a device. */
+function pinnedToLanes(rows: readonly DeviceRow[], sheets: readonly Sheet[], lanes: readonly Lane[]): DeviceRow[] {
+  const doc = { sheets, lanes } as PingDocument;
+  return rows.map((row) => {
+    const laneId = laneOf(doc, row);
+    return row.laneId === laneId ? row : { ...row, laneId };
+  });
+}
+
+type LanesChange = Extract<Mutation, { kind: "lanes" }>;
+const lanesChange = (document: PingDocument, lanes: Lane[], extra: Partial<LanesChange> = {}): LanesChange => ({
+  kind: "lanes",
+  lanes,
+  expected: clone(allLanes(document)),
+  ...extra,
+});
+function laneName(name: string) {
+  const trimmed = name.trim();
+  if (!trimmed) throw Error("Give the lane a name.");
+  if (trimmed.length > 64) throw Error("Use a lane name of up to 64 characters.");
+  return trimmed;
+}
+/** A new, empty lane after the sheet's others, called `name` or the first free "Lane N". It keeps the columns the sheet's first lane keeps. */
+export function addLane(document: PingDocument, id: string, sheetId: string, name?: string): LanesChange {
+  const lanes = lanesOf(document, sheetId);
+  if (lanes.length >= MAX_LANES) throw Error(`Use up to ${MAX_LANES} lanes on a sheet.`);
+  let number = lanes.length + 1;
+  while (lanes.some((lane) => sameName(lane.name, `Lane ${number}`))) number++;
+  const first = lanes[0]!;
+  const lane: Lane = { id, name: name === undefined ? `Lane ${number}` : laneName(name), sheetId, ...(first.kept ? { kept: [...first.kept] } : {}) };
+  return lanesChange(document, [...clone(allLanes(document)), lane]);
+}
+/** Changes one lane; null when nothing would change. */
+function changeLane(document: PingDocument, id: string, change: (lane: Lane) => void): LanesChange | null {
+  const lanes = clone(allLanes(document));
+  const lane = lanes.find((item) => item.id === id);
+  if (!lane) return null;
+  change(lane);
+  return same(lanes, allLanes(document)) ? null : lanesChange(document, lanes);
+}
+export const renameLane = (document: PingDocument, id: string, name: string) => changeLane(document, id, (lane) => void (lane.name = laneName(name)));
+export const setLaneCollapsed = (document: PingDocument, id: string, collapsed: boolean) =>
+  changeLane(document, id, (lane) => {
+    if (collapsed) lane.collapsed = true;
+    else delete lane.collapsed;
+  });
+/** The columns a lane keeps beside Device while collapsed, in the columns' own order. */
+export const setLaneKept = (document: PingDocument, id: string, kept: readonly string[]) =>
+  changeLane(document, id, (lane) => void (lane.kept = columns.map((column) => column.id).filter((columnId) => columnId !== "name" && kept.includes(columnId))));
+/** A lane's fold as Hubble's lane header reports it: open or collapsed, and the columns kept beside Device, as one step. */
+export const foldLane = (document: PingDocument, id: string, collapsed: boolean, kept: readonly string[]) =>
+  changeLane(document, id, (lane) => {
+    if (collapsed) lane.collapsed = true;
+    else delete lane.collapsed;
+    lane.kept = columns.map((column) => column.id).filter((columnId) => columnId !== "name" && kept.includes(columnId));
+  });
+/** Match all lanes: every lane, on every sheet, keeps the columns this one keeps while collapsed. */
+export function matchLanes(document: PingDocument, id: string): LanesChange | null {
+  const lanes = clone(allLanes(document));
+  const from = lanes.find((lane) => lane.id === id);
+  if (!from) return null;
+  for (const lane of lanes) lane.kept = [...keptOf(from)];
+  return same(lanes.map(keptOf), allLanes(document).map(keptOf)) ? null : lanesChange(document, lanes);
+}
+/** Whether every lane keeps the same columns while collapsed. */
+export const lanesMatch = (document: PingDocument) => allLanes(document).every((lane, _index, lanes) => same(keptOf(lane), keptOf(lanes[0]!)));
+/** Moves a lane one place left or right among its sheet's lanes. */
+export function moveLane(document: PingDocument, id: string, direction: -1 | 1): LanesChange | null {
+  const lanes = clone(allLanes(document));
+  const lane = lanes.find((item) => item.id === id);
+  if (!lane) return null;
+  const peers = lanes.filter((item) => item.sheetId === lane.sheetId);
+  const other = peers[peers.indexOf(lane) + direction];
+  if (!other) return null;
+  const [a, b] = [lanes.indexOf(lane), lanes.indexOf(other)];
+  lanes[a] = other;
+  lanes[b] = lane;
+  return lanesChange(document, lanes, { moved: [id] });
+}
+/** Removes a lane and its devices as one step; a sheet's last lane stays. */
+export function removeLane(document: PingDocument, id: string): (LanesChange & { removed: DeviceRow[] }) | null {
+  const lanes = allLanes(document);
+  const lane = lanes.find((item) => item.id === id);
+  if (!lane || lanesOf(document, lane.sheetId).length < 2) return null;
+  const removed = laneRows(document, id);
+  // Devices left in the first lane by default keep it if the first lane is the one going.
+  const rows = document.devices.filter((row) => !removed.includes(row)).map((row) => ({ ...clone(row), laneId: laneOf(document, row) }));
+  return { ...lanesChange(document, clone(lanes.filter((item) => item.id !== id)), { rows, expectedRows: clone(document.devices) }), removed: clone(removed) };
+}
+/** Moves devices to the end of another lane, on this sheet or another. */
+export function moveRowsToLane(document: PingDocument, ids: readonly string[], laneId: string): Mutation | null {
+  const lane = allLanes(document).find((item) => item.id === laneId);
+  if (!lane) return null;
+  const moving = document.devices.filter((row) => ids.includes(row.id) && laneOf(document, row) !== laneId);
+  if (!moving.length) return null;
+  const rest = document.devices.filter((row) => !moving.includes(row)).map((row) => clone(row));
+  return { kind: "rows", rows: [...rest, ...moving.map((row) => ({ ...clone(row), sheetId: lane.sheetId, laneId }))], expected: clone(document.devices), moved: moving.map((row) => row.id) };
+}
+/** Moves a device one place up or down among its lane's devices. */
+export function moveRowInLane(document: PingDocument, id: string, direction: -1 | 1): Mutation | null {
+  const row = document.devices.find((item) => item.id === id);
+  if (!row) return null;
+  const peers = laneRows(document, laneOf(document, row));
+  const index = peers.indexOf(row);
+  const other = peers[index + direction];
+  if (!other) return null;
+  // Up goes before the device above; down goes before the one after the device below, or to the end.
+  return moveRows(document, [id], direction < 0 ? other.id : (peers[index + 2]?.id ?? document.devices[document.devices.indexOf(other) + 1]?.id ?? null));
 }
 
 /** A row someone has only counted, not filled in, can go without asking. */
@@ -683,21 +902,22 @@ export function setDeviceCount(
   count: number,
   newId: () => string,
   sheetId: string,
+  laneId?: string,
 ): (Extract<Mutation, { kind: "rows" }> & { removed: DeviceRow[] }) | null {
-  const mine = sheetRows(document, sheetId);
+  const mine = laneId === undefined ? sheetRows(document, sheetId) : laneRows(document, laneId);
   const others = document.devices.length - mine.length;
   const most = MAX_DEVICES - others;
   if (!Number.isInteger(count) || count < 0 || count > most)
-    throw Error(others ? `Use from 0 to ${most} devices on this sheet (${MAX_DEVICES} in all).` : `Use from 0 to ${MAX_DEVICES} devices.`);
+    throw Error(others ? `Use from 0 to ${most} devices ${laneId === undefined ? "on this sheet" : "in this lane"} (${MAX_DEVICES} in all).` : `Use from 0 to ${MAX_DEVICES} devices.`);
   const have = mine.length;
   if (count === have) return null;
-  const asked = { sheetId, count };
+  const asked = { sheetId, ...(laneId === undefined ? {} : { laneId }), count };
   if (count < have) {
     const removed = mine.slice(count);
     return { kind: "rows", rows: clone(document.devices.filter((row) => !removed.includes(row))), expected: clone(document.devices), count: asked, removed: clone(removed) };
   }
   const next = clone(document);
-  for (let index = have; index < count; index++) next.devices.push(newDevice(next, newId(), sheetId));
+  for (let index = have; index < count; index++) next.devices.push(newDevice(next, newId(), sheetId, laneId));
   return { kind: "rows", rows: next.devices, expected: clone(document.devices), count: asked, removed: [] };
 }
 

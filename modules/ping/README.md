@@ -1,6 +1,6 @@
 # Ping
 
-Module ID `network-ping`, version 0.5.1. Pings network devices, keeps a timeline of each one, and
+Module ID `network-ping`, version 0.6.0. Pings network devices, keeps a timeline of each one, and
 alerts when a device stops answering or answers slowly. It is a workspace module: add it once, and
 its **Ping** page lists every device. It needs a Hubble with module windows and the page kit
 (`module-page-windows-v1` and `module-page-kit-v1`, Hubble 2.4.0 beta 14 or later); 0.1.8 is the
@@ -61,6 +61,33 @@ later), and requires them and these features, with no look of its own for a Hubb
 
 The colours of the history strip and of the timeline's bars are Ping's own and are unchanged,
 purple for no answer included.
+
+**Lanes** (0.6.0) split a sheet into named lists side by side, such as Cameras, Network and RIO on
+one sheet. Each lane is one of Hubble's lanes with every column and its own devices under it: row 3
+of the sheet holds the third device of every lane, and a lane with fewer devices is bare under its
+last. A list from before lanes opens as one lane called Devices, and nothing is saved for lanes
+until one is added. It needs `module-spreadsheet-column-groups-v1`.
+
+- **Add lane**, in the toolbar or a lane's own menu, asks for a name and adds an empty lane after
+  the sheet's others, up to 12 on a sheet.
+- **The box before a lane's name** (−, or + while collapsed) folds the lane to Device and the
+  columns it keeps, Status to begin with. Right-click the lane's name for Hubble's **Shown when
+  collapsed** list to choose them. The fold and the kept columns are saved with the lane, and each
+  is an undo step.
+- **A lane's own menu** (the button at the end of its name): Add device, Add lane, Rename lane…,
+  Move lane left and right, **Match all lanes**, which gives every lane on every sheet the columns
+  this one keeps while collapsed, and Remove lane, which takes the lane's devices with it after
+  naming any filled-in ones (Undo brings them back). A sheet's last lane stays.
+- **A device's menu** has Move up and Move down within its lane and **Move to** another lane of the
+  sheet, for one device or for every device with a selected cell.
+- With several lanes, **Add device** and the **Devices** box work on the lane last clicked in, and
+  "in Cameras" beside the box says which.
+- Columns, their order and their widths are the same in every lane, from the Columns list.
+
+With lanes, a row of the sheet is no longer one device, so two things from 0.5.1 are gone: picking
+whole rows by their numbers, and dragging a row number to move a device (use Move up and Move down).
+A row made taller is now that row of the sheet, whichever devices are in it; heights saved before
+0.6.0 are not carried over. `tools/lanes-check.mjs` checks lanes with real input.
 
 **Add device** adds one row. The **Devices** box beside it sets how many rows there are: type a
 number to add blank rows at the end or take the last ones off. Blank rows go without asking; a row
