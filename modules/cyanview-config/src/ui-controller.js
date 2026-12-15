@@ -4789,11 +4789,12 @@ prepareSpreadsheetRuntime();
     const sheet = view?.devices ?? {};
     const laneIds = { device: deviceLaneColumns.device.map(([id]) => id), state: deviceLaneColumns.state.map(([id]) => id), lan: Array.from({ length: lanColumnLimit }, (_, index) => lanField(index)), wan: [...deviceGroups.wan.closed, ...deviceGroups.wan.open].map(([id]) => id) };
     const plainObject = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-    Object.assign(deviceSheet, { lanOpen: sheet.lanOpen === true, wanOpen: sheet.wanOpen === true, deviceOpen: sheet.deviceOpen !== false, stateOpen: sheet.stateOpen !== false,
+    delete deviceSheet.lanOpen;
+    Object.assign(deviceSheet, { wanOpen: sheet.wanOpen === true, deviceOpen: sheet.deviceOpen !== false, stateOpen: sheet.stateOpen !== false,
       hidden: [...new Set((Array.isArray(sheet.hidden) ? sheet.hidden : []).filter(id => Object.values(laneIds).some(ids => ids.includes(id)) && !deviceFrozenColumns.includes(id)))],
       // A width or a kept column this version doesn't know is dropped.
       widths: Object.fromEntries(Object.entries(plainObject(sheet.widths)).filter(([id, width]) => Object.values(laneIds).some(ids => ids.includes(id)) && typeof width === 'number' && width >= 36 && width <= 640)),
-      kept: Object.fromEntries(Object.entries(plainObject(sheet.kept)).filter(([lane, ids]) => laneIds[lane] && Array.isArray(ids)).map(([lane, ids]) => [lane, [...new Set(ids.filter(id => laneIds[lane].includes(id)))]])),
+      kept: Object.fromEntries(Object.entries(plainObject(sheet.kept)).filter(([lane, ids]) => lane !== 'lan' && laneIds[lane] && Array.isArray(ids)).map(([lane, ids]) => [lane, [...new Set(ids.filter(id => laneIds[lane].includes(id)))]])),
       sort: deviceSortable.has(sheet.sort?.field) && ['asc', 'desc'].includes(sheet.sort.direction) ? { field: sheet.sort.field, direction: sheet.sort.direction } : null });
     // A sheet's zoom is Hubble's, kept on this Mac (ui-sheet-zoom.js). The zoom an earlier version kept here
     // (sheet.zoom, sheet.cameraZoom) is held until Hubble has kept it for its sheet: the value is then taken out, and
@@ -5372,43 +5373,48 @@ prepareSpreadsheetRuntime();
     else if (button.dataset.action === 'outside-clear-all') for (const entry of items) clearOutside(entry, true);
   });
 
-  // The Devices tab as one sheet: a row per controller with its addresses as columns. LAN and WAN
-  // settings fold away behind their own groups. A device is added by typing its IP in the last row,
+  // The Devices tab as one sheet: a row per controller with its addresses as columns. Each LAN address has a lane of
+  // its own, with the button that adds or removes it for that device (asked Dec 15, 2026: "i need to be able to add and
+  // delete Lan IPs and each LAN ip shoud be in its own lane"). WAN settings fold away behind their own group. A device is added by typing its IP in the last row,
   // and found devices list under the managed ones, each with its own Add. It replaced a card per
   // device, and its edits still go through the same LAN rows and sends those cards used.
   // The remove button sits beside the name, where it is on the camera sheets.
   // `widths` are the columns dragged to a width of their own, and `kept` what each lane shows while it is collapsed
   // where that was chosen, by lane (asked Dec 14, 2026: "in the entire module i need to be able to set when collapsed
   // and also on devices i can't set the colluumn width"). `deviceOpen` and `stateOpen` are false while those lanes are
-  // collapsed. All are kept on this Mac with the page's place (page-view), as lanOpen and wanOpen are: not in the project.
+  // collapsed. All are kept on this Mac with the page's place (page-view), as wanOpen is: not in the project.
   // `hidden` are the columns whose Show is unticked in the Columns list (ui-device-grid.js).
-  const deviceSheet = { lanOpen: false, wanOpen: false, sort: null, widths: {}, kept: {}, hidden: [] };
+  const deviceSheet = { wanOpen: false, sort: null, widths: {}, kept: {}, hidden: [] };
   const deviceColumnHidden = id => !deviceFrozenColumns.includes(id) && (deviceSheet.hidden ?? []).includes(id);
-  const deviceLaneOpen = lane => lane === 'lan' || lane === 'wan' ? deviceSheet[lane + 'Open'] === true : deviceSheet[lane + 'Open'] !== false;
-  // What a lane keeps while collapsed unless it was chosen: LAN its first address, WAN its summary, Device its serial
-  // and status (the number and name are frozen and always stay), State its cameras and Sync. Hubble gives a lane its
-  // collapse box and its Shown when collapsed menu only when collapsing hides something.
-  const deviceLaneKeptDefault = { device: ['serial', 'status'], lan: ['lan1'], wan: ['wan'], state: ['cameras', 'sync'] };
-  const deviceLaneKept = lane => Array.isArray(deviceSheet.kept?.[lane]) ? deviceSheet.kept[lane] : deviceLaneKeptDefault[lane] ?? null;
+  // A LAN address's lane has its address and nothing to fold away, so it is always open.
+  const deviceLaneOpen = lane => lanIndex(lane) >= 0 ? true : lane === 'wan' ? deviceSheet.wanOpen === true : deviceSheet[lane + 'Open'] !== false;
+  // What a lane keeps while collapsed unless it was chosen: WAN its summary, Device its serial and status (the number
+  // and name are frozen and always stay), State its cameras and Sync. Hubble gives a lane its collapse box and its
+  // Shown when collapsed menu only when collapsing hides something.
+  const deviceLaneKeptDefault = { device: ['serial', 'status'], wan: ['wan'], state: ['cameras', 'sync'] };
+  const deviceLaneKept = lane => lanIndex(lane) >= 0 ? [lane] : Array.isArray(deviceSheet.kept?.[lane]) ? deviceSheet.kept[lane] : deviceLaneKeptDefault[lane] ?? null;
   let selectedDeviceId = '', deviceAddNote = '', deviceAddBusy = false;
   // Text committed while its device was mid-send waits here, and goes in when the send finishes.
   const heldDeviceEdits = new Map();
-  // Every LAN address a device has gets a column (Nov 23, 2026: a third address, and one a failed change left
-  // behind, were on the device and nowhere on the sheet). There is always one empty column more than the device
-  // with the most, to type another address into.
+  // Every LAN address a device has gets a lane (Nov 23, 2026: a third address, and one a failed change left
+  // behind, were on the device and nowhere on the sheet). There is always one empty lane more than the device
+  // with the most, to add another address in. A lane is named as its address column is (lan1, lan2, …), and holds
+  // that column and the one with the device's button for it (lan1Action, …).
   const lanColumnLimit = 8;
   const lanField = index => 'lan' + (index + 1);
   const lanIndex = field => /^lan[1-9]\d*$/.test(field) ? Number(field.slice(3)) - 1 : -1;
   const lanLabel = index => index ? 'LAN IP ' + (index + 1) : 'LAN IP';
+  const lanActionField = index => lanField(index) + 'Action';
+  const lanActionIndex = field => /^lan[1-9]\d*Action$/.test(field) ? Number(field.slice(3, -6)) - 1 : -1;
+  // The columns that hold a button of the page's own and are no cell of Hubble's sheet.
+  const deviceButtonColumn = id => id === 'remove' || lanActionIndex(id) >= 0;
   function lanColumnCount() {
     const most = devices.reduce((count, d) => Math.max(count, deviceNetwork(d).lan.length), 0);
     return Math.min(lanColumnLimit, Math.max(2, most + 1));
   }
+  /** The LAN lanes the sheet shows now, by id: one for each address of the device with the most, and one more. */
+  const lanLaneIds = () => Array.from({ length: lanColumnCount() }, (_, index) => lanField(index));
   const deviceGroups = {
-    // Folded away, a device with more addresses than the one shown says how many in More, a button of Hubble's that opens
-    // the rest. The column is there only while some device has more than one.
-    lan: { label: 'LAN IP settings', get open() { return Array.from({ length: lanColumnCount() }, (_, index) => [lanField(index), lanLabel(index), 158]); },
-      get closed() { return devices.some(d => deviceNetwork(d).lan.length > 1) ? [['lan1', 'LAN IP', 200], ['lanMore', 'More', 84]] : [['lan1', 'LAN IP', 200]]; } },
     wan: { label: 'WAN settings', open: [['wanMode', 'Mode', 96], ['wanIp', 'WAN IP', 158], ['gateway', 'Gateway', 130], ['dns1', 'DNS 1', 122], ['dns2', 'DNS 2', 122]], closed: [['wan', 'WAN', 150]] },
   };
   const deviceSortable = { has: field => ['row', 'name', 'type', 'serial', 'status', 'base', 'wan', 'wanIp', 'connected', 'cameras'].includes(field) || lanIndex(field) >= 0 };
@@ -5514,27 +5520,30 @@ prepareSpreadsheetRuntime();
     const group = name => {
       const of = ([id, label, width], wide = false) => ({ id, label, width: widthOf(id, wide ? 200 : width), group: name });
       if (deviceSheet[name + 'Open']) return deviceGroups[name].open.filter(([id]) => !deviceColumnHidden(id)).map(column => of(column));
-      const kept = deviceLaneKept(name), all = (name === 'wan' ? [...deviceGroups.wan.closed, ...deviceGroups.wan.open] : deviceGroups.lan.open).filter(([id]) => !deviceColumnHidden(id));
+      const kept = deviceLaneKept(name), all = [...deviceGroups[name].closed, ...deviceGroups[name].open].filter(([id]) => !deviceColumnHidden(id));
       // A lane told to keep nothing keeps its usual column, or its first, so its header is still there to open it.
       const chosen = all.filter(([id]) => kept.includes(id)), usual = all.filter(([id]) => deviceLaneKeptDefault[name].includes(id));
-      const shown = chosen.length ? chosen : usual.length ? usual : all.slice(0, 1), more = name === 'lan' && shown.length ? deviceGroups.lan.closed.filter(([id]) => id === 'lanMore') : [];
-      return [...shown, ...more].map(column => of(column, name === 'lan' && shown.length === 1 && column[0] === 'lan1'));
+      return (chosen.length ? chosen : usual.length ? usual : all.slice(0, 1)).map(column => of(column));
     };
+    // A LAN address's lane: the address, then the button that adds or removes it for the row's device. An address
+    // column unticked in the Columns list takes its lane with it.
+    const lanLanes = lanLaneIds().filter(id => !deviceColumnHidden(id)).flatMap(id => [
+      { id, label: 'Address', width: widthOf(id, 200), group: id }, { id: lanActionField(lanIndex(id)), label: '', width: 40, group: id }]);
     const plain = lane => {
       const all = deviceLaneColumns[lane].filter(([id]) => !deviceColumnHidden(id)), free = all.filter(([id]) => !deviceFrozenColumns.includes(id));
       const kept = deviceLaneOpen(lane) ? free : free.filter(([id]) => deviceLaneKept(lane).includes(id));
       const shown = new Set((kept.length || lane === 'device' ? kept : free.slice(-1)).map(([id]) => id));
       return all.filter(([id]) => deviceFrozenColumns.includes(id) || shown.has(id)).map(([id, label, width]) => ({ id, label, width: deviceFrozenColumns.includes(id) && id !== 'name' ? width : widthOf(id, width) }));
     };
-    return [...plain('device'), ...group('lan'), ...group('wan'), ...plain('state')];
+    return [...plain('device'), ...lanLanes, ...group('wan'), ...plain('state')];
   }
   // Every column of the two lanes that have no summary of their own.
   const deviceLaneColumns = {
     device: [['row', '#', 44], ['name', 'Name', 170], ['remove', '', 40], ['type', 'Type', 82], ['serial', 'Serial', 172], ['status', 'Status', 104], ['base', 'Base IP', 130]],
     state: [['connected', 'Connected on', 116], ['cameras', 'Cameras', 128], ['clearCameras', '', 104], ['sync', 'Sync', 96]],
   };
-  // As lanes (ui-device-grid.js) the sheet is one table of joined groups: the columns that name a device, its LAN
-  // addresses, its WAN, and what it reports. Each group has a header and a footer that Hubble draws.
+  // As lanes (ui-device-grid.js) the sheet is one table of joined groups: the columns that name a device, each of its
+  // LAN addresses, its WAN, and what it reports. Each group has a header and a footer that Hubble draws.
   const deviceLaneOf = column => column.group ?? (['connected', 'cameras', 'clearCameras', 'sync'].includes(column.id) ? 'state' : 'device');
   // On Hubble's sheet the columns that name a device (#, Name and its remove button) stay put when the sheet scrolls
   // sideways, as the Button Matrix's first lane does. Each is frozen at the width of those before it; Name's remove
@@ -5547,7 +5556,7 @@ prepareSpreadsheetRuntime();
     return ' data-hubble-frozen' + (at === deviceFrozenColumns.length - 1 ? '="edge"' : '') + ' style="--hubble-frozen-left:' + left + 'px"';
   }
   // A column's name for the operator, where its heading has no words of its own.
-  const deviceColumnName = column => column.label || (column.id === 'clearCameras' ? 'Clear cameras' : 'Remove');
+  const deviceColumnName = column => lanIndex(column.id) >= 0 ? lanLabel(lanIndex(column.id)) : lanActionIndex(column.id) >= 0 ? 'Add or remove ' + lanLabel(lanActionIndex(column.id)) : column.label || (column.id === 'clearCameras' ? 'Clear cameras' : 'Remove');
   function deviceLanes(columns) {
     const lanes = [];
     for (const column of columns) { const id = deviceLaneOf(column); if (lanes.at(-1)?.id !== id) lanes.push({ id, columns: [] }); lanes.at(-1).columns.push(column); }
@@ -5579,7 +5588,7 @@ prepareSpreadsheetRuntime();
     // Every cell but the remove button's is a cell of Hubble's sheet (ui-device-grid.js): it holds its value as text, or an
     // empty slot Hubble draws a control in, and Hubble draws its editor, its states (Not sent, Pending, refused, read-only,
     // the status dot) and its controls. What a cell holds is what getCell says (deviceCellModel).
-    const gridCell = column.id === 'remove' ? '' : ' data-hubble-row="' + id + '" data-hubble-column="' + esc(column.id) + '"';
+    const gridCell = deviceButtonColumn(column.id) ? '' : ' data-hubble-row="' + id + '" data-hubble-column="' + esc(column.id) + '"';
     const cell = (content, changed = false, extra = '') => '<td data-device-column="' + column.id + '"' + gridCell + deviceFrozen(column) + (changed || held(column.id) !== undefined ? ' class="hc-changed"' : '') + extra + '>' + content + '</td>';
     const control = (changed = false, extra = '') => cell('<span data-hubble-cell-control></span>', changed, extra);
     // An address on its way off the device stays readable in its cell, struck through, until it is sent. Typing it again keeps it.
@@ -5609,8 +5618,6 @@ prepareSpreadsheetRuntime();
       case 'wanMode': return cell(net.wan ? sheetText(held('wanMode') ?? (net.wan.dhcp ? 'DHCP' : 'Static')) : sheetText(''), !!net.wan?.dirty.has('dhcp'));
       case 'wanIp': return cell(net.wan ? sheetText(net.wan.dhcp ? '' : held('wanIp') ?? net.wan.planned) + pageOpener(net.wan, d.name) : sheetText(''), !!net.wan && !net.wan.dhcp && net.wan.dirty.has('planned'));
       case 'gateway': case 'dns1': case 'dns2': return cell(net.wan ? sheetText(held(column.id) ?? net.wan[column.id]) : sheetText(''), !!net.wan?.dirty.has(column.id));
-      // Folded away, the one LAN column's neighbour counts the device's other addresses, and opens them.
-      case 'lanMore': return net.lan.length > 1 ? control(net.lan.slice(1).some(row => row.pending), tip(deviceMoreList(d))) : cell('');
       case 'connected': return cell(deviceConnectedMarkup(d), false, ' data-device-connected="' + id + '"');
       // The cameras a device carries, read-only: a camera is given its device in its own row (ui-prep-assign.js).
       case 'cameras': return cell(sheetText(deviceCamerasText(d)), false, ' data-device-cameras="' + id + '"' + tip(camerasCellReason));
@@ -5619,12 +5626,38 @@ prepareSpreadsheetRuntime();
       case 'sync': return cell(deviceSyncMarkup(d), false, ' data-device-sync="' + id + '"');
       default:
         if (lanIndex(column.id) >= 0) return lanCell(lanIndex(column.id));
+        if (lanActionIndex(column.id) >= 0) return cell(lanActionButton(d, lanActionIndex(column.id)));
         return cell('<button data-hubble-button="quiet" data-icon-only="true" data-hubble-key="remove-device:' + id + '" type="button" class="hc-row-remove-button" data-action="remove-device" data-id="' + id + '" aria-label="Remove ' + esc(d.name) + ' from this list" data-hubble-tip="Remove ' + esc(d.name) + ' from this list. Nothing is deleted on the device."' + (deviceBusy(d.id) ? ' disabled' : '') + '>' + icon('trash-2') + '</button>');
     }
   }
-  /** What More lists: every LAN address of a device after the first, and what happens to each. */
-  function deviceMoreList(d) {
-    return deviceNetwork(d).lan.slice(1).map(row => lanRemoving(row) ? (row.current || 'Blank entry') + ' (to be removed)' : (row.planned || row.current || 'Blank entry') + (row.pending ? ' (not sent)' : '')).join(', ');
+  // The button beside one LAN address of one device. Where the device has the address it removes it, which waits
+  // under Not sent like any other change (an address only typed here just goes); on one waiting to be removed it
+  // keeps it after all; and in the device's first empty lane it adds one, by opening that cell to type the address in.
+  // A blank entry has Hubble's own Remove in its address cell.
+  function lanAction(d, index) {
+    const list = deviceNetwork(d).lan, row = list[index], name = lanLabel(index);
+    if (row?.blank) return null;
+    if (lanRemoving(row)) return { action: 'lan-lane-keep', icon: 'undo-2', label: 'Keep ' + plainAddress(row.current) + ' on ' + d.name, tip: 'Keep ' + plainAddress(row.current) + ' on ' + d.name };
+    if (row) { const address = plainAddress(row.planned || row.current); return { action: 'lan-lane-remove', icon: 'trash-2', label: 'Remove ' + address + ' from ' + d.name, tip: row.elementKey ? 'Remove ' + address + ' from ' + d.name + '. It goes when you press Send.' : 'Remove ' + address + '. It was never sent to ' + d.name + '.' }; }
+    if (index === list.length) return { action: 'lan-lane-add', icon: 'plus', label: 'Add ' + name + ' to ' + d.name, tip: 'Add another LAN address to ' + d.name };
+    return null;
+  }
+  function lanActionButton(d, index) {
+    const item = lanAction(d, index), id = esc(d.id);
+    if (!item) return '';
+    return '<button data-hubble-button="quiet" data-icon-only="true" data-hubble-key="' + item.action + ':' + id + ':' + index + '" type="button" class="hc-lan-action" data-action="' + item.action + '" data-id="' + id + '" data-lan-index="' + index + '" aria-label="' + esc(item.label) + '" data-hubble-tip="' + esc(item.tip) + '"' + (deviceBusy(d.id) ? ' disabled' : '') + '>' + icon(item.icon) + '</button>';
+  }
+  // A press on a LAN address's button. Removing and keeping are the same edits as emptying the cell and typing the
+  // address again: they go through the same commit and are a step of the sheet's history, so Command+Z takes them
+  // back. The address's cell is selected with the keyboard in the sheet, where that Undo is heard.
+  function pressLanAction(action, id, index) {
+    const d = device(id), field = lanField(index), row = d ? deviceNetwork(d).lan[index] : null, address = { rowId: id, columnId: field };
+    if (!d || deviceBusy(id) || lanAction(d, index)?.action !== action) return;
+    if (action === 'lan-lane-add') { deviceGrid?.editCell?.(address); return; }
+    const value = action === 'lan-lane-keep' ? row.current : '';
+    deviceGrid?.history?.record([{ ...address, value }]);
+    commitDeviceCell(id, field, value);
+    deviceGrid?.select(address, undefined, { focus: true });
   }
   // The Status cell: the page's dot and word, or the word alone where Hubble draws the dot before it.
   const deviceStatusMarkup = d => esc(connectionText(d.online));
@@ -6088,6 +6121,7 @@ prepareSpreadsheetRuntime();
     const data = button.dataset;
     if (data.deviceSort) sortDevices(data.deviceSort);
     else if (data.action === 'toggle-device-group') { deviceSheet[data.group + 'Open'] = !deviceSheet[data.group + 'Open']; renderDeviceSheet(); root.querySelector('[data-action="toggle-device-group"][data-group="' + data.group + '"]')?.focus({ preventScroll: true }); remember(); }
+    else if (['lan-lane-add', 'lan-lane-remove', 'lan-lane-keep'].includes(data.action)) pressLanAction(data.action, data.id, Number(data.lanIndex));
     else if (data.action === 'add-all-found') void addAllFound();
     else if (data.action === 'hide-found-device') {
       const candidate = results.find(item => item.id === data.id);
@@ -7791,7 +7825,7 @@ prepareSpreadsheetRuntime();
   // comes back through commitDeviceCell below.
   function blankDeviceRow(blank, columns) {
     const id = esc(blank.id), tip = words => ' data-hubble-tip="' + esc(words) + '"';
-    const cell = (column, content, extra = '') => '<td data-device-column="' + column.id + '"' + (column.id === 'remove' ? '' : ' data-hubble-row="' + id + '" data-hubble-column="' + esc(column.id) + '"') + deviceFrozen(column) + extra + '>' + content + '</td>';
+    const cell = (column, content, extra = '') => '<td data-device-column="' + column.id + '"' + (deviceButtonColumn(column.id) ? '' : ' data-hubble-row="' + id + '" data-hubble-column="' + esc(column.id) + '"') + deviceFrozen(column) + extra + '>' + content + '</td>';
     const model = column => blankDeviceCellModel(blank, column.id);
     return '<tr class="hc-device-blank-row" data-device-row="' + id + '" data-device-blank="' + esc(blank.kind) + '">' + columns.map(column => {
       // A value the page refused stays in its cell as it was typed, until it is mended (ui-device-grid.js).
@@ -7806,7 +7840,7 @@ prepareSpreadsheetRuntime();
         case 'base': return cell(column, sheetText(model(column).value), tip('Type the IP of the real ' + (kindSingular[blank.kind] ?? blank.kind) + ' to make it ' + blank.name));
         // The cameras it will carry, read-only: a camera is given its device in its own row (ui-prep-assign.js).
         case 'cameras': return cell(column, sheetText(deviceCamerasText(blank)), ' data-device-cameras="' + id + '"' + tip(camerasCellReason));
-        default: return cell(column, sheetText(model(column)?.value ?? ''));
+        default: return cell(column, lanActionIndex(column.id) >= 0 ? '' : sheetText(model(column)?.value ?? ''));
       }
     }).join('') + '</tr>';
   }
@@ -9043,16 +9077,17 @@ prepareSpreadsheetRuntime();
   var deviceGridDrawn = false;
   const deviceSendingResults = ['Pending', 'In sync', 'Verified', 'Sending', 'Verifying', 'Queued', 'Offline · unsent'];
   // ── Lanes ──
-  // Hubble draws the sheet as lanes (module-spreadsheet-lanes-v1): one table of joined groups (Device, LAN
-  // IP settings, WAN settings, State) with a divider between them, a header over each that Hubble draws with its
+  // Hubble draws the sheet as lanes (module-spreadsheet-lanes-v1): one table of joined groups (Device, a lane for
+  // each LAN IP, WAN settings, State) with a divider between them, a header over each that Hubble draws with its
   // collapse box, a heading over each kind of device, and a strip under the table that counts the devices and what is
   // not sent. The sheet is drawn again from markup on every change, so each header, footer and heading is mounted once
   // in an element of its own and moved into its place in the new markup (ui-device-sheet.js leaves a slot for it).
   const deviceLaneParts = new Map();
-  /** Changes on this sheet that their devices do not have yet: address rows, by LAN or WAN. */
-  const deviceNotSent = wan => lans.filter(row => row.pending && !row.readOnly && (row.type === 'WAN') === wan && device(row.device));
-  function deviceNotSentFooter(wan) {
-    const rows = deviceNotSent(wan), held = new Set(rows.filter(row => device(row.device).online === false).map(row => device(row.device).name));
+  /** Changes on this sheet that their devices do not have yet: the WAN rows, or the address each device has in one LAN lane. */
+  const deviceNotSent = lane => lane === 'wan' ? lans.filter(row => row.pending && !row.readOnly && row.type === 'WAN' && device(row.device))
+    : devices.map(d => deviceNetwork(d).lan[lanIndex(lane)]).filter(row => row?.pending);
+  function deviceNotSentFooter(lane) {
+    const rows = deviceNotSent(lane), held = new Set(rows.filter(row => device(row.device).online === false).map(row => device(row.device).name));
     if (!rows.length) return {};
     return { text: rows.length + ' not sent', ...(held.size ? { warning: 'Waiting for ' + (held.size === 1 ? [...held][0] : held.size + ' devices') } : {}) };
   }
@@ -9060,11 +9095,12 @@ prepareSpreadsheetRuntime();
   function deviceLaneGroup(id) {
     const named = list => list.map(([column, label]) => ({ id: column, label: label || (column === 'clearCameras' ? 'Clear cameras' : 'Remove') }));
     // What a lane's header offers to keep while collapsed: every column of the lane but the frozen ones, which stay.
-    const all = id === 'lan' ? deviceGroups.lan.open : id === 'wan' ? [...deviceGroups.wan.closed, ...deviceGroups.wan.open] : deviceLaneColumns[id].filter(([column]) => !deviceFrozenColumns.includes(column));
+    // A LAN address's lane is its address: the button beside it stays with it and is not listed.
+    if (lanIndex(id) >= 0) return { id, label: lanLabel(lanIndex(id)), columns: [{ id, label: 'Address' }], expanded: true, collapsedColumnIds: [id], footer: deviceNotSentFooter(id) };
+    const all = id === 'wan' ? [...deviceGroups.wan.closed, ...deviceGroups.wan.open] : deviceLaneColumns[id].filter(([column]) => !deviceFrozenColumns.includes(column));
     const columns = named(all), kept = (deviceLaneKept(id) ?? columns.map(column => column.id)).filter(column => columns.some(item => item.id === column));
     const group = { id, label: id === 'device' ? 'Device' : id === 'state' ? 'State' : deviceGroups[id].label, columns, expanded: deviceLaneOpen(id), collapsedColumnIds: kept };
-    if (id === 'lan') return { ...group, footer: deviceNotSentFooter(false) };
-    if (id === 'wan') return { ...group, footer: deviceNotSentFooter(true) };
+    if (id === 'wan') return { ...group, footer: deviceNotSentFooter('wan') };
     if (id !== 'device') return group;
     const waiting = blankDeviceList().length, offline = devices.filter(d => d.online === false).length;
     return { ...group, footer: { text: plural(devices.length, 'managed device') + (waiting ? ' · ' + waiting + ' planned' : ''), ...(offline ? { warning: offline + ' offline' } : {}) } };
@@ -9073,10 +9109,10 @@ prepareSpreadsheetRuntime();
   // Devices has Hubble's Columns editor on its toolbar, as the camera sheets have (asked Dec 14, 2026: "where are the
   // ocllumn editors from devices?"): a Show tick for each column, each lane's Expanded / Collapsed word, and its When
   // collapsed ticks. The number, the name and the bin always stay and are not listed.
-  const deviceLaneIds = ['device', 'lan', 'wan', 'state'];
-  const deviceColumnLane = column => deviceLaneIds.find(lane => deviceLaneGroup(lane).columns.some(item => item.id === column));
+  const deviceLaneIds = () => ['device', ...lanLaneIds(), 'wan', 'state'];
+  const deviceColumnLane = column => deviceLaneIds().find(lane => deviceLaneGroup(lane).columns.some(item => item.id === column));
   function deviceColumnItems() {
-    return deviceLaneIds.map(lane => {
+    return deviceLaneIds().map(lane => {
       const group = deviceLaneGroup(lane);
       return { id: 'section:' + lane, label: group.label, expanded: group.expanded,
         fields: group.columns.map(column => ({ id: column.id, label: lane === 'wan' && column.id === 'wan' ? 'WAN summary' : column.label, visible: !deviceColumnHidden(column.id), shownWhenCollapsed: group.collapsedColumnIds.includes(column.id) })) };
@@ -9110,7 +9146,7 @@ prepareSpreadsheetRuntime();
     deviceColumnsEditor = {};
     void mountSpreadsheetColumnEditor({ root: place, getItems: deviceColumnItems,
       onVisibilityChange: (id, visible) => changeDeviceVisibility([{ id, visible }]), onVisibilityChanges: changeDeviceVisibility,
-      onExpandedChange(item, expanded) { const lane = String(item).slice(8); if (deviceLaneIds.includes(lane)) { deviceSheet[lane + 'Open'] = expanded; redrawDeviceColumns(); } },
+      onExpandedChange(item, expanded) { const lane = String(item).slice(8); if (deviceLaneIds().includes(lane) && lanIndex(lane) < 0) { deviceSheet[lane + 'Open'] = expanded; redrawDeviceColumns(); } },
       onShownWhenCollapsedChanges: changeDeviceShownWhenCollapsed,
     }).then(controls => { deviceColumnsEditor = controls; }, error => { deviceColumnsEditor = null; sheetProblem(error, sheetNotSetUp('Devices')); });
   }
@@ -9118,7 +9154,7 @@ prepareSpreadsheetRuntime();
   function changeDeviceLane(id, next) {
     const before = deviceLaneGroup(id), kept = [...next.collapsedColumnIds];
     const sameKept = kept.length === before.collapsedColumnIds.length && kept.every(column => before.collapsedColumnIds.includes(column));
-    if (next.expanded === before.expanded && sameKept) return;
+    if (lanIndex(id) >= 0 || (next.expanded === before.expanded && sameKept)) return;
     deviceSheet[id + 'Open'] = next.expanded;
     if (!sameKept) deviceSheet.kept = { ...deviceSheet.kept, [id]: kept };
     renderDeviceSheet();
@@ -9190,7 +9226,7 @@ prepareSpreadsheetRuntime();
     deviceResize?.controls?.dispose();
     const mine = deviceResize = { table, controls: null };
     void mountSpreadsheetResize({ root: table, viewport: table.closest('[data-hubble-sheet-scroll]') ?? table, getScale: () => deviceViewport?.scale ?? 1,
-      getItems: () => [...table.querySelectorAll('thead th[data-device-header]')].filter(header => !['row', 'remove'].includes(header.dataset.deviceHeader))
+      getItems: () => [...table.querySelectorAll('thead th[data-device-header]')].filter(header => header.dataset.deviceHeader !== 'row' && !deviceButtonColumn(header.dataset.deviceHeader))
         .map(header => { const column = deviceSheetColumns().find(item => item.id === header.dataset.deviceHeader); return { id: header.dataset.deviceHeader, header, axis: 'column', label: column ? deviceColumnName(column) : header.dataset.deviceHeader, size: header.offsetWidth, min: 36, max: 640 }; }),
       onResize({ id }, size) { deviceSheet.widths = { ...deviceSheet.widths, [id]: Math.round(size) }; renderDeviceSheet(); remember(); },
     }).then(controls => { if (deviceResize !== mine) controls.dispose(); else { mine.controls = controls; controls.refresh(); } }, error => sheetProblem(error, sheetNotSetUp('Devices')));
@@ -9243,7 +9279,6 @@ prepareSpreadsheetRuntime();
       case 'wanMode': return net.wan ? { value: held('wanMode') ?? (net.wan.dhcp ? 'DHCP' : 'Static'), choices: [{ value: 'DHCP', label: 'DHCP' }, { value: 'Static', label: 'Static' }], ...off(busy) } : deviceReadOnly('');
       case 'wanIp': return !net.wan ? deviceReadOnly('') : net.wan.dhcp ? deviceText('', off(dhcpReason)) : deviceText(held('wanIp') ?? net.wan.planned, off(busy));
       case 'gateway': case 'dns1': case 'dns2': return net.wan ? deviceText(held(column) ?? net.wan[column], off(net.wan.dhcp ? dhcpReason : busy)) : deviceReadOnly('');
-      case 'lanMore': return net.lan.length > 1 ? { kind: 'button', value: '+' + (net.lan.length - 1) + ' more' } : deviceReadOnly('');
       case 'connected': return deviceReadOnly(deviceConnectedOn(d));
       case 'cameras': return deviceCamerasCell(d);
       case 'clearCameras': return deviceCamerasOnIt(d) ? { kind: 'button', value: 'Clear all', ...off(busy ?? (sendsRunning > 0 ? 'Wait for the sends to finish' : undefined)) } : deviceReadOnly('');
@@ -9271,7 +9306,7 @@ prepareSpreadsheetRuntime();
   // Dec 13, 2026).
   let deviceGridHostKept = null;
   const deviceGridHost = () => deviceGridHostKept?.isConnected ? deviceGridHostKept : (deviceGridHostKept = $('device-sheet'));
-  const deviceGridColumns = () => deviceSheetColumns().filter(column => column.id !== 'remove')
+  const deviceGridColumns = () => deviceSheetColumns().filter(column => !deviceButtonColumn(column.id))
     .map(column => ({ id: column.id, label: deviceColumnName(column), fill: column.id === 'name' || column.id === 'row' || lanIndex(column.id) >= 0 || column.id === 'wanIp' ? 'series' : 'copy' }));
   const deviceGridRows = () => [...(deviceGridHost()?.querySelectorAll('tr[data-device-row]') ?? [])].map(row => row.dataset.deviceRow);
   function deviceGridElement({ rowId, columnId }) {
@@ -9317,11 +9352,10 @@ prepareSpreadsheetRuntime();
     // A step that changed nothing is not one Undo should bring back.
     if (refused === batch.edits.length) deviceGrid?.history?.forget(batch);
   }
-  // Hubble's buttons in a cell: a blank address entry's Remove, More (the LAN addresses folded away) and Clear all.
+  // Hubble's buttons in a cell: a blank address entry's Remove and Clear all.
   function pressDeviceCell({ rowId, columnId }) {
     const d = device(rowId);
     if (!d) return;
-    if (columnId === 'lanMore') { if (!deviceSheet.lanOpen) { deviceSheet.lanOpen = true; renderDeviceSheet(); remember(); } return; }
     if (columnId === 'clearCameras') { reviewDeviceClear(d.id); return; }
     const row = lanIndex(columnId) >= 0 ? deviceNetwork(d).lan[lanIndex(columnId)] : null;
     if (row?.blank && !lanRemoving(row) && !deviceBusy(d.id)) { stageLanRemoval(row); renderLans(); remember(); }
@@ -10736,7 +10770,7 @@ prepareSpreadsheetRuntime();
       todo: 'Optional. Plan the devices you are waiting for.' },
     { step: 'name', tab: 'setup', at: () => sheetLine(deviceHead('name')), title: 'Name', what: 'The name your crew uses. Keys, lists and the REMI lane all show it.', todo: 'Click a name and type over it.' },
     { step: 'name', tab: 'setup', at: () => sheetLine(deviceHead('status'), deviceHead('base')), title: 'Status and Base IP', what: 'Online or Offline, read from the controller. Click an IP to open the controller’s own page in Safari. Refresh all, top right, reads every controller again.' },
-    { step: 'name', tab: 'setup', at: () => sheetLine(deviceGroupHead('lan'), deviceGroupHead('wan')), title: 'LAN and WAN', what: 'The controller’s network addresses. A change waits under Not sent until you send it.' },
+    { step: 'name', tab: 'setup', at: () => sheetLine(deviceGroupHead('lan1'), deviceGroupHead('wan')), title: 'LAN and WAN', what: 'The controller’s network addresses. A change waits under Not sent until you send it.' },
     { step: 'name', tab: 'setup', at: () => dropdownFor(root.querySelector('[data-role="project"]')), title: 'Project',
       what: 'The setup this page is showing: its devices, cameras, REMI, Defaults and Master RCP. Everything you change is saved into it. Each show can have its own: choose New project here, and switch between them here or on the Projects tab. Opening a project sends nothing. Whatever its controllers hold differently waits under Not sent.',
       todo: 'Nothing to do for one show. For another show, choose New project.' },

@@ -34,9 +34,9 @@ await frame.locator("#loading").waitFor({ state: "hidden" });
 const f = page.frames().find((item) => item !== page.mainFrame());
 await page.waitForTimeout(800);
 // The user's device has no Alert Over of its own, and the run starts on Auto with colours following the alert limit.
-const over = frame.locator('td[data-row-id="seed-1"][data-column-id="over"]');
+const over = frame.locator('td[data-device-id="seed-1"][data-column-id="over"]');
 if ((await over.textContent()).trim()) { await over.click(); await page.keyboard.press("Backspace"); }
-await frame.locator('td[data-row-id="seed-1"][data-column-id="name"]').click();
+await frame.locator('td[data-device-id="seed-1"][data-column-id="name"]').click();
 await frame.getByRole("radio", { name: "1 min" }).or(frame.getByRole("button", { name: "1 min" })).first().click();
 if ((await scale()) !== "auto") await frame.locator("#scale-auto").click();
 if ((await view()).bands) {
@@ -169,11 +169,11 @@ await setTime("orange", "5");
 check("A second time works while the first waits", /1\.5–5 ms/u.test(await frame.locator("#legend-chips").textContent()));
 await simulate({ releaseSaves: true }); await page.waitForTimeout(700);
 check("Both land", JSON.stringify((await view()).bands) === '{"green":1,"yellow":1.5,"orange":5}', JSON.stringify((await view()).bands));
-const strip = 'td[data-row-id="seed-1"][data-column-id="strip"] canvas';
+const strip = 'td[data-device-id="seed-1"][data-column-id="strip"] canvas';
 check("Bars are green, yellow, orange and red by time, on the timeline and the strip",
   (await pixels("#63BC9C")) > 0 && (await pixels("#E6D35C")) > 0 && (await pixels("#E5766A")) > 0 && (await pixels("#E6D35C", strip)) > 0,
   `green ${await pixels("#63BC9C")}, yellow ${await pixels("#E6D35C")}, orange ${await pixels("#F08A4B")}, red ${await pixels("#E5766A")}, strip yellow ${await pixels("#E6D35C", strip)}`);
-const lostStrip = 'td[data-row-id="seed-2"][data-column-id="strip"] canvas';
+const lostStrip = 'td[data-device-id="seed-2"][data-column-id="strip"] canvas';
 check("No answer is purple, not red: the strip of the device that never answers",
   (await pixels("#A97CF0", lostStrip)) > 0 && (await pixels("#E5766A", lostStrip)) === 0,
   `purple ${await pixels("#A97CF0", lostStrip)}, red ${await pixels("#E5766A", lostStrip)}`);
@@ -194,7 +194,7 @@ await setTime("orange", "");
 check("Emptying orange leaves it out", (await view()).bands.orange === null && /Over 1\.5 ms/u.test(await frame.locator("#legend-chips").textContent()));
 await page.mouse.click(chart.x + 400, chart.y - 200); await page.waitForTimeout(300);
 check("A click outside closes the panel", await frame.locator("#colors-panel").isHidden());
-await frame.locator('td[data-row-id="seed-1"][data-column-id="name"]').click();
+await frame.locator('td[data-device-id="seed-1"][data-column-id="name"]').click();
 await page.keyboard.press("Meta+z"); await page.waitForTimeout(500);
 check("⌘Z brings orange back", (await view()).bands.orange === 5);
 await frame.locator("#colors").click(); await page.waitForTimeout(300);

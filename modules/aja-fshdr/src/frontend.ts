@@ -1,8 +1,8 @@
 import { connectModuleFrontend, ModuleFrontendValueSchema } from '@hubble/module-sdk/frontend';
 import { mountSpreadsheetSheets, mountSpreadsheetToolbar, prepareSpreadsheetRuntime, type SpreadsheetAddress } from '@hubble/module-sdk/spreadsheet-controls';
-import { confirm, mountSegmented, showToast, type ToastHandle } from '@hubble/module-sdk/controls';
+import { confirm, mountSegmented, mountSwitch, showToast, type ToastHandle } from '@hubble/module-sdk/controls';
 import { attachPage, mountSidePanel, promptForm } from '@hubble/module-sdk/page-kit';
-import { activeKind, activeSheet, activeSheetId, addSheet, autoSendOn, blankName, clone, fieldById, groupsOf, isBlank, isFlipped, isSimulated, masterSelection, moveSheet, nameField, newUnit, numberedName, parseRowId, removeSheet, renameSheet, scopeOf, setOrientation, setUnitCount, sheetList, unitHasData, validHost, valueOf, viewChange, viewSheets, worksheetSheets, type CellEdit, type Field, type Mutation, type Orientation, type SheetKind, type Unit, type View } from './model.js';
+import { activeKind, activeSheet, activeSheetId, addSheet, autoSendOn, blankName, clone, fieldById, groupsOf, isBlank, isFlipped, isSimulated, masterChange, masterShows, masterSyncChange, masterSynced, moveSheet, nameField, newUnit, numberedName, parseRowId, removeSheet, renameSheet, scopeOf, setOrientation, setUnitCount, sheetList, unitHasData, validHost, valueOf, viewChange, type CellEdit, type Field, type Mutation, type Orientation, type SheetKind, type Unit, type View } from './model.js';
 import { clearTakenBack, displayValue, fromWire, restoredName, hostOf, isLive, isSimulatedLive, masterRows, pendingFields, reportedEdits, rowObservation, rowReady, rowTitle, rowsFor, sendsAfter, shownName, stagedRowIds, unitObservation, unitTitle, waitingClears, waitingLabel } from './rows.js';
 import { applyMutation } from './model.js';
 import { DraftStore, followSaved, takeReported, type SaveReceipt } from './draft-store.js';
@@ -41,7 +41,7 @@ function keepDrawn(drawn: Element, wanted: Element) {
   while (drawn.childNodes.length > index) drawn.lastChild!.remove();
   drawn.append(...next.slice(index));
 }
-const kinds: SheetKind[] = ['setup', 'master', 'channels'];
+const kinds: SheetKind[] = ['setup', 'channels'];
 let active: SpreadsheetAddress | undefined, observed: Observed = { units: {}, rows: {}, choiceSets: [] };
 // What is running, so the button that was pressed says so and the rest say why they wait. `all` is Send all or Refresh all;
 // otherwise `rows` are the rows whose own Send was pressed.
@@ -104,7 +104,7 @@ try {
   const submitSheets = (operation: Mutation | null, refuse: () => void) => { if (operation) store.submit(operation); else refuse(); };
   /**
    * What the status line says of something asked for that the page did not do and that is no failure: a count out of
-   * range, a new name for Setup or Master. No toast says it. It goes with the next change to the plan.
+   * range, a new name for Setup. No toast says it. It goes with the next change to the plan.
    */
   let aside = '', asideEpoch = 0;
   const sayAside = (words: string) => { aside = words; asideEpoch = store.epoch; update(); };
@@ -116,48 +116,23 @@ try {
       report('Changed in another window', drafts.length > 1 ? drafts.length + ' cells were changed in another window. What you typed is kept in them: press Enter twice on a cell to save it.' : draft ? (name || 'An FS-HDR') + '’s ' + setting + ' was changed in another window. What you typed is kept in the cell: press Enter twice to save it.' : reason.replace('another editor', 'another window'));
     } else if (store.errorFrom === 'save') report(reason);
   }
-  /** The rows a tab counts: units on Setup, channels on Master and the settings sheets. */
+  /** The rows a tab counts: units on Setup, channels on a settings sheet. */
   const countOf = (sheet: { kind: SheetKind }) => rowsFor(doc(), observed, sheet.kind).filter(row => row.kind !== 'master').length;
   const openSheet = (sheetId: string) => { if (part === null && sheetId !== activeSheetId(doc())) store.submit({ kind: 'select-sheet', sheetId }, false); };
-  // Owner decision 28 (5B): the settings sheets are Hubble's worksheet tabs under the sheet; Setup and Master are pills in the
-  // tab row under the header (viewTabs, below). While Setup or Master is open the bar keeps every settings sheet and +, with
-  // none chosen, as the owner was shown: the bar is the only way to a settings sheet, so it never goes away. The settings
-  // sheets are optional beside the views, so the last one can go (minSheets 0), and Hubble's sheet name dialog refuses the
-  // views' names inline, in any case, with the typed name kept (reservedNames).
+  // Setup and the settings sheets are Hubble's worksheet tabs under the sheet, Setup first (owner, December 14, 2026: Setup
+  // and Master were pills over the sheet until then, and Master a tab of its own). Setup keeps its name and its place.
   const sheetTabs = await mountSpreadsheetSheets({
     root: el('sheet-tabs'),
     getState() {
-      const list = worksheetSheets(doc());
-      return { sheets: list.map(({ id, name }) => ({ id, name })), activeSheetId: activeSheetId(doc()), counts: new Map(list.map(sheet => [sheet.id, countOf(sheet)])), minSheets: 0, reservedNames: viewSheets(doc()).map(sheet => sheet.name) };
+      const list = doc().sheets;
+      return { sheets: list.map(({ id, name }) => ({ id, name })), activeSheetId: activeSheetId(doc()), counts: new Map(list.map(sheet => [sheet.id, countOf(sheet)])) };
     },
     onSelect: openSheet,
     onCreate: name => store.submit(addSheet(doc(), crypto.randomUUID(), name)),
-    onRename: (sheetId, name) => submitSheets(renameSheet(doc(), sheetId, name), () => sayAside('Setup and Master keep their names.')),
-    onRemove: sheetId => submitSheets(removeSheet(doc(), sheetId), () => report('Setup and Master can’t be removed.')),
+    onRename: (sheetId, name) => submitSheets(renameSheet(doc(), sheetId, name), () => sayAside('Setup keeps its name.')),
+    onRemove: sheetId => submitSheets(removeSheet(doc(), sheetId), () => report('Setup can’t be removed.')),
     onReorder: (sheetId, beforeId) => { const operation = moveSheet(doc(), sheetId, beforeId); if (operation) store.submit(operation); else sheetTabs.refresh(); },
   });
-  // Setup and Master as Hubble's view tabs: one pill group in the row under the header. The plan says which is open; with a
-  // settings sheet open neither is chosen, and Hubble's arrow keys and Tab stop work over the pills all the same.
-  const viewRow = el('view-tabs'), viewTabs = new Map<string, HTMLButtonElement>();
-  for (const sheet of viewSheets(doc())) {
-    const tab = document.createElement('button');
-    // Each pill names its view's panel (ui/index.html: #viewport-setup and #viewport-master are tab panels labelled by it).
-    for (const [name, value] of [['type', 'button'], ['id', 'view-tab-' + sheet.kind], ['role', 'tab'], ['aria-selected', 'false'], ['tabindex', '-1'], ['data-hubble-key', 'view-' + sheet.kind], ['aria-controls', 'viewport-' + sheet.kind]]) tab.setAttribute(name!, value!);
-    tab.addEventListener('click', () => openSheet(sheet.id));
-    viewTabs.set(sheet.id, tab); viewRow.append(tab);
-  }
-  function drawViewTabs() {
-    const open = activeSheetId(doc()), chosen = viewTabs.has(open);
-    for (const sheet of viewSheets(doc())) {
-      const tab = viewTabs.get(sheet.id); if (!tab) continue;
-      const count = countOf(sheet), on = sheet.id === open;
-      setText(tab, sheet.name); setCount(tab, count);
-      const label = sheet.name + ', ' + count; if (tab.getAttribute('aria-label') !== label) tab.setAttribute('aria-label', label);
-      if (tab.getAttribute('aria-selected') !== String(on)) tab.setAttribute('aria-selected', String(on));
-      // The open view is the row's Tab stop. With a settings sheet open Hubble keeps the stop where it was.
-      if (chosen && tab.getAttribute('tabindex') !== (on ? '0' : '-1')) tab.setAttribute('tabindex', on ? '0' : '-1');
-    }
-  }
   // A standing choice, so Undo leaves it alone.
   function setAutoSend(on: boolean) { const expected = autoSendOn(doc()); if (on !== expected) store.submit({ kind: 'auto-send', autoSend: on, expected }, false); }
   function turnSheet(orientation: Orientation) {
@@ -172,6 +147,12 @@ try {
   const sendMode = await mountSegmented({ root: el('send-mode'), label: 'Send mode', layout: 'inline', onError: error => report(error.message),
     getState: () => ({ value: autoSendOn(doc()) ? 'auto' : 'manual', options: [{ value: 'manual', label: 'Manual' }, { value: 'auto', label: 'Auto send' }] }),
     onValueChange: value => setAutoSend(value === 'auto') });
+  // Sync Master selection (owner, December 14, 2026): off, each sheet keeps its own Master selection; on, every sheet's
+  // Master rows edit the same channels. Switching it is one step, so Undo puts each sheet's own selection back.
+  const masterSync = await mountSwitch({ root: el('master-sync'), label: 'Sync Master selection', layout: 'inline', onError: error => report(error.message),
+    // No On or Off word beside it: the two are different widths, and the switch says which it is.
+    getState: () => ({ checked: masterSynced(doc()), onLabel: '', offLabel: '' }),
+    onCheckedChange(checked) { const operation = masterSyncChange(doc(), checked); if (operation) store.submit(operation); } });
   const sheetLayout = await mountSegmented({ root: el('sheet-layout'), label: 'Channels', layout: 'inline', onError: error => report(error.message),
     getState: () => ({ value: isFlipped(doc()) ? 'columns' : 'rows', options: [{ value: 'rows', label: 'In rows' }, { value: 'columns', label: 'In columns' }] }),
     onValueChange: value => turnSheet(value as Orientation) });
@@ -199,8 +180,8 @@ try {
   const openGrid = () => grids.get(activeKind(doc()))!;
   const refreshGrid = () => grids.get(activeKind(doc()))?.refresh();
   let shownKind: SheetKind | 'gone' | undefined;
-  // A tab's own window shows its tab alone: no pills and no worksheet bar.
-  if (part !== null) { el('sheet-tabs').hidden = true; viewRow.hidden = true; }
+  // A tab's own window shows its tab alone: no worksheet bar.
+  if (part !== null) el('sheet-tabs').hidden = true;
   function showKind() {
     const kind = partGone() ? 'gone' : activeKind(doc());
     // With no FS-HDR in the plan the work area says so in place of the sheets, and with the tab gone it says that.
@@ -224,9 +205,9 @@ try {
   }
   function update() {
     showKind();
-    textControls?.refresh(); sheetTabs.refresh(); drawViewTabs();
+    textControls?.refresh(); sheetTabs.refresh();
     const kind = activeKind(doc());
-    sendMode.refresh(); sheetLayout.refresh();
+    sendMode.refresh(); sheetLayout.refresh(); masterSync.refresh();
     // A value a cell would not take is said by the cell and the status line, and by no toast: nothing failed. So is a
     // tab name that cannot be used. A toast says a save the workspace refused, or that another window changed the same
     // thing first.
@@ -251,9 +232,14 @@ try {
     setBusy(refresh, refreshingAll); refresh.disabled = !!working || !reachable;
     setTitle(refresh, refreshingAll ? 'Reading every FS-HDR again' : working ? blocked : reachable ? 'Read every FS-HDR again' : 'Add an address in Setup first');
     setText(el('pending-count'), String(all)); el('pending-count').hidden = all === 0; el('pending-toggle').setAttribute('aria-label', all ? 'Not sent, ' + all : 'Not sent');
-    if (kind === 'master') {
+    // The Master selection's tools show on every settings sheet with channels in rows, as its Master row does.
+    const mastering = shownKind !== 'gone' && masterShows(doc());
+    el('master-tools').hidden = !mastering; el('master-divider').hidden = !mastering;
+    if (mastering) {
       const channels = rowsFor(doc(), observed, 'channels').filter(row => row.kind === 'channel'), editing = masterRows(doc(), observed).length;
-      setText(el('master-summary'), 'Editing ' + editing + ' of ' + channels.length + ' channel' + (channels.length === 1 ? '' : 's'));
+      // The words keep one width whatever is ticked and whether the sheets are synced, so nothing after them in the toolbar
+      // moves (page.css): the owner saw Sync Master selection push the rest of the row onto another line.
+      setText(el('master-summary'), 'Master: ' + editing + ' of ' + channels.length + ' channel' + (channels.length === 1 ? '' : 's'));
       const all = el<HTMLButtonElement>('master-all'), none = el<HTMLButtonElement>('master-none');
       all.disabled = editing === channels.length; setTitle(all, !channels.length ? 'There are no channels yet' : all.disabled ? 'Every channel is already selected' : '');
       none.disabled = editing === 0; setTitle(none, none.disabled ? 'No channel is selected' : '');
@@ -620,7 +606,7 @@ try {
   const sendAll = () => void sendRows(stagedRowIds(doc()).filter(rowId => rowLive(rowId) && pending(rowId).length > 0), true);
   sendAllPanel.addEventListener('click', sendAll); el('send-all-bar').addEventListener('click', sendAll);
   discardAll.addEventListener('click', () => discardChanges(stagedRowIds(doc()).flatMap(addresses), discardAll));
-  const selectMaster = (selected: string[]) => store.submit({ kind: 'master', selected, expected: masterSelection(doc()) }, false);
+  const selectMaster = (selected: string[]) => store.submit(masterChange(doc(), selected), false);
   el('master-all').addEventListener('click', () => selectMaster(rowsFor(doc(), observed, 'channels').filter(row => row.kind === 'channel').map(row => row.id)));
   el('master-none').addEventListener('click', () => selectMaster([]));
   for (const [id, expanded] of [['expand-all', true], ['collapse-all', false]] as const) el(id).addEventListener('click', () => { const view = clone(doc().view); view.expanded = Object.fromEntries(groupsOf(scopeOf(activeKind(doc()))).map(g => [g.id, expanded])); store.submit(layoutChange(view)); });
@@ -629,7 +615,7 @@ try {
   void followChanges();
   const first = rowsFor(doc(), observed, activeKind(doc())).find(row => row.kind !== 'master');
   if (first && !partGone()) openGrid().select({ rowId: first.id, columnId: activeKind(doc()) === 'setup' ? 'unit-name' : 'row-unit' });
-  window.addEventListener('pagehide', () => { disposed = true; follow.dispose(); stop(); for (const grid of grids.values()) grid.dispose(); textControls?.dispose(); sheetTabs.dispose(); sendMode.dispose(); sheetLayout.dispose(); details.dispose(); notSent.dispose(); attached.dispose(); client.dispose(); }, { once: true });
+  window.addEventListener('pagehide', () => { disposed = true; follow.dispose(); stop(); for (const grid of grids.values()) grid.dispose(); textControls?.dispose(); sheetTabs.dispose(); sendMode.dispose(); sheetLayout.dispose(); masterSync.dispose(); details.dispose(); notSent.dispose(); attached.dispose(); client.dispose(); }, { once: true });
 } catch (error) {
   // Nothing on the page works without the workspace, so the page says what went wrong and offers to start again.
   el('loading').hidden = true; saveStatus.textContent = 'Workspace unavailable'; setTone(saveStatus, 'failure');
