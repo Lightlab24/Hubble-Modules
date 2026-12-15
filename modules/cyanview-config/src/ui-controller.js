@@ -178,7 +178,8 @@ prepareSpreadsheetRuntime();
   }
   // Send mode is Hubble's segmented choice in the header.
   let sendModeControl=null;
-  function setSendMode(mode){if(ui.sendMode===mode)return;ui.sendMode=mode;syncSummary();toast(ui.sendMode==='Auto send'?'Auto send enabled · existing edits remain staged':'Manual mode · use Send changes');remember();}
+  // The mode is a switch, and the switch shows it: changing it brings up no toast (asked Dec 14, 2026).
+  function setSendMode(mode){if(ui.sendMode===mode)return;ui.sendMode=mode;syncSummary();remember();}
   void hubbleSegmented({root:root.querySelector('[data-slot="send-mode"]'),label:'Send mode',layout:'inline',getState:()=>({value:ui.sendMode,options:[{value:'Manual',label:'Manual'},{value:'Auto send',label:'Auto send'}]}),onValueChange:setSendMode}).then(mounted=>{sendModeControl=mounted;});
   function paintItem(item){
     root.querySelectorAll('[data-sync-id="'+item.id+'"]').forEach(el=>el.innerHTML=resultMark(syncResult(item)));
@@ -519,7 +520,9 @@ prepareSpreadsheetRuntime();
     const c={id:'new-camera-'+Date.now(),device:id,number:String(Math.max(0,...nums)+1),name:'New camera',model,ip:'',lens:'None',lensPort:'None',online:null,pending:true,result:model==='Choose model…'?'Incomplete':'Pending',port:model==='Alpha-USB'?'':'80',login:model==='Alpha-USB'?'':'admin',password:'',isNew:true,dirty:new Set(['number','name','model','ip','lens','lensPort']),revision:0,jobs:0};
     cameras.push(c);openControllers.add(id);renderCameras();if(ui.sendMode==='Auto send'&&!valid(c,'camera'))sendItems([c],'camera');toast(id?'Camera row added to '+device(id).name:'Camera added · choose its Type');remember();
   }
-  function addLan(){const id=$('device-filter').value==='all'?(orderedDevices()[0]?.id||''):$('device-filter').value;lans.push({id:'new-lan-'+Date.now(),device:id,type:'LAN',iface:'LAN1',current:'',planned:'',operation:'Add',pending:true,result:'Incomplete',dhcp:false,gateway:'',dns1:'',dns2:'',dirty:new Set(['planned']),revision:0,jobs:0});renderLans();remember();}
+  // A new LAN address goes on the device whose row is selected, or the first. The Show list that once chose it filtered an
+  // earlier LAN list and nothing on this sheet, so it is off the Devices line (asked Dec 14, 2026: "I don't know what that means").
+  function addLan(){const id=(typeof selectedDeviceId==='string'&&device(selectedDeviceId)?selectedDeviceId:orderedDevices()[0]?.id)||'';lans.push({id:'new-lan-'+Date.now(),device:id,type:'LAN',iface:'LAN1',current:'',planned:'',operation:'Add',pending:true,result:'Incomplete',dhcp:false,gateway:'',dns1:'',dns2:'',dirty:new Set(['planned']),revision:0,jobs:0});renderLans();remember();}
   function renderResults(){renderDeviceSheet();}
   /** How far a scan has got, as Hubble's progress bar beside the scan's words. */
   function paintScanProgress(percent){const bar=$('scan-progress');bar.hidden=percent===null;if(percent!==null)bar.value=percent;}
@@ -3502,7 +3505,7 @@ prepareSpreadsheetRuntime();
     };
     const setup = tabPanel('hc-setup', 'hc-tab-cameras', tabStrip('Camera Configuration tools', remiViewSlot + cameraCountControl(cameraSetupSheet),
       '<span class="cv-destructive-end" data-hubble-group><span data-hubble-divider></span>' + deleteButton(cameraSetupSheet) + '<button type="button" data-hubble-button="danger" data-hubble-key="clear-workspace" data-action="clear-workspace" data-tip-when-on="Clear every camera from this workspace. Nothing on the controllers changes, and ⌘Z puts them back." data-hubble-tip="Clear every camera from this workspace. Nothing on the controllers changes, and ⌘Z puts them back." disabled>' + icon('eye-off') + 'Clear workspace</button></span>'), 'setup-sheet', 'setup');
-    const panel = tabPanel('hc-assignment', 'hc-tab-assignment', tabStrip('REMI Matrix tools', remiViewSlot,
+    const panel = tabPanel('hc-assignment', 'hc-tab-assignment', tabStrip('REMI Matrix tools', '',
       '<span class="cv-destructive-end" data-hubble-group><span data-hubble-divider></span>' + deleteButton(allCamerasSheet) + '</span>'), 'assignment-sheet', 'assignment');
     const cameraPanel = root.querySelector('#hc-cameras');
     cameraPanel.before(setup);
@@ -3517,10 +3520,11 @@ prepareSpreadsheetRuntime();
     controllers.before(body);
     body.append(controllers);
     // Each controller's sheet has its zoom under its header; the page's text size is the tab's (ui-text-size.js).
-    $('cameras-strip').outerHTML = tabStrip('Cameras by controller tools', remiViewSlot + '<button type="button" data-hubble-button="quiet" data-hubble-key="toggle-all-controllers" data-action="toggle-all-controllers" aria-label="Expand all device spreadsheets">' + icon('chevrons-up-down') + '<span data-role="expand-all-label">Expand all</span></button>', textSizeSlot());
+    $('cameras-strip').outerHTML = tabStrip('Cameras by controller tools', '<button type="button" data-hubble-button="quiet" data-hubble-key="toggle-all-controllers" data-action="toggle-all-controllers" aria-label="Expand all device spreadsheets">' + icon('chevrons-up-down') + '<span data-role="expand-all-label">Expand all</span></button>', textSizeSlot());
     for (const [host, panelElement] of [['setup', setup], ['assignment', panel], ['cameras', cameraPanel]]) panelElement.querySelector('[data-strip="commands"]').innerHTML = pendingSendsToggle(host);
+    // View is the Devices line's (ui-configuration.js): the list of devices, or each controller with the cameras on it.
     for (const slot of root.querySelectorAll('[data-slot="remi-view"]')) void hubbleSegmented({ root: slot, label: 'View', layout: 'inline',
-      getState: () => ({ value: remiByController ? 'controllers' : 'matrix', options: [{ value: 'matrix', label: 'All cameras' }, { value: 'controllers', label: 'By controller' }] }),
+      getState: () => ({ value: remiByController ? 'controllers' : 'matrix', options: [{ value: 'matrix', label: 'Device list' }, { value: 'controllers', label: 'By controller' }] }),
       onValueChange: value => { remiByController = value === 'controllers'; setTab(remiByController ? 'cameras' : 'assignment'); } }).then(mounted => remiViewControls.push(mounted));
     pendingAside.className = 'hc-pending-sends';
     pendingAside.dataset.role = 'pending-sends';
@@ -5129,26 +5133,32 @@ prepareSpreadsheetRuntime();
   const cameraPriorityDrafts = new Map();
   let cameraPriorityBusy = 0;
   // 'camera', 'post', or null while the camera reports none.
+  // What was chosen for the camera here comes before what it reports (asked Dec 14, 2026: "we should be able to set up
+  // priority before the cameras are online or not. That shouldn't wait for the RCP"): the choice is kept on the camera's
+  // row (`priority`), saved with the plan, and the camera is put that way when its controller connects (the control
+  // service's applyWantedPriority). A camera nothing was chosen for shows what it reports.
+  const cameraPriorityWanted = camera => camera.priority === 'camera' || camera.priority === 'post' ? camera.priority : null;
+  const cameraPriorityReported = camera => { const reported = cameraControlState.cameras?.[camera.id]?.priority; return reported === 'camera' || reported === 'post' ? reported : null; };
   function cameraPriorityShown(camera) {
     if (cameraPriorityDrafts.has(camera.id)) return cameraPriorityDrafts.get(camera.id);
-    const reported = cameraControlState.cameras?.[camera.id]?.priority;
-    return reported === 'camera' || reported === 'post' ? reported : null;
+    return cameraPriorityWanted(camera) ?? cameraPriorityReported(camera);
   }
-  const cameraPriorityOwn = camera => !importedCamera(camera) && !!camera.elementKey && !camera.deleting && !camera.foreign;
+  // A camera that is not on a controller yet has a priority to choose too: only a REMI copy, which follows its camera,
+  // and a camera Hubble did not set up have none.
+  const cameraPriorityOwn = camera => !importedCamera(camera) && !camera.deleting && !camera.foreign;
   function cameraPriorityRows(sheetId) {
-    return sheetCameras(sheetId).filter(camera => cameraPriorityOwn(camera) && cameraPriorityShown(camera) !== null);
+    return sheetCameras(sheetId).filter(cameraPriorityOwn);
   }
   // The cell holds Hubble's Camera | Post switch (a segmented cell of the page kit's sheet, cameraPrioritySheetCell).
   function cameraPriorityCell(camera) {
-    const shown = cameraPriorityOwn(camera) ? cameraPriorityShown(camera) : null;
-    if (shown === null) return '<span data-hubble-cell-empty data-hubble-tip="' + esc(importedCamera(camera) ? 'A REMI copy follows the camera it comes from' : 'This camera hasn’t reported a post processor priority') + '"></span>';
+    if (!cameraPriorityOwn(camera)) return '<span data-hubble-cell-empty data-hubble-tip="' + esc(importedCamera(camera) ? 'A REMI copy follows the camera it comes from' : 'Hubble did not set up this camera') + '"></span>';
     return '<span data-hubble-cell-control data-hubble-tip="Which has priority: the camera, or its post processor"></span>';
   }
   /** What Hubble draws in the cell: the switch, off while a change to it is on its way. */
   function cameraPrioritySheetCell(camera) {
-    const shown = cameraPriorityOwn(camera) ? cameraPriorityShown(camera) : null;
-    if (shown === null) return { value: '', readOnly: true };
-    const cell = { kind: 'segmented', value: shown, choices: [{ value: 'camera', label: 'Camera' }, { value: 'post', label: 'Post' }] };
+    if (!cameraPriorityOwn(camera)) return { value: '', readOnly: true };
+    // Neither chosen nor reported yet: the switch is there with neither side on, and a press chooses.
+    const cell = { kind: 'segmented', value: cameraPriorityShown(camera) ?? '', choices: [{ value: 'camera', label: 'Camera' }, { value: 'post', label: 'Post' }] };
     return cameraPriorityDrafts.has(camera.id) ? { ...cell, disabledReason: 'Priority is being changed on camera ' + camera.number } : cell;
   }
   // The column's heading carries Hubble's switch for every camera on the sheet: All Camera or All Post (a control the
@@ -5160,7 +5170,7 @@ prepareSpreadsheetRuntime();
     const rows = cameraPriorityRows(sheetId), states = rows.map(cameraPriorityShown);
     const all = value => states.length > 0 && states.every(state => state === value);
     return { value: all('camera') ? 'camera' : all('post') ? 'post' : '', options: [{ value: 'camera', label: 'Camera' }, { value: 'post', label: 'Post' }],
-      disabled: !rows.length || cameraPriorityBusy > 0, disabledReason: !rows.length ? 'No camera on this sheet reports its priority' : cameraPriorityBusy ? 'Priority is being changed' : undefined };
+      disabled: !rows.length || cameraPriorityBusy > 0, disabledReason: !rows.length ? 'No camera on this sheet has a priority to set' : cameraPriorityBusy ? 'Priority is being changed' : undefined };
   }, value => {
     void sendCameraPriority(cameraPriorityRows(sheetId).filter(camera => cameraPriorityShown(camera) !== value), value === 'camera');
   });
@@ -5194,19 +5204,33 @@ prepareSpreadsheetRuntime();
   async function sendCameraPriority(rows, cameraFirst) {
     rows = rows.filter(camera => cameraPriorityOwn(camera) && !cameraPriorityDrafts.has(camera.id));
     if (!rows.length) return;
-    if (!moduleBridge || moduleBridge.preview) { toast('Sample data does not send commands to equipment'); return; }
     const wanted = cameraFirst ? 'camera' : 'post';
+    // The choice is the camera's from now on, online or not, and saved. A camera that is reporting its priority is sent
+    // it at once; any other gets it when its controller connects, and its cell already shows it.
+    const before = new Map(rows.map(camera => [camera.id, camera.priority]));
+    // A camera that is here and would not take it keeps what was chosen for it before, so its switch goes back.
+    const putBack = ids => { for (const camera of cameras) if (ids.includes(camera.id) && camera.priority === wanted) { if (before.get(camera.id) === undefined) delete camera.priority; else camera.priority = before.get(camera.id); } remember(); };
+    for (const camera of rows) camera.priority = wanted;
+    remember();
+    // Whether a camera is reporting is the control service's to say (this page's reading of it can be a moment old), so
+    // every camera that is on a controller is asked for; one that is not here yet answers `later` and keeps the choice.
+    rows = rows.filter(camera => !!camera.elementKey);
+    if (!rows.length) { paintCameraPriority(); return; }
+    if (!moduleBridge || moduleBridge.preview) { paintCameraPriority(); toast('Sample data does not send commands to equipment'); return; }
     for (const camera of rows) cameraPriorityDrafts.set(camera.id, wanted);
     cameraPriorityBusy++;
     paintCameraPriority();
     try {
       const reply = await moduleBridge.cameraPriority(rows.map(camera => ({ cameraId: camera.id, cameraFirst })));
-      const results = Array.isArray(reply?.results) ? reply.results : [], failed = results.filter(result => !result.ok);
-      const done = rows.length - failed.length, what = cameraFirst ? 'Camera has priority' : 'Post has priority';
+      const results = Array.isArray(reply?.results) ? reply.results : [], failed = results.filter(result => !result.ok && !result.later), later = results.filter(result => !result.ok && result.later).length;
+      if (failed.length) putBack(failed.map(result => result.cameraId));
+      if (!failed.length && later === rows.length) return;
+      const done = rows.length - failed.length - later, what = cameraFirst ? 'Camera has priority' : 'Post has priority';
       const named = id => { const camera = cameras.find(row => row.id === id); return camera ? 'camera ' + camera.number : 'a camera'; };
-      (failed.length ? failureToast : toast)((done ? what + ' on ' + (rows.length === 1 ? named(rows[0].id) : done + (done === 1 ? ' camera' : ' cameras')) : 'Priority not changed') +
+      (failed.length ? failureToast : toast)((done ? what + ' on ' + (rows.length - later === 1 ? named(results.find(result => result.ok)?.cameraId ?? rows[0].id) : done + (done === 1 ? ' camera' : ' cameras')) : 'Priority not changed') +
         (failed.length ? ' · ' + (failed.length === 1 ? named(failed[0].cameraId) + ': ' + failed[0].message : failed.length + ' not set: ' + [...new Set(failed.map(result => result.message))].slice(0, 2).join(', ')) : ''));
     } catch (error) {
+      putBack(rows.map(camera => camera.id));
       failureToast(error.message || 'Priority could not be changed');
     } finally {
       cameraPriorityBusy--;
@@ -7051,7 +7075,7 @@ prepareSpreadsheetRuntime();
   let defaults = initialDefaults();
   // One row per camera model: { model, type, ip, login, password }, saved as the plan's cameraLogins.
   let cameraTypes = [];
-  let defaultsPanel = null;
+  let defaultsPanel = null, defaultsWork = null;
   // The cameras listed by Rename cameras to this pattern, and the last rename, which Undo takes back.
   let cameraRenames = [], cameraRenamesDone = null;
   // Cameras whose number was typed. Choosing a RIO as their Source leaves that number alone.
@@ -7306,12 +7330,22 @@ prepareSpreadsheetRuntime();
   };
 
   // ----- The Defaults tab -----
+  // Laid out as Configuration is (redesign, Dec 14, 2026: "make this look more like everything else"): one toolbar, then
+  // a part for Devices, Cameras and Feedback, each under its own line with the tools that act on it,
+  // each sheet scrolling in a box of its own, with no zoom of its own (the page's text size is the toolbar's). Until then the tab was a form that scrolled as one, with the two
+  // tables in it growing as they zoomed: a pinch slid the row out from under the fingers and pushed everything below the
+  // table down the page at every step.
   const code = value => '<code class="hc-defaults-code">' + esc(value) + '</code>';
-  const chip = (token, target = '') => '<button data-hubble-button="quiet" data-hubble-key="insert-wildcard:' + esc(token) + '" type="button" class="hc-defaults-chip" data-action="insert-wildcard" data-insert="' + esc(token) + '"' + (target ? ' data-target="' + esc(target) + '"' : '') + ' aria-label="Insert ' + esc(token) + '">+ ' + esc(token) + '</button>';
-  // A box on its own, outside the tables, is Hubble's field. The tables' cells are Hubble's sheet (ui-defaults-grid.js).
-  function defaultsInput(key, value, label, { placeholder = '', mono = true, pattern = false, problem = '', width = '', disabled = false } = {}) {
+  const wildcardTips = {
+    '%number%': 'Puts %number%, the device or camera number, where the cursor is, in the cell or box you are in. In an address, %number% and the digits next to it always make three digits: 10.20.101.1%number% gives RIO 5 the address 10.20.101.105 and RIO 21 the address 10.20.101.121, and 10.20.101.%number% gives RIO 21 10.20.101.21.',
+    '%type%': 'Puts %type%, the camera type, where the cursor is in Camera name. A model’s type is its %type% in the list of camera models, or the model’s own name when it has no row.',
+  };
+  const chip = token => '<button data-hubble-button="quiet" data-hubble-key="insert-wildcard:' + esc(token) + '" type="button" data-action="insert-wildcard" data-insert="' + esc(token) + '" aria-label="Insert ' + esc(token) + '" data-hubble-tip="' + esc(wildcardTips[token] ?? '') + '">' + icon('plus') + esc(token) + '</button>';
+  // A box outside the tables is Hubble's field, in the Cameras part's own strip. The tables' cells are Hubble's sheet
+  // (ui-defaults-grid.js).
+  function defaultsInput(key, value, label, { placeholder = '', mono = true, pattern = false, problem = '', tip = '', disabled = false } = {}) {
     return '<input class="' + (mono ? 'hc-mono' : '') + (problem ? ' hc-defaults-invalid' : '') + '" data-hubble-field data-hubble-key="defaults:' + esc(key) + '" data-defaults-field="' + esc(key) + '"' + (pattern ? ' data-pattern' : '') + ' value="' + esc(value) + '" placeholder="' + esc(placeholder) + '" aria-label="' + esc(label) + '"' +
-      (problem ? ' aria-invalid="true" data-hubble-tip="' + esc(problem) + '"' : '') + (width ? ' style="width:' + width + '"' : '') + (disabled ? ' disabled' : '') + ' maxlength="160" spellcheck="false" autocomplete="off">';
+      (problem ? ' aria-invalid="true"' : '') + (problem || tip ? ' data-hubble-tip="' + esc(problem || tip) + '"' : '') + (tip ? ' data-defaults-tip="' + esc(tip) + '"' : '') + (disabled ? ' disabled' : '') + ' maxlength="160" spellcheck="false" autocomplete="off">';
   }
   // A model row's Camera model is a choice of Hubble's sheet: every model, less those another row already has.
   function typeModelChoices(current) {
@@ -7319,7 +7353,7 @@ prepareSpreadsheetRuntime();
     const list = everyModelChoice().filter(option => !taken.has(option.value)).map(option => ({ value: option.value, label: option.label, ...(option.group ? { group: option.group } : {}) }));
     return current && !list.some(option => option.value === current) ? [{ value: current, label: current }, ...list] : list;
   }
-  // What is wrong with each pattern, said under its table. The line keeps its height so nothing moves.
+  // What is wrong with each pattern, said on its part's line.
   function defaultsProblems() {
     const devicesFound = [], camerasFound = [];
     for (const kind of deviceKinds) {
@@ -7336,7 +7370,19 @@ prepareSpreadsheetRuntime();
     return { devices: devicesFound, cameras: camerasFound };
   }
   const problemFor = (list, key) => list.find(item => item.key === key && !item.warning)?.text ?? '';
-  const problemLine = (list, role) => '<p class="hc-defaults-problem" data-role="' + role + '" aria-live="polite">' + list.map(item => '<span class="' + (item.warning ? 'hc-defaults-warning' : 'hc-error-text') + '">' + esc(item.text) + '</span>').join('') + '</p>';
+  const problemLine = (list, role) => '<span class="hc-defaults-problem" data-hubble-strip-text data-role="' + role + '" aria-live="polite">' + list.map(item => '<span class="' + (item.warning ? 'hc-defaults-warning' : 'hc-error-text') + '">' + esc(item.text) + '</span>').join('') + '</span>';
+  // A part's own line, as Configuration's parts have (partHead, ui-configuration.js): its name as the strip's title, a
+  // sentence about it, what is wrong with its patterns, and its tools.
+  const defaultsPartHead = (part, name, pieces) => '<div class="cv-part-head" data-hubble-strip="actions" data-part-head="defaults-' + part + '"><h2 class="cv-part-name" data-hubble-strip-title id="hc-defaults-' + part + '">' + name + '</h2>' + pieces + '</div>';
+  const defaultsSheet = (table, label, columns, body) => '<div class="hc-sheet cv-sheet-fill"><div class="hc-scroll" data-hubble-sheet-scroll><table class="hc-grid hc-defaults-table" data-hubble-sheet data-defaults-table="' + table + '" aria-label="' + label + '"><colgroup>' + columns.map(width => '<col style="width:' + width + 'px">').join('') + '</colgroup>' + body + '</table></div></div>';
+  // The tab's toolbar is drawn once (initializeDefaultsTab): the wildcards, which go into the cell or box in use, and the
+  // page's text size at its end, as on Configuration.
+  function defaultsToolbarMarkup() {
+    return '<div class="cv-strip hc-toolbar" data-hubble-strip="toolbar" role="toolbar" aria-label="Defaults tools">' +
+      '<div data-hubble-group data-strip="start" data-role="defaults-wildcards"><span data-hubble-label>Insert</span>' + chip('%number%') + chip('%type%') + '</div>' +
+      '<span data-hubble-strip-text data-role="defaults-note" data-hubble-tip="Saved and exported with the workspace. Changing a default leaves the devices and cameras you already have as they are; Rename cameras… puts the cameras you have on the Camera name pattern.">A name or address made here follows its device or camera to a new number. One you typed is never replaced.</span>' +
+      '<span data-hubble-spacer></span><div data-hubble-group data-role="page-text-size">' + textSizeSlot() + '</div></div>';
+  }
   function defaultsMarkup() {
     const problems = defaultsProblems();
     // Each table is a sheet Hubble draws (ui-defaults-grid.js): a cell holds its value as text, or the words for what an
@@ -7347,38 +7393,35 @@ prepareSpreadsheetRuntime();
       return '<tr data-defaults-type="' + index + '">' + ['model', 'type', 'ip', 'login', 'password'].map(column => defaultsCellMarkup('types', id, column)).join('') +
         '<td class="hc-defaults-remove"><button data-hubble-button="quiet" data-icon-only="true" data-hubble-key="remove-camera-type:' + index + '" type="button" class="hc-row-remove-button" data-action="remove-camera-type" data-index="' + index + '" aria-label="Remove the row for ' + esc(named) + '" data-hubble-tip="Remove this row. Cameras already set up keep their names, addresses and logins.">' + icon('trash-2') + '</button></td></tr>';
     }).join('');
-    const field = (key, value, label, under, options = {}, after = '') => '<label class="hc-defaults-field"><span>' + esc(label) + '</span>' + defaultsInput(key, value, label, options) + '<span class="hc-defaults-under">' + under + '</span>' + after + '</label>';
-    const renameButton = '<span class="hc-defaults-under"><button data-hubble-button="quiet" data-hubble-key="review-camera-renames" type="button" class="hc-defaults-chip hc-defaults-rename" data-action="review-camera-renames">Rename cameras to this pattern…</button></span>';
-    return '<div class="hc-defaults cv-work">' +
-      '<p class="hc-defaults-intro">Type a wildcard between % signs, or click a <b>+</b> button to put one where the cursor is. ' + code('%number%') + ' is the device or camera number, and ' + code('%type%') + ' is the camera type. ' +
-      'In an address, ' + code('%number%') + ' and the digits next to it always make three digits: ' + code('10.20.101.1%number%') + ' gives RIO 5 the address 10.20.101.105 and RIO 21 the address 10.20.101.121, and ' + code('10.20.101.%number%') + ' gives RIO 21 10.20.101.21. ' +
-      'A name or address that came from here follows its device or camera to a new number. One you typed yourself is never replaced.</p>' +
-      '<section class="hc-defaults-section" aria-labelledby="hc-defaults-devices"><div class="hc-defaults-heading"><h4 id="hc-defaults-devices">Devices</h4><span>RCPs, RIOs and Gateways are numbered separately, so RCP 1 and RIO 1 can both exist.</span></div>' +
-      '<div class="hc-sheet"><div class="hc-scroll" data-hubble-sheet-scroll><table class="hc-grid hc-defaults-table" data-hubble-sheet data-defaults-table="devices" aria-label="Device defaults"><colgroup><col style="width:120px"><col><col><col style="width:90px"></colgroup><thead><tr>' + defaultsHeadings('devices') + '</tr></thead><tbody>' + deviceRows + '</tbody></table></div></div>' +
-      '<div class="hc-defaults-chips"><span>Insert into the box you’re in:</span>' + chip('%number%') + sheetZoomSlot('defaults-devices') + '</div>' + problemLine(problems.devices, 'defaults-device-problems') + '</section>' +
-      '<section class="hc-defaults-section" aria-labelledby="hc-defaults-cameras"><div class="hc-defaults-heading"><h4 id="hc-defaults-cameras">Cameras</h4><span>A model without a row below uses its own model name for %type%. Type None in a model’s Camera IP or Username when its cameras have none.</span></div>' +
-      '<div class="hc-defaults-fields">' +
-      field('camera:name', defaults.camera.name, 'Camera name', chip('%number%', 'camera:name') + chip('%type%', 'camera:name'), { placeholder: 'Empty: Camera 1, 2, 3…', pattern: true }, renameButton) +
-      field('camera:ip', defaults.camera.ip, 'Camera IP', chip('%number%', 'camera:ip'), { placeholder: 'No default', pattern: true, problem: problemFor(problems.cameras, 'camera:ip') }) +
-      field('camera:login', defaults.camera.login, 'Username', 'Used when a model’s row has none', { mono: false }) +
-      '<label class="hc-defaults-check"><input type="checkbox" data-hubble-check data-defaults-field="camera:rioNumber"' + (defaults.camera.rioNumber ? ' checked' : '') + '>A camera added to a RIO takes the RIO’s number</label>' +
-      '<label class="hc-defaults-field"><span>Priority</span><select data-hubble-field data-hubble-key="defaults:camera:priority" data-defaults-field="camera:priority" aria-label="Priority for a new camera">' +
-      [['post', 'Post · the post processor has priority'], ['camera', 'Camera · the camera has priority'], ['keep', 'Leave as the camera has it']].map(([value, label]) => '<option value="' + value + '"' + (defaults.camera.priority === value ? ' selected' : '') + '>' + label + '</option>').join('') +
-      '</select><span class="hc-defaults-under">Set on each camera Hubble adds, once it reports in. Change the cameras you have in Configuration’s Priority column.</span></label></div>' +
-      cameraRenamesDoneLine() +
-      '<div class="hc-sheet"><div class="hc-scroll" data-hubble-sheet-scroll><table class="hc-grid hc-defaults-table" data-hubble-sheet data-defaults-table="types" aria-label="Camera models"><colgroup><col style="width:220px"><col style="width:150px"><col><col style="width:160px"><col style="width:160px"><col style="width:44px"></colgroup><thead><tr>' + defaultsHeadings('types', true) + '<th scope="col" data-hubble-column-heading="end"><span class="hc-visually-hidden">Remove</span></th></tr></thead><tbody>' +
-      (typeRows || '<tr><td colspan="6" class="hc-muted hc-defaults-empty">No camera models yet. Add one to give it a type, an address or a login.</td></tr>') + '</tbody></table></div></div>' +
-      '<div class="hc-defaults-actions"><button data-hubble-button="quiet" data-hubble-key="add-camera-type" type="button" class="hc-button" data-action="add-camera-type"' + (cameraTypes.length >= 128 ? ' disabled' : '') + '>' + icon('plus') + 'Add a camera model</button><span class="hc-muted">Usernames and passwords show as typed.</span>' + sheetZoomSlot('defaults-camera-models') + '</div>' +
-      problemLine(problems.cameras, 'defaults-camera-problems') + '</section>' +
-      '<p class="hc-defaults-intro">Saved and exported with the workspace. Changing a default leaves the devices and cameras you already have as they are. Rename cameras to this pattern puts the cameras you have on it.</p></div>';
+    const field = (label, control) => '<div data-hubble-group><span data-hubble-label>' + esc(label) + '</span>' + control + '</div>';
+    return '<div class="hc-defaults cv-defaults-parts">' +
+      '<section class="cv-defaults-part" data-defaults-part="devices" aria-labelledby="hc-defaults-devices">' +
+      defaultsPartHead('devices', 'Devices', '<span data-hubble-strip-text>RCPs, RIOs and Gateways are numbered separately, so RCP 1 and RIO 1 can both exist.</span>' + problemLine(problems.devices, 'defaults-device-problems')) +
+      defaultsSheet('devices', 'Device defaults', defaultsColumnWidths.devices, '<thead><tr>' + defaultsHeadings('devices') + '</tr></thead><tbody>' + deviceRows + '</tbody>') + '</section>' +
+      '<section class="cv-defaults-part" data-defaults-part="cameras" aria-labelledby="hc-defaults-cameras">' +
+      defaultsPartHead('cameras', 'Cameras',
+        '<div data-hubble-group data-strip="start"><button data-hubble-button="quiet" data-hubble-key="add-camera-type" type="button" data-action="add-camera-type" data-hubble-tip="A model’s row gives its cameras a type for %type%, an address pattern of their own and a login. A model without a row uses its own name for %type%. Usernames and passwords show as typed."' + (cameraTypes.length >= 128 ? ' disabled' : '') + '>' + icon('plus') + 'Add a camera model</button>' +
+        '<button data-hubble-button="quiet" data-hubble-key="review-camera-renames" type="button" data-action="review-camera-renames" data-hubble-tip="Lists every camera whose name the Camera name pattern would change, each ticked, and renames the ticked ones.">Rename cameras to this pattern…</button></div>' +
+        cameraRenamesDoneLine() + problemLine(problems.cameras, 'defaults-camera-problems')) +
+      // What every new camera gets, on a line of its own above the models that differ.
+      '<div class="cv-defaults-fields" data-hubble-strip="actions" data-role="defaults-camera-fields">' +
+      field('Camera name', defaultsInput('camera:name', defaults.camera.name, 'Camera name', { placeholder: 'Empty: Camera 1, 2, 3…', pattern: true, tip: 'What a new camera is called, such as %type% %number%. Empty names cameras Camera 1, Camera 2 and so on.' })) +
+      field('Camera IP', defaultsInput('camera:ip', defaults.camera.ip, 'Camera IP', { placeholder: 'No default', pattern: true, problem: problemFor(problems.cameras, 'camera:ip'), tip: 'A new camera’s address, such as 10.20.100.1%number%. A model’s own Camera IP below is used instead; None there means its cameras have no address.' })) +
+      field('Username', defaultsInput('camera:login', defaults.camera.login, 'Username', { mono: false, tip: 'Used when a model’s row has none. None in a model’s Username means its cameras have none.' })) +
+      field('Priority', '<select data-hubble-field data-hubble-key="defaults:camera:priority" data-defaults-field="camera:priority" aria-label="Priority for a new camera" data-hubble-tip="Set on each camera Hubble adds, once it reports in. Change the cameras you have in Configuration’s Priority column.">' +
+        [['post', 'Post · the post processor has priority'], ['camera', 'Camera · the camera has priority'], ['keep', 'Leave as the camera has it']].map(([value, label]) => '<option value="' + value + '"' + (defaults.camera.priority === value ? ' selected' : '') + '>' + label + '</option>').join('') + '</select>') +
+      '<div data-hubble-group><label class="hc-defaults-check"><input type="checkbox" data-hubble-check data-defaults-field="camera:rioNumber"' + (defaults.camera.rioNumber ? ' checked' : '') + '>A camera added to a RIO takes the RIO’s number</label></div></div>' +
+      defaultsSheet('types', 'Camera models', defaultsColumnWidths.types, '<thead><tr>' + defaultsHeadings('types', true) + '<th scope="col" data-hubble-column-heading="end"><span class="hc-visually-hidden">Remove</span></th></tr></thead><tbody>' +
+        (typeRows || '<tr><td colspan="6" class="hc-muted hc-defaults-empty">No camera models yet. Add one to give it a type, an address or a login.</td></tr>') + '</tbody>') + '</section></div>';
   }
   function renderDefaults() {
     if (!defaultsPanel) return;
     // A list's button stands for the select under it.
     const focused = document.activeElement, source = focused;
-    const key = defaultsPanel.contains(focused) ? source?.dataset?.defaultsField || (focused.dataset.action ? 'action:' + focused.dataset.action : '') : '';
+    const key = defaultsWork.contains(focused) ? source?.dataset?.defaultsField || (focused.dataset.action ? 'action:' + focused.dataset.action : '') : '';
     const caret = key && focused.tagName === 'INPUT' && focused.setSelectionRange ? [focused.selectionStart, focused.selectionEnd] : null;
-    defaultsPanel.innerHTML = defaultsMarkup();
+    // Only the work area is drawn again: the toolbar, with the text size Hubble drew in it, stays.
+    defaultsWork.innerHTML = defaultsMarkup();
     icons();
     if (!key) return;
     const element = key.startsWith('action:') ? defaultsPanel.querySelector('[data-action="' + key.slice(7) + '"]') : defaultsPanel.querySelector('[data-defaults-field="' + CSS.escape(key) + '"]');
@@ -7398,7 +7441,7 @@ prepareSpreadsheetRuntime();
     for (const input of defaultsPanel.querySelectorAll('[data-pattern]')) {
       const problem = problemFor([...problems.devices, ...problems.cameras], input.dataset.defaultsField);
       input.classList.toggle('hc-defaults-invalid', !!problem);
-      setAttr(input, 'aria-invalid', problem ? 'true' : null); setTip(input, problem);
+      setAttr(input, 'aria-invalid', problem ? 'true' : null); setTip(input, problem || input.dataset.defaultsTip || '');
     }
     paintDefaultsCells();
   }
@@ -7445,13 +7488,20 @@ prepareSpreadsheetRuntime();
     remember();
     return kept;
   }
-  // A wildcard goes in where the cursor is, in the box it is beside. The one under the device table goes in where the
-  // caret is in the Name or LAN IP cell being typed in, or else after what the one last used holds (ui-defaults-grid.js).
+  // A wildcard goes in where the cursor is, in the cell or box in use: the cell being typed in (a device's Name or LAN
+  // IP, a model's Camera IP), else the Camera name or Camera IP box with the keyboard in it, else the place of those used
+  // last. With none used yet, Hubble's editor opens on the first device name (ui-defaults-grid.js). %type% only means
+  // something in Camera name, so it always goes there.
+  let lastPatternBox = null;
   function insertWildcard(button) {
-    if (!button.dataset.target) { insertDevicePattern(button.dataset.insert); return; }
-    const input = defaultsPanel.querySelector('[data-defaults-field="' + CSS.escape(button.dataset.target) + '"]');
+    const token = button.dataset.insert;
+    if (token !== '%type%' && insertCellPattern(token)) return;
+    const focused = document.activeElement, inBox = focused?.matches?.('#hc-defaults input[data-pattern]') ? focused.dataset.defaultsField : null;
+    const key = token === '%type%' ? 'camera:name' : inBox ?? lastPatternBox;
+    if (!key) { insertDevicePattern(token); return; }
+    const input = defaultsPanel.querySelector('[data-defaults-field="' + CSS.escape(key) + '"]');
     if (!input) return;
-    const start = input.selectionStart ?? input.value.length, end = input.selectionEnd ?? start, token = button.dataset.insert;
+    const at = input === focused, start = at ? input.selectionStart ?? input.value.length : input.value.length, end = at ? input.selectionEnd ?? start : start;
     input.value = input.value.slice(0, start) + token + input.value.slice(end);
     input.focus({ preventScroll: true });
     input.setSelectionRange(start + token.length, start + token.length);
@@ -7467,6 +7517,9 @@ prepareSpreadsheetRuntime();
     panel.id = 'hc-defaults'; panel.className = 'hc-panel cv-tab'; panel.setAttribute('data-hubble-region', ''); panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', 'hc-tab-defaults'); panel.hidden = true;
     main.insertBefore(panel, main.querySelector('.hc-global-foot'));
     defaultsPanel = panel;
+    // The toolbar once, then the work area the parts are drawn in: a sheet work area, as Panel settings' is.
+    panel.innerHTML = defaultsToolbarMarkup() + '<div class="cv-work cv-sheet-work" data-hubble-region data-role="defaults-work"></div>';
+    defaultsWork = panel.querySelector('[data-role="defaults-work"]');
     // The same switching as the Firmware tab: the page's own tabs don't know this one.
     const setSelected = (element, value) => { if (element.getAttribute('aria-selected') !== value) element.setAttribute('aria-selected', value); };
     const show = on => {
@@ -7478,7 +7531,7 @@ prepareSpreadsheetRuntime();
         root.querySelectorAll('.hc-panel').forEach(element => { if (element !== panel && !element.hidden) element.hidden = true; });
       }
     };
-    tab.addEventListener('click', () => show(true));
+    tab.addEventListener('click', () => { show(true); mountTextSizeTools(); sizeDefaultsSheets(); });
     nav.addEventListener('click', event => { const other = event.target.closest('[data-tab]'); if (other && other !== tab) show(false); });
     new MutationObserver(() => { if (!panel.hidden && nav.querySelector('[data-tab]:not([data-tab="defaults"])[aria-selected="true"]')) show(false); }).observe(nav, { attributes: true, subtree: true, attributeFilter: ['aria-selected'] });
     // A + button never takes the keyboard from the box it writes into: beside a box, from that box; under the device
@@ -7487,6 +7540,8 @@ prepareSpreadsheetRuntime();
       if (event.button === 0 && event.target.closest('[data-action="insert-wildcard"]')) event.preventDefault();
     });
     panel.addEventListener('change', event => { if (event.target.dataset?.defaultsField) commitDefaultsField(event.target); });
+    // The pattern box used last is where + %number% writes once the keyboard has left it.
+    panel.addEventListener('focusin', event => { if (event.target.matches?.('input[data-pattern]')) { lastPatternBox = event.target.dataset.defaultsField; lastDevicePatternCell = null; } });
     panel.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target.tagName === 'INPUT' && event.target.dataset?.defaultsField) { event.preventDefault(); commitDefaultsField(event.target); } });
     panel.addEventListener('click', event => {
       const button = event.target.closest('button[data-action]');
@@ -7593,8 +7648,8 @@ prepareSpreadsheetRuntime();
   function cameraRenamesDoneLine() {
     const done = cameraRenamesDone;
     if (!done) return '';
-    return '<p class="hc-defaults-renamed" data-role="camera-renames-done" role="status">' + esc(renameCount(done.entries.length) + ' renamed. ' + (done.auto ? 'Auto send sends the new names, and any it can’t send wait under Not sent.' : 'The new names wait under Not sent.')) +
-      ' <button data-hubble-button="quiet" data-hubble-key="undo-camera-renames" type="button" class="hc-defaults-chip hc-defaults-rename" data-action="undo-camera-renames">Undo</button></p>';
+    return '<div data-hubble-group data-role="camera-renames-done" role="status"><span data-hubble-strip-text>' + esc(renameCount(done.entries.length) + ' renamed. ' + (done.auto ? 'Auto send sends the new names, and any it can’t send wait under Not sent.' : 'The new names wait under Not sent.')) +
+      '</span><button data-hubble-button="quiet" data-hubble-key="undo-camera-renames" type="button" data-action="undo-camera-renames">Undo</button></div>';
   }
   function undoCameraRenames() {
     const done = cameraRenamesDone;
@@ -7690,12 +7745,16 @@ prepareSpreadsheetRuntime();
       sent: working.filter(camera => camera.masterAuto === true && camera.device !== '' && wantedRoute(camera).source !== next && masterOf(wantedRoute(camera), camera.remiMaster) !== next),
     };
   }
-  // Cameras added to the master: one with no controller gets the master as its Source, and one on a RIO or its own
+  // Cameras added to the master: one with no controller, planned or here, gets the master as its Source, and one on a RIO or its own
   // RCP with no Master RCP of its own gets the project's. Everything is staged as if it had been typed.
   function autoAddEdits() {
     const master = masterController(), edits = [];
     for (const camera of workingCameras()) {
       const wanted = wantedRoute(camera);
+      // A camera planned on a RIO or RCP that isn't here yet keeps it (asked Dec 14, 2026: "if you have RIOs planned on
+      // cameras and you turn that on, it shouldn't reconfigure that"). The master is set ahead for it instead
+      // (presetAutoMaster), so it is added to the master through REMI when its device connects.
+      if (!wanted.source && cameraBlankDevice(camera)) continue;
       if (!wanted.source) { if (camera.followMaster !== true) edits.push({ rowId: camera.id, columnId: 'source', value: MASTER_SOURCE }); }
       else if (master && wanted.source !== master.id && !masterOf(wanted, camera.remiMaster)) edits.push({ rowId: camera.id, columnId: 'remiMaster', value: master.id, auto: true });
     }
@@ -10310,6 +10369,9 @@ prepareSpreadsheetRuntime();
   // No default, the mask or address a row falls back on) in Hubble's quieter text. The boxes outside the tables are
   // Hubble's fields, each with its own text undo while typed in.
   const defaultsGrids = [];
+  // Each column's width at 100%, as the other sheets give theirs: a table is as wide as its columns, a lane on the sheet,
+  // not stretched across the window. Camera models ends with the page's own Remove column.
+  const defaultsColumnWidths = { devices: [120, 260, 260, 90], types: [220, 150, 220, 160, 160, 44] };
   // A camera model row has no ID of its own, and its place changes as rows are removed.
   const cameraTypeIds = new Map();
   let nextCameraTypeId = 1;
@@ -10317,12 +10379,12 @@ prepareSpreadsheetRuntime();
   const cameraTypeById = id => cameraTypes.find(row => cameraTypeId(row) === id);
   const defaultsGridSpecs = [
     {
-      table: 'devices', label: 'Device defaults', zoom: 'defaults-devices',
+      table: 'devices', label: 'Device defaults',
       columns: [{ id: 'type', label: 'Type' }, { id: 'name', label: 'Name' }, { id: 'lan', label: 'LAN IP' }, { id: 'mask', label: 'Mask' }],
       rows: () => deviceKinds.slice(), key: (rowId, columnId) => columnId === 'type' ? '' : 'device:' + rowId + ':' + columnId,
     },
     {
-      table: 'types', label: 'Camera models', zoom: 'defaults-camera-models',
+      table: 'types', label: 'Camera models',
       columns: [{ id: 'model', label: 'Camera model' }, { id: 'type', label: '%type%' }, { id: 'ip', label: 'Camera IP' }, { id: 'login', label: 'Username' }, { id: 'password', label: 'Password' }],
       rows: () => cameraTypes.map(cameraTypeId), key: (rowId, columnId) => { const index = cameraTypes.indexOf(cameraTypeById(rowId)); return index < 0 ? '' : 'type:' + index + ':' + columnId; },
     },
@@ -10371,10 +10433,9 @@ prepareSpreadsheetRuntime();
       grid.controls?.refresh();
     }
   }
-  // Each table sits in a host that outlives the panel's redraws, so the grid and its undo do too. The host is the sheet
-  // Hubble draws; the tab's work area is what it scrolls in, and its own box clips it sideways on a narrow window. The
-  // table and that box outlive the redraws as well, with only their rows and headings drawn again, so the table's zoom
-  // stays mounted on them; so does the place Hubble draws its zoom control in, under the table.
+  // Each table sits in a host that outlives the work area's redraws, so the grid and its undo do too. The host is the
+  // sheet Hubble draws, and the box in it (marked as the sheet's scroller) is what the table scrolls in, both
+  // ways. The table and that box outlive the redraws as well, with only their rows and headings drawn again.
   function placeDefaultsGrids() {
     for (const grid of defaultsGrids) {
       const table = defaultsPanel?.querySelector('[data-defaults-table="' + grid.spec.table + '"]');
@@ -10386,45 +10447,38 @@ prepareSpreadsheetRuntime();
         // As on the other sheets, each table is one lane of Hubble's (ui-camera-workbook.js).
         grid.host.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, '');
         if (grid.table.isConnected) markLaneCells(grid.table);
-        grid.view?.refresh?.();
+        sizeDefaultsSheets();
       }
-      const slot = defaultsPanel?.querySelector('[data-sheet-zoom="' + grid.spec.zoom + '"]');
-      if (slot && grid.zoomSlot && slot !== grid.zoomSlot) slot.replaceWith(grid.zoomSlot);
-      else if (slot && !grid.zoomSlot) grid.zoomSlot = slot;
-      if (grid.table && !grid.view) mountDefaultsZoom(grid);
+      // The rows change height with the page's text size, and the tab is laid out when it is first shown.
+      if (grid.table && !grid.sized) { grid.sized = true; new ResizeObserver(() => sizeDefaultsSheets()).observe(grid.table); }
     }
   }
-  // Each table zooms on its own, as every sheet does (ui-sheet-zoom.js): Hubble's control under it, and a pinch or
-  // Control-scroll over it, in the box that clips it sideways, marked as the sheet's scroller (ui-defaults.js). The tab
-  // is a form that scrolls as one: Hubble stops a pan at a table's box only in the ways the box scrolls in
-  // (data-hubble-sheet-scrolls, which the viewport writes), so a scroll down over a table goes on moving the tab.
-  function mountDefaultsZoom(grid) {
-    const table = grid.table, viewport = table.closest('.hc-scroll');
-    if (!viewport) return;
-    grid.view = { pending: true };
-    void mountSpreadsheetViewport({
-      root: table, viewport, sheet: sheetZoomName(grid.spec.zoom), zoomControl: grid.zoomSlot ?? undefined,
-      onZoom() { grid.controls?.refresh(); },
-    }).then(view => { grid.view = view; }, error => { grid.view = null; sheetProblem(error, sheetNotSetUp(grid.spec.label)); });
+  // These sheets do not zoom (asked Dec 14, 2026: "really don't need zooms on these default pages for each sheet
+  // individually"): they are drawn at the page's text size, which the toolbar sets, and each scrolls in its own box.
+  // Device defaults is three rows, so its box is as tall as they are; Camera models takes the rest of the tab.
+  function sizeDefaultsSheets() {
+    const grid = defaultsGrids.find(item => item.spec.table === 'devices'), table = grid?.table, scroller = table?.closest('.hc-scroll');
+    if (!scroller || !table.isConnected) return;
+    const box = table.getBoundingClientRect();
+    if (!box.height) return;
+    const style = getComputedStyle(table), room = (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
+    const height = Math.ceil(box.height + room + scroller.offsetHeight - scroller.clientHeight);
+    if (parseFloat(grid.host.style.height) !== height) grid.host.style.height = height + 'px';
   }
   // The cell an operator was last in, in Name or LAN IP of the device table: where + %number% writes.
   let lastDevicePatternCell = null;
   async function mountDefaultsGrid(spec) {
     const host = document.createElement('div');
-    host.className = 'hc-defaults-grid';
+    host.className = 'hc-defaults-grid cv-sheet-fill';
     host.dataset.defaultsGrid = spec.table;
     // The controls' root; the table in it carries the mark on its own tag too (ui-defaults.js, kit-sheet-not-marked).
     host.setAttribute('data-hubble-sheet', '');
     host.setAttribute('aria-label', spec.label);
-    // The tab is a form with two sheets in it: the tab scrolls as one, and each table's own box only clips it sideways.
-    // The tab is the controls' viewport but not marked as a sheet's scroller: no viewport of Hubble's is mounted on it to
-    // say which ways it scrolls, so Hubble would stop a pan there in neither way. The tab's own end (frame.css) stops it,
-    // as on every other tab.
-    const grid = { spec, host, controls: null, table: null, view: null, zoomSlot: null };
+    const grid = { spec, host, controls: null, table: null, sized: false };
     defaultsGrids.push(grid);
     placeDefaultsGrids();
     const options = {
-      root: host, viewport: defaultsPanel, extendedEditing: true, cellStates: true, cellEditor: true,
+      root: host, viewport: host.querySelector('.hc-scroll') ?? defaultsPanel, extendedEditing: true, cellStates: true, cellEditor: true,
       getRows: () => spec.rows(),
       getColumns: () => spec.columns.map(column => ({ ...column, fill: column.id === 'model' || column.id === 'mask' || column.id === 'type' && spec.table === 'devices' ? 'copy' : 'series' })),
       getCell({ rowId, columnId }) {
@@ -10446,7 +10500,7 @@ prepareSpreadsheetRuntime();
         renderDefaults();
       },
       onSelection(address) {
-        if (spec.table === 'devices' && address && devicePatternColumn(address)) lastDevicePatternCell = { ...address };
+        if (spec.table === 'devices' && address && devicePatternColumn(address)) { lastDevicePatternCell = { ...address }; lastPatternBox = null; }
       },
       onError: error => sheetProblem(error, sheetHitProblem(spec.label)),
     };
@@ -10458,8 +10512,17 @@ prepareSpreadsheetRuntime();
   const typesGrid = () => defaultsGrids.find(grid => grid.spec.table === 'types')?.controls;
   const devicesGrid = () => defaultsGrids.find(grid => grid.spec.table === 'devices')?.controls;
   const devicePatternColumn = address => address.columnId === 'name' || address.columnId === 'lan';
-  // + %number% under the device table puts the wildcard where the caret is in the Name or LAN IP cell being typed in, as
-  // the + beside a box does in its box: Hubble's editor keeps the keyboard (the button's press does not take it,
+  // A cell being typed in that takes a pattern (a device's Name or LAN IP, a model's Camera IP) gets the wildcard where
+  // its caret is. False when no such cell is being typed in.
+  function insertCellPattern(token) {
+    for (const grid of defaultsGrids) {
+      const open = grid.controls?.editing();
+      if (open && open.by === 'text' && (grid.spec.table === 'devices' ? devicePatternColumn(open) : open.columnId === 'ip')) return !!grid.controls.insertText(token);
+    }
+    return false;
+  }
+  // + %number% in the toolbar puts the wildcard where the caret is in the Name or LAN IP cell being typed in, as it does
+  // in a box: Hubble's editor keeps the keyboard (the button's press does not take it,
   // ui-defaults.js) and the typing goes on. With no such cell being typed in, Hubble's editor opens on the one last used,
   // on what it holds, and the wildcard goes in after it. Either way the editor's Cmd+Z takes the wildcard out, and the
   // cell changes when the typing is kept, as one edit.
@@ -10567,19 +10630,22 @@ prepareSpreadsheetRuntime();
     }).join('');
     const choices = value.actions.map(action => '<option value="' + esc(action.actionType) + '"' + (feedbackAdding?.actionType === action.actionType ? ' selected' : '') + '>' + esc(action.label) + '</option>').join('');
     const adding = feedbackAdding
-      ? '<div class="hc-feedback-add" data-role="feedback-add"><select data-hubble-field data-hubble-key="feedback-add:action" data-feedback-add="action" aria-label="Action for the new default">' + choices + '</select>' +
+      ? '<div class="hc-feedback-add" data-hubble-strip="actions" data-role="feedback-add"><div data-hubble-group><select data-hubble-field data-hubble-key="feedback-add:action" data-feedback-add="action" aria-label="Action for the new default">' + choices + '</select>' +
         '<input data-hubble-field data-hubble-key="feedback-add:name" data-feedback-add="name" value="' + esc(feedbackAdding.name) + '" placeholder="Name, such as Studio" aria-label="Name of the new default" maxlength="40" spellcheck="false" autocomplete="off">' +
-        '<button data-hubble-button="quiet" data-hubble-key="confirm-feedback-default" type="button" class="hc-button" data-action="confirm-feedback-default">Add</button><button data-hubble-button="quiet" data-hubble-key="cancel-feedback-default" type="button" class="hc-button" data-action="cancel-feedback-default">Cancel</button>' +
-        '<span class="hc-muted">Letters, digits and _, starting with a letter. Keys use it as =Name.</span></div>'
+        '<button data-hubble-button="quiet" data-hubble-key="confirm-feedback-default" type="button" data-action="confirm-feedback-default">Add</button><button data-hubble-button="quiet" data-hubble-key="cancel-feedback-default" type="button" data-action="cancel-feedback-default">Cancel</button>' +
+        '</div><span data-hubble-strip-text>Letters, digits and _, starting with a letter. Keys use it as =Name.</span></div>'
       : '';
-    return '<section class="hc-defaults-section" data-role="feedback-defaults" aria-labelledby="hc-defaults-feedback"><div class="hc-defaults-heading"><h4 id="hc-defaults-feedback">Feedback</h4><span>How ' + esc(value.moduleLabel) + ' keys light, by action. A key that uses a default follows it, so changing a look here changes every key that uses it.</span></div>' +
+    // A part of the tab as Devices and Cameras are (defaultsPartHead, ui-defaults.js): its line with Add a default, then
+    // the list, which scrolls in its own box.
+    return '<section class="cv-defaults-part" data-defaults-part="feedback" data-role="feedback-defaults" aria-labelledby="hc-defaults-feedback">' +
+      defaultsPartHead('feedback', 'Feedback', '<div data-hubble-group data-strip="start">' + (feedbackAdding ? '' : '<button data-hubble-button="quiet" data-hubble-key="add-feedback-default" type="button" data-action="add-feedback-default" data-hubble-tip="Click a Looks cell to change it in the feedback editor. Actions with no row here use ' + feedbackOwn(value.moduleLabel) + ' looks.">' + icon('plus') + 'Add a default</button>') + '</div>' +
+        '<span data-hubble-strip-text>How ' + esc(value.moduleLabel) + ' keys light, by action. A key that uses a default follows it, so changing a look here changes every key that uses it.</span><span data-hubble-spacer></span>') +
+      adding +
       (rows
         ? '<div class="hc-feedback-scroll"><table class="hc-feedback-table" data-hubble-table data-defaults-table="feedback" aria-label="Feedback defaults"><colgroup><col style="width:200px"><col style="width:190px"><col style="width:62px"><col><col style="width:70px"><col style="width:92px"><col style="width:44px"></colgroup>' +
           '<thead><tr><th scope="col">Action</th><th scope="col">Default</th><th scope="col">Key</th><th scope="col">Looks</th><th scope="col" data-hubble-table-cell="number">Keys</th><th scope="col">New keys</th><th scope="col"><span class="hc-visually-hidden">Remove</span></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
         : '<p class="hc-muted hc-feedback-empty">No feedback defaults yet. Add one, or save a key’s look as a default from its Feedback Color cell in the Button Matrix.</p>') +
-      adding +
-      '<div class="hc-defaults-actions">' + (feedbackAdding ? '' : '<button data-hubble-button="quiet" data-hubble-key="add-feedback-default" type="button" class="hc-button" data-action="add-feedback-default">' + icon('plus') + 'Add a default</button>') +
-      '<span class="hc-muted">Click a Looks cell to change it in the feedback editor. Actions with no row here use ' + feedbackOwn(value.moduleLabel) + ' looks.</span></div></section>';
+      '</section>';
   }
   // Redraws the section alone. A box being typed in keeps its text, caret and focus, so a change
   // arriving from another window never takes the cell in use.
@@ -12964,7 +13030,11 @@ prepareSpreadsheetRuntime();
     const divider = event.target.closest?.('.cv-parts-divider');
     if (!divider || event.button !== 0) return;
     event.preventDefault();
-    const pointerId = event.pointerId, startY = event.clientY, startHeight = partGroup('devices').getBoundingClientRect().height;
+    // Never moved, the devices are as tall as their rows and the cameras as tall as theirs, which can leave room under
+    // the devices. Once dragged the devices have a height and the cameras take the rest, so the drag starts from the
+    // devices reaching the end of the page: the bar stays under the pointer instead of dropping by the room left over.
+    const pointerId = event.pointerId, startY = event.clientY, group = partGroup('devices');
+    const startHeight = group.style.height ? group.getBoundingClientRect().height : Math.max(group.getBoundingClientRect().height, foldedDevicesHeight());
     let dragging = false;
     divider.setPointerCapture?.(pointerId);
     const move = moveEvent => {
@@ -13010,6 +13080,29 @@ prepareSpreadsheetRuntime();
     }
     paintPartsDivider();
   }
+  // By controller is the other view of Devices, and it has the page to itself: a camera is edited in one sheet at a
+  // time, so the list of all the cameras is not drawn over the sheets of each controller. The Devices line, with View
+  // on it, goes with the view that is open.
+  function placeDevicesHead() {
+    const head = root.querySelector('.cv-part-head[data-part-head="devices"]');
+    if (!head) return;
+    const byController = tab === 'cameras';
+    if (byController) { const sheets = root.querySelector('#hc-cameras .hc-assignment-body'); if (head.nextElementSibling !== sheets) sheets.before(head); }
+    else if (head.parentElement !== partGroup('devices')) partGroup('devices').prepend(head);
+    setAttr(head, 'data-devices-view', byController ? 'controllers' : 'list');
+    // The list's own tools are put away under By controller, and Expand all under the list. With `hidden`: a group's
+    // and a button's display is Hubble's, which the page's styles do not outrank.
+    for (const tools of head.querySelectorAll('[data-list-only]')) if (tools.hidden !== byController) tools.hidden = byController;
+    for (const tools of head.querySelectorAll('[data-controllers-only]')) if (tools.hidden === byController) tools.hidden = !byController;
+  }
+  // The work area says while the Not sent panel is open over it, so each part's line can stop at the panel's edge
+  // (guide-layout.css).
+  const paintPendingBeforeConfiguration = paintPendingSends;
+  paintPendingSends = function(...args) {
+    const painted = paintPendingBeforeConfiguration(...args);
+    root.querySelector('#hc-setup .cv-work')?.toggleAttribute('data-cv-not-sent-open', pendingSendsOpen === true);
+    return painted;
+  };
   function buildConfigurationPage() {
     const tabButton = root.querySelector('#hc-tab-cameras'), panel = root.querySelector('#hc-setup'), strip = panel.querySelector('.cv-strip'), list = panel.querySelector('.hc-controller-list');
     tabButton.dataset.label = 'Configuration';
@@ -13018,30 +13111,65 @@ prepareSpreadsheetRuntime();
     for (const old of root.querySelectorAll('#hc-tab-devices, #hc-tab-assignment')) { old.hidden = true; old.tabIndex = -1; }
     root.querySelector('.hc-tabs').prepend(tabButton);
     strip.setAttribute('aria-label', 'Configuration tools');
-    // One toolbar: the camera count, then finding devices on the network, then what reaches the devices.
-    const found = $('found-summary')?.closest('[data-hubble-group]');
-    strip.querySelector('[data-strip="start"]').after(...[$('scan-bar'), found].filter(Boolean));
-    // What deletes (Delete camera, Clear workspace) is a group of its own at the toolbar's end, so a narrow toolbar wraps
-    // it whole: inside the view tools the two ran over Columns and past the edge from 640px down.
-    const destructive = strip.querySelector('[data-strip="view"] > .cv-destructive-end');
-    if (destructive) strip.append(destructive);
-    // The parts, each under its own line. The devices' own tools go on the Devices line.
+    // ── Where each tool is (asked Dec 14, 2026) ──
+    // "Both of these are way too convoluted and in the wrong spots": the toolbar held the cameras' tools, finding
+    // devices and the page's own together, in two rows. Each tool is now on the line of what it acts on.
+    //   The toolbar: what reaches every controller (Refresh all, Not sent, Send) and the page's text size.
+    //   The Cameras line: how many cameras, how their sheet looks (Layout, Columns, zoom), then what deletes.
+    //   The Devices line: finding and adding devices (network, method, Discover, Saved devices, LAN address), how they
+    //   are shown (View, Show, Columns, zoom), then what clears.
+    // Both lines read the same way: what the part holds at the left; adding, then looking, then removing at the right.
     const camerasGroup = partGroup('cameras'), devicesGroup = partGroup('devices');
     camerasGroup.insertAdjacentHTML('afterbegin', partHead('cameras'));
     devicesGroup.insertAdjacentHTML('afterbegin', partHead('devices'));
+    const camerasHead = camerasGroup.querySelector('.cv-part-head'), devicesHead = devicesGroup.querySelector('.cv-part-head');
+    const group = (role, ...children) => { const element = document.createElement('div'); element.setAttribute('data-hubble-group', ''); element.dataset.role = role; element.append(...children.filter(Boolean)); return element; };
+    const divider = () => { const line = document.createElement('span'); line.setAttribute('data-hubble-divider', ''); return line; };
+    // The cameras' tools. Their sheet's zoom comes with its view tools the first time it is drawn (drawVirtualSheet),
+    // which looks for both beside each other, so the zoom's group is made here and they move together.
+    const count = strip.querySelector('[data-strip="start"]'), look = strip.querySelector('[data-strip="view"]'), viewSlot = count.querySelector('[data-slot="remi-view"]');
+    if (!strip.querySelector(':scope > [data-strip="size"]')) look.insertAdjacentHTML('beforebegin', sheetSizeGroup(cameraSetupSheet));
+    const camerasSize = strip.querySelector(':scope > [data-strip="size"]'), destructive = look.querySelector(':scope > .cv-destructive-end');
+    // The page has one text size (ui-text-size.js), so its control stays on the toolbar, at its end.
+    strip.append(group('page-text-size', camerasSize.querySelector('[data-text-size]')));
+    count.append(divider());
+    camerasHead.append(...[count, look, camerasSize, destructive].filter(Boolean));
     // What each fold button folds.
     $('setup-sheet').id = partBodyId.cameras;
     $('device-sheet').id = partBodyId.devices;
     list.classList.add('cv-config-parts');
     list.append(devicesGroup);
     devicesGroup.insertAdjacentHTML('beforebegin', '<div class="cv-parts-divider" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Resize Cameras and Devices" aria-controls="' + partBodyId.devices + '" title="Drag to give Cameras or Devices more room; double-click to put it back"><span aria-hidden="true"></span></div>');
-    const devicesHead = devicesGroup.querySelector('.cv-part-head'), undoRemoval = $('devices-strip').querySelector('[data-action="undo-remove-device"]');
-    if (undoRemoval) { const group = document.createElement('div'); group.setAttribute('data-hubble-group', ''); group.append(undoRemoval); devicesHead.append(group); }
-    // The page has one text size, and its control is on the toolbar with the cameras' zoom (ui-text-size.js). The
-    // Devices sheet zooms on its own, so its zoom comes to its line, without a second text-size control.
+    // The devices' tools: finding them on the network and adding them, first.
+    const found = $('found-summary')?.closest('[data-hubble-group]'), undoRemoval = $('devices-strip').querySelector('[data-action="undo-remove-device"]');
+    const adding = group('devices-add-tools', action('add-lan'));
+    adding.setAttribute('data-list-only', '');
+    // Then how they are shown. View is first: the list of devices, or each controller with the cameras that are on it
+    // ("so you can see what cameras are on what controllers"). Columns and the zoom are the list's own, so they
+    // are put away under By controller, where Expand all takes their place.
+    const shown = $('devices-view-tools'), expandAll = action('toggle-all-controllers');
+    for (const tool of shown.children) tool.setAttribute('data-list-only', '');
+    // Show (a list of the devices) filtered the LAN list the Devices sheet replaced, and nothing since: it only chose
+    // the device LAN address added to, which the selected row does now (addLan). It stays in the page for the parts
+    // that read it, out of sight and out of the keyboard's way.
+    const oldFilter = $('device-filter');
+    for (const gone of [oldFilter, oldFilter?.previousElementSibling?.matches('[data-hubble-label]') ? oldFilter.previousElementSibling : null]) if (gone) { gone.removeAttribute('data-list-only'); gone.hidden = true; gone.setAttribute('aria-hidden', 'true'); }
+    action('add-lan')?.setAttribute('data-hubble-tip', 'Add a LAN address to the selected device');
+    if (expandAll) { expandAll.setAttribute('data-controllers-only', ''); shown.prepend(expandAll); }
+    if (viewSlot) shown.prepend(viewSlot);
+    shown.prepend(divider());
+    // The page has one text size, on the toolbar. The Devices sheet zooms on its own, so its zoom is on its line.
     const devicesSize = $('devices-strip').querySelector('[data-strip="size"]');
     devicesSize?.querySelector('[data-text-size]')?.remove();
-    for (const tools of [$('devices-view-tools'), devicesSize, action('review-setup-clear')?.closest('[data-hubble-group]')]) if (tools) devicesHead.append(tools);
+    devicesSize?.setAttribute('data-list-only', '');
+    const clearing = action('review-setup-clear')?.closest('[data-hubble-group]');
+    clearing?.prepend(divider());
+    devicesHead.append(...[$('scan-bar'), found, adding, undoRemoval ? group('devices-undo', undoRemoval) : null, shown, devicesSize, clearing].filter(Boolean));
+    // By controller's own toolbar is the page's too: with View and Expand all on the Devices line, what is left at its
+    // start (an undo that shows only after a removal) goes with its commands, so they begin where Configuration's do.
+    const sheetsStrip = root.querySelector('#hc-cameras .cv-strip'), sheetsStart = sheetsStrip?.querySelector(':scope > [data-strip="start"]');
+    if (sheetsStart) { sheetsStrip.querySelector('[data-strip="commands"]').append(...sheetsStart.children); sheetsStart.remove(); }
+    placeDevicesHead();
     icons();
     paintConfigurationParts();
   }
@@ -13065,7 +13193,9 @@ prepareSpreadsheetRuntime();
   setTab = function(next, save = true) {
     // What asks for Devices or the matrix wants the cameras over the devices, not the sheets of each controller.
     if (retiredTabs.has(next)) { remiByController = false; next = 'setup'; }
-    return setTabBeforeConfiguration(next, save);
+    const shown = setTabBeforeConfiguration(next, save);
+    placeDevicesHead();
+    return shown;
   };
   // What each part holds, on its line: the cameras and what stops any of them, and the devices.
   const cameraNeedsController = camera => unassigned(camera) && !cameraWaits(camera);

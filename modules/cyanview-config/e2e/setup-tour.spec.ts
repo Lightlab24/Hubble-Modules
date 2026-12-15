@@ -311,7 +311,7 @@ test('a column is rung whole however its heading reads, sorted or with its group
   await goTo(page, 5);
   await expect(title(page)).toHaveText('LAN and WAN');
   await expect(spot(page)).toBeVisible();
-  const [lan, wan] = await Promise.all([f.locator('th[data-device-group-header="lan"]').boundingBox(), f.locator('th[data-device-group-header="wan"]').boundingBox()]);
+  const [lan, wan] = await Promise.all([f.locator('th[data-device-group-header="lan1"]').boundingBox(), f.locator('th[data-device-group-header="wan"]').boundingBox()]);
   // Both open groups are rung, from LAN's left edge to as much of WAN as can be seen.
   await expect.poll(async () => Math.abs((await spot(page).boundingBox())!.x + 5 - lan!.x), { timeout: 5000 }).toBeLessThan(2);
   const ring = (await spot(page).boundingBox())!;

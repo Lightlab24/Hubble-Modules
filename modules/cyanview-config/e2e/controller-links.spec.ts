@@ -23,7 +23,7 @@ async function open(page: Page, request: APIRequestContext) {
 }
 async function showMatrix(f: FrameLocator) {
   await f.locator('[data-tab="setup"]').click();
-  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'All cameras');
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'Device list');
   await expect(matrix(f).locator('[role="checkbox"]').first()).toBeVisible();
 }
 

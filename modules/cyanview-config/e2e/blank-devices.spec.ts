@@ -498,7 +498,7 @@ test('the Master RCP can be one that isn’t here yet: cameras on the master wai
 const matrix = (f: FrameLocator) => f.locator('[data-controller="__camera-setup__"]');
 async function showMatrix(f: FrameLocator) {
   await f.locator('[data-tab="setup"]').click();
-  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'All cameras');
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'Device list');
   await expect(matrix(f).locator('table[role="grid"]')).toBeVisible();
 }
 async function addBlank(f: FrameLocator, page: Page, kind: 'RCP' | 'RIO' | 'Gateway', name: string) {
@@ -516,6 +516,40 @@ async function addBlank(f: FrameLocator, page: Page, kind: 'RCP' | 'RIO' | 'Gate
 async function arrive(f: FrameLocator, blankId: string, address: string) {
   await typeInCell(deviceCell(deviceRow(f, blankId), 'base'), address);
 }
+
+// Asked Dec 14, 2026: "it sent all of the things that even had RIOs planned directly to the master RCP. That should not
+// be the case. If you have RIOs planned on cameras and you turn that on, it shouldn't reconfigure that. It should set up
+// the REMI as the master RCP so that it adds it to the master RCP automatically on connection."
+test('turning Auto add on leaves a camera on its planned RIO and sets the master ahead for it', async ({ page, request }) => {
+  const f = await open(page, request, { remi: true, reachAll: true });
+  await showDevices(f);
+  await addBlank(f, page, 'RCP', 'Show Master');
+  await choose(f, 'Master RCP', 'Show Master');
+  // Two cameras planned on RIOs of their own, and one with no controller, while Auto add is off.
+  await showSetup(f);
+  const planned = [await addCamera(f), await addCamera(f)], loose = await addCamera(f);
+  const rios: string[] = [];
+  for (const camera of planned) {
+    await setType(f, camera, 'RIO');
+    await expect(cell(camera, 'source')).not.toHaveText('');
+    rios.push((await cell(camera, 'source').innerText()).trim());
+    expect(rios.at(-1)).not.toBe('Show Master');
+  }
+  await f.getByRole('switch', { name: 'Auto add' }).check();
+  // Each keeps its RIO, with the master set ahead in its Master RCP column, for when the devices connect.
+  for (const [index, camera] of planned.entries()) {
+    await expect(cell(camera, 'source')).toHaveText(rios[index]!);
+    await expect(cell(camera, 'sourceType')).toHaveText('RIO');
+    await expect(cell(camera, 'remiMaster')).toHaveText('Show Master');
+  }
+  // The camera with no controller is what Auto add gives the master as its Device.
+  await expect(cell(loose, 'source')).toHaveText('Show Master');
+  // It is the same after a reload.
+  await page.reload();
+  await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  await showSetup(f);
+  for (const [index, camera] of planned.entries()) { await expect(cell(camera, 'source')).toHaveText(rios[index]!); await expect(cell(camera, 'remiMaster')).toHaveText('Show Master'); }
+});
 
 test('a whole show is set ahead: a camera on a blank RIO, through a blank master, to a second blank RCP, and it all lands when they arrive', async ({ page, request }) => {
   const f = await open(page, request, { remi: true, reachAll: true });

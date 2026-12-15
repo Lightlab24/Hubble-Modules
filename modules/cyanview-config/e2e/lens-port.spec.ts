@@ -173,7 +173,7 @@ test('a change not sent says Pending in Sync while its RIO is off, as Hubble’s
   const both = async (word: string) => {
     await expect(cell(row, 'connection')).toHaveAttribute('data-hubble-cell-not-sent', word);
     await expect(cell(row, 'sync')).toHaveText(word);
-    await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'All cameras');
+    await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'Device list');
     const all = setup(f).locator('tbody tr[data-id="' + id + '"]');
     await expect(cell(all, 'connection')).toHaveAttribute('data-hubble-cell-not-sent', word);
     await expect(cell(all, 'sync')).toHaveText(word);

@@ -1987,7 +1987,7 @@ test('Camera Priority from Camera Configuration sets each camera’s proc_priori
     const [wide, tight] = s.plan.cameras.filter(row => row.device === s.ids[0]);
     const send = async (cameraFirst: boolean, ...rows: RecordValue[]) => object(await s.f.call('camera-priority-send', { items: rows.map(row => ({ cameraId: row.id, cameraFirst })) })).results as { cameraId: string; ok: boolean; message: string }[];
     // A camera that reports no priority is sent nothing.
-    assert.deepEqual(await send(true, wide!), [{ cameraId: wide!.id, ok: false, message: 'This camera hasn’t reported a post processor priority' }]);
+    assert.deepEqual(await send(true, wide!), [{ cameraId: wide!.id, ok: false, message: 'This camera hasn’t reported a post processor priority', later: true }]);
     assert.equal(network.commands.length, 0);
     // What every camera on RCP 76-108 reported (Dec 7 2026): 4, the post processor first.
     network.send('unit/a/camhead/status/volatile/proc_priority', '4', true);
@@ -2014,6 +2014,33 @@ test('Camera Priority from Camera Configuration sets each camera’s proc_priori
     const both = await send(true, wide!, tight!);
     assert.deepEqual(both.map(result => [result.ok, result.message]), [[false, 'The camera hasn’t reported the new priority'], [false, 'The camera hasn’t reported the new priority']]);
     assert.deepEqual(sent().slice(-2).sort(), [['unit/a/camhead/action/set/proc_priority', '1'], ['unit/b/camhead/action/set/proc_priority', '0']]);
+  } finally { await s.close(); }
+});
+
+test('a Camera Priority chosen before a camera is online is put on it when it reports in, once, and the panel may change it after', async () => {
+  const s = await fleet();
+  try {
+    const network = s.networks[0]!;
+    await eventually(() => s.sessions[0]?.snapshot().phase === 'ready');
+    const [wide, tight] = s.plan.cameras.filter(row => row.device === s.ids[0]);
+    const sent = () => network.commands.map(command => [command.topic, command.value]);
+    // Chosen while neither camera has reported a priority: saved with the plan, and nothing is sent.
+    const current = await s.f.repository.read(s.f.signal);
+    await s.f.call('save-plan', { revision: current.revision, plan: { ...current.plan, cameras: current.plan.cameras.map(row => row.id === wide!.id ? { ...row, priority: 'camera' } : row.id === tight!.id ? { ...row, priority: 'post' } : row) } });
+    await delay(100);
+    assert.deepEqual(sent(), []);
+    // Wide comes up with the post processor first: it is given the camera first. Tight is already as chosen.
+    network.send('unit/a/camhead/status/persist/proc_priority', '4', true);
+    network.send('unit/b/camhead/status/persist/proc_priority', '4', true);
+    await eventually(() => network.commands.length > 0);
+    await delay(100);
+    assert.deepEqual(sent(), [['unit/a/camhead/action/set/proc_priority', '0']]);
+    // The operator puts the post processor first on the panel afterwards: Hubble leaves it.
+    network.send('unit/a/camhead/status/persist/proc_priority', '0', true);
+    network.send('unit/a/camhead/status/persist/proc_priority', '4', true);
+    await eventually(() => s.sessions[0]!.cameraObservations().some(camera => camera.address === 'unit/a' && camera.procPriority === 4));
+    await delay(100);
+    assert.equal(network.commands.length, 1);
   } finally { await s.close(); }
 });
 

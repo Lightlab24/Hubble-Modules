@@ -81,17 +81,48 @@ test('Devices, Camera Configuration and the REMI Matrix are one tab, with the ca
   await expect(f.locator('[data-part-head="cameras"]').getByRole('heading', { name: /^Cameras/ })).toBeVisible();
   await expect(f.locator('[data-action="toggle-part"][data-part="devices"]')).toHaveAttribute('aria-controls', 'hc-part-devices');
   await expect(f.locator('#hc-part-devices')).toHaveAttribute('data-role', 'device-sheet');
-  // One toolbar: the camera count, finding devices, and what reaches them.
+  // Each tool is on the line of what it acts on (Dec 14, 2026). The toolbar: what reaches every controller, and the
+  // page's text size.
   const toolbar = f.locator('#hc-setup > [data-hubble-strip="toolbar"]');
-  await expect(toolbar.getByRole('combobox', { name: 'Network range', exact: true })).toBeVisible();
-  await expect(toolbar.locator('[data-action="scan"]')).toBeVisible();
   await expect(toolbar.locator('[data-action="refresh-all"]')).toBeVisible();
+  await expect(toolbar.locator('[data-action="toggle-pending-sends"]')).toBeVisible();
   await expect(toolbar.locator('[data-action="send-all-pending-quick"]')).toBeVisible();
-  // The devices' own tools are on the Devices line.
+  await expect(toolbar.getByRole('button', { name: 'Increase text size' })).toBeVisible();
+  for (const gone of ['[data-action="scan"]', '[data-role="scan-range"]', '[data-control="camera-count"]', '[data-action="delete-controller"]', '[data-action="clear-workspace"]', '[role="radiogroup"]'])
+    await expect(toolbar.locator(gone), gone).toHaveCount(0);
+  // The Cameras line: how many, how their sheet looks, what deletes.
+  const camerasTools = f.locator('[data-part-head="cameras"]');
+  await expect(camerasTools.getByRole('button', { name: 'Increase Cameras', exact: true })).toBeVisible();
+  await expect(camerasTools.getByRole('radiogroup', { name: 'Layout', exact: true })).toBeVisible();
+  await expect(camerasTools.getByRole('button', { name: 'Zoom in' })).toBeVisible();
+  await expect(camerasTools.locator('[data-action="delete-controller"]')).toBeVisible();
+  await expect(camerasTools.locator('[data-action="clear-workspace"]')).toBeVisible();
+  // The Devices line: finding and adding devices, how they are shown, what clears.
   const line = f.locator('[data-part-head="devices"]');
-  await expect(line.getByRole('combobox', { name: 'Filter the sheet by device', exact: true })).toBeVisible();
+  await expect(line.getByRole('combobox', { name: 'Network range', exact: true })).toBeVisible();
+  await expect(line.getByRole('combobox', { name: 'Discovery method', exact: true })).toBeVisible();
+  await expect(line.locator('[data-action="scan"]')).toBeVisible();
+  await expect(line.locator('[data-action="toggle-saved-devices"]')).toBeVisible();
   await expect(line.locator('[data-action="add-lan"]')).toBeVisible();
+  await expect(line.getByRole('radiogroup', { name: 'View', exact: true })).toBeVisible();
   await expect(line.locator('[data-action="review-setup-clear"]')).toBeVisible();
+  // The Show list filtered nothing on this sheet, so it is not on the line.
+  await expect(line.getByRole('combobox', { name: 'Filter the sheet by device', exact: true })).toBeHidden();
+  // By controller is Devices' other view: each controller with the cameras on it. The line goes with it, the list's own
+  // tools are put away and Expand all takes their place; Device list brings the cameras and the list back.
+  await pickChoice(line, 'View', 'By controller');
+  await expect(f.locator('#hc-cameras')).toBeVisible();
+  await expect(f.locator('#hc-cameras [data-part-head="devices"]')).toBeVisible();
+  await expect(line.locator('[data-action="scan"]')).toBeVisible();
+  await expect(line.locator('[data-action="toggle-all-controllers"]')).toBeVisible();
+  await expect(line.locator('[data-action="add-lan"]')).toBeHidden();
+  await expect(f.locator('[data-controller="' + MASTER + '"]')).toBeVisible();
+  await pickChoice(line, 'View', 'Device list');
+  await expect(f.locator('#hc-setup [data-part-head="devices"]')).toBeVisible();
+  await expect(line.locator('[data-action="toggle-all-controllers"]')).toBeHidden();
+  await expect(line.locator('[data-action="add-lan"]')).toBeVisible();
+  await expect(setup(f)).toBeVisible();
+  await expect(devices(f)).toBeVisible();
   // The camera sheet's lanes, REMI among them, and its columns as the page names them.
   expect(await lanes(f)).toEqual(['camera', 'controller', 'remi', 'control', 'lens', 'iris', 'zoom', 'focus', 'sync']);
   const heads = (await setup(f).locator('thead').allInnerTexts()).join(' ');

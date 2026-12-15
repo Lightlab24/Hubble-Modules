@@ -41,7 +41,7 @@ async function open(page: Page, request: APIRequestContext, data: Record<string,
 }
 async function showMatrix(f: FrameLocator) {
   await f.locator('[data-tab="setup"]').click();
-  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'All cameras');
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'Device list');
   await expect(matrix(f).locator('[role="checkbox"]').first()).toBeVisible();
 }
 // The matrix's Delete still marks a camera for Pending sends. A row's bin clears it from its controller at once.
@@ -268,7 +268,7 @@ test('Configuration can switch to the sheets of each controller, its tab comes b
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await page.reload();
   await expect(segmentChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller')).toHaveAttribute('aria-checked', 'true');
-  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'All cameras');
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'Device list');
   await expect(matrix(f).locator('tbody tr[data-id]')).toHaveCount(2);
 });
 

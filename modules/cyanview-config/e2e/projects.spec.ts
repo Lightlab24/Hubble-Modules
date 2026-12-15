@@ -338,7 +338,7 @@ const cameraCount = async (request: APIRequestContext, serial: string) => (await
 const addressesOn = async (request: APIRequestContext, serial: string) => Object.values(((await fleet(request)).find(device => device.config.Product.Serial === serial)!.config as unknown as { IP: Record<string, { IP: string }> }).IP).map(row => row.IP);
 async function showMatrix(f: FrameLocator) {
   await f.locator('[data-tab="setup"]').click();
-  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'All cameras');
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'Device list');
   await expect(matrix(f).locator('table[role="grid"]')).toBeVisible();
 }
 

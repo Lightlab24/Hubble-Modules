@@ -36,6 +36,8 @@ const GROUP_RESTORE_WAIT_MS = 1500, GROUP_SETTLE_MS = 150, GROUP_RECHECK_MS = 10
 // Camera 1 on RCP 1 reported each ND change about 65 ms after the command (Nov 18 2026). This leaves room for a slow path.
 const ND_CONFIRM_MS = 5000;
 const DEFAULT_PRIORITY_WAIT_MS = 120_000;
+/** The Camera Priority chosen for one camera in the plan, or null when none was. */
+const wantedPriority = (row: unknown): 'camera' | 'post' | null => { const value = object(row).priority; return value === 'camera' || value === 'post' ? value : null; };
 /** Camera Priority for a camera Hubble adds, from the plan's Defaults: post, camera or keep. */
 const cameraPriorityDefault = (plan: unknown): 'post' | 'camera' | 'keep' => {
   const value = object(object(object(plan).defaults).camera).priority;
@@ -207,6 +209,7 @@ export class CameraControl {
     for (const id of this.results.keys()) if (!cameras.has(id)) this.results.delete(id);
     this.selection.setPlan(plan);
     this.applyDefaultPriority();
+    this.applyWantedPriority();
   }
   /** True once a controller's MQTT link has been tried and isn't up. False while it is up, untried or not watched. */
   controllerDown(deviceId: string): boolean {
@@ -341,16 +344,18 @@ export class CameraControl {
   async setCameraPriority(items: readonly { cameraId: string; cameraFirst: boolean }[], signal: AbortSignal) {
     const results = await Promise.all(items.map(async ({ cameraId, cameraFirst }) => {
       const fail = (text: string) => ({ cameraId, ok: false, message: text.slice(0, 256) });
+      // Not here to be told yet: what was chosen for it is kept, and it is given it when it reports in (applyWantedPriority).
+      const later = (text: string) => ({ ...fail(text), later: true });
       const row = this.plan.cameras.find(item => item.id === cameraId);
       if (!row) return fail('That camera isn’t in the project');
-      if (!this.appliedRow(row)) return fail('Send this camera’s number first');
+      if (!this.appliedRow(row)) return later('Send this camera’s number first');
       const session = this.sessions.get(String(row.device));
-      if (!session || session.snapshot().phase !== 'ready') return fail('Its controller isn’t connected');
+      if (!session || session.snapshot().phase !== 'ready') return later('Its controller isn’t connected');
       try {
         const target = session.captureCamera(Number(row.number), String(row.elementKey ?? ''));
-        if (target.observation.online !== true) return fail('Camera offline');
+        if (target.observation.online !== true) return later('Camera offline');
         const now = target.observation.procPriority;
-        if (now === null) return fail('This camera hasn’t reported a post processor priority');
+        if (now === null) return later('This camera hasn’t reported a post processor priority');
         const value = cameraFirst ? now & ~(PROC_CAMERA_FIRST | PROC_USE_POST) : now | PROC_CAMERA_FIRST;
         await session.setProcPriority(target, value, signal);
         if (!await this.priorityReported(session, target, value, signal)) return fail('The camera hasn’t reported the new priority');
@@ -377,6 +382,8 @@ export class CameraControl {
     for (const [id, until] of [...this.defaultPriority]) {
       if (wanted === 'keep' || Date.now() > until) { this.defaultPriority.delete(id); continue; }
       const row = this.plan.cameras.find(item => item.id === id);
+      // A priority chosen for the camera itself is what it gets (applyWantedPriority), not the default.
+      if (row && wantedPriority(row)) { this.defaultPriority.delete(id); continue; }
       if (!row || !this.appliedRow(row)) continue;
       const session = this.sessions.get(String(row.device));
       if (!session || session.snapshot().phase !== 'ready') continue;
@@ -392,6 +399,47 @@ export class CameraControl {
         () => this.context.log({ level: 'info', stage: 'camera-priority', message: `Defaults: ${wanted === 'camera' ? 'camera' : 'post processor'} priority for new ${where}` }),
         error => this.context.log({ level: 'error', stage: 'camera-priority', message: `Defaults: Camera Priority for new ${where} not set: ${message(error)}`.slice(0, 500) }));
     }
+  }
+  /** The priority each camera was last checked against while its controller has been connected and the camera online. */
+  private priorityChecked = new Map<string, 'camera' | 'post'>();
+  /**
+   * The Camera Priority chosen for a camera in the plan (its row's `priority`, asked Dec 14, 2026: "we should be able to
+   * set up priority before the cameras are online or not ... and when we connect to the RCP we should check that status
+   * and change it if need be"). Each camera is checked once when its controller is connected and it reports its
+   * priority: one that differs is sent the chosen priority, with its other bits as the camera has them. It is not
+   * checked again until the controller or the camera has been away, so a priority changed on the panel since is left
+   * as the operator set it.
+   */
+  private applyWantedPriority() {
+    if (this.stopped) return;
+    const rows = new Set<string>();
+    for (const row of this.plan.cameras) {
+      const wanted = wantedPriority(row);
+      rows.add(row.id);
+      if (!wanted || !this.appliedRow(row)) { this.priorityChecked.delete(row.id); continue; }
+      const session = this.sessions.get(String(row.device));
+      if (!session || session.snapshot().phase !== 'ready') { this.priorityChecked.delete(row.id); continue; }
+      let target: CyanViewCameraTarget;
+      try { target = session.captureCamera(Number(row.number), String(row.elementKey ?? '')); } catch { this.priorityChecked.delete(row.id); continue; }
+      const now = target.observation.procPriority;
+      if (target.observation.online !== true || now === null) { this.priorityChecked.delete(row.id); continue; }
+      // Already checked on this connection: a choice made since is sent by the page that made it (setCameraPriority),
+      // which says how it went, so it is only noted here.
+      const checked = this.priorityChecked.has(row.id);
+      this.priorityChecked.set(row.id, wanted);
+      if (checked) continue;
+      const value = wanted === 'camera' ? now & ~(PROC_CAMERA_FIRST | PROC_USE_POST) : now | PROC_CAMERA_FIRST;
+      if (value === now) continue;
+      const where = `camera ${String(row.number)} on ${String(row.device)}`;
+      void session.setProcPriority(target, value).then(
+        () => this.context.log({ level: 'info', stage: 'camera-priority', message: `${wanted === 'camera' ? 'Camera' : 'Post processor'} priority, as chosen, for ${where}` }),
+        error => {
+          // Not set: it is tried again the next time the camera reports.
+          this.priorityChecked.delete(row.id);
+          this.context.log({ level: 'error', stage: 'camera-priority', message: `Camera Priority for ${where} not set: ${message(error)}`.slice(0, 500) });
+        });
+    }
+    for (const id of this.priorityChecked.keys()) if (!rows.has(id)) this.priorityChecked.delete(id);
   }
   private async priorityReported(session: RcpSession, target: CyanViewCameraTarget, value: number, signal: AbortSignal) {
     const deadline = Date.now() + (this.options.ndConfirmMs ?? ND_CONFIRM_MS);
@@ -460,7 +508,7 @@ export class CameraControl {
       const definition = { connectionId: device.id, name: device.name, serial: device.serial,
         host: mqttHost(device), fallbackHost: mqttFallback(device), port: 1883, requestTimeoutMs: 3000 };
       const id = device.id;
-      const changed = () => { this.recording.notify(); this.watchCameraSet(id); this.schedule(); this.applyDefaultPriority(); };
+      const changed = () => { this.recording.notify(); this.watchCameraSet(id); this.schedule(); this.applyDefaultPriority(); this.applyWantedPriority(); };
       session = this.options.session?.(definition, changed) ?? new RcpSession(definition, changed);
       this.sessions.set(device.id, session);
       this.settleCameraWatch(id);

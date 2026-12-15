@@ -73,7 +73,8 @@ test('no lane of the camera sheet is wider minimized than open, with one narrow 
   await drawn(f);
   const report: string[] = [], wider: string[] = [];
   for (const zoomPresses of [0, 2, -3]) {
-    const strip = f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"]').first();
+    // The camera sheet's zoom is on the Cameras line (0.10.0), not in the toolbar.
+    const strip = f.locator('.cv-part-head[data-part-head="cameras"]');
     const press = (back: boolean) => strip.getByRole('button', { name: (zoomPresses > 0) !== back ? 'Zoom in' : 'Zoom out', exact: true });
     for (let index = 0; index < Math.abs(zoomPresses); index++) await press(false).click();
     const zoom = await grid(f).evaluate(element => Number((element as HTMLElement).style.zoom || 1));

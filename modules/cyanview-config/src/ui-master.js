@@ -54,12 +54,16 @@
       sent: working.filter(camera => camera.masterAuto === true && camera.device !== '' && wantedRoute(camera).source !== next && masterOf(wantedRoute(camera), camera.remiMaster) !== next),
     };
   }
-  // Cameras added to the master: one with no controller gets the master as its Source, and one on a RIO or its own
+  // Cameras added to the master: one with no controller, planned or here, gets the master as its Source, and one on a RIO or its own
   // RCP with no Master RCP of its own gets the project's. Everything is staged as if it had been typed.
   function autoAddEdits() {
     const master = masterController(), edits = [];
     for (const camera of workingCameras()) {
       const wanted = wantedRoute(camera);
+      // A camera planned on a RIO or RCP that isn't here yet keeps it (asked Dec 14, 2026: "if you have RIOs planned on
+      // cameras and you turn that on, it shouldn't reconfigure that"). The master is set ahead for it instead
+      // (presetAutoMaster), so it is added to the master through REMI when its device connects.
+      if (!wanted.source && cameraBlankDevice(camera)) continue;
       if (!wanted.source) { if (camera.followMaster !== true) edits.push({ rowId: camera.id, columnId: 'source', value: MASTER_SOURCE }); }
       else if (master && wanted.source !== master.id && !masterOf(wanted, camera.remiMaster)) edits.push({ rowId: camera.id, columnId: 'remiMaster', value: master.id, auto: true });
     }
