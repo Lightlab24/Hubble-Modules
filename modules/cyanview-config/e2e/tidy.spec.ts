@@ -195,7 +195,7 @@ test('⌘+, ⌘− and ⌘0 are not the page’s: every sheet keeps its text siz
   await expect(f.getByText(/^Text size/)).toHaveCount(0);
   expect((await (await request.get('/__inspect')).json()).planSaves).toBe(saves);
   // Configuration has two sheets, so two zoom controls: the cameras' on the toolbar and the devices' on the Devices line.
-  const zooms = [f.locator('#hc-setup [data-hubble-strip="toolbar"] [data-sheet-zoom="__camera-setup__"]'), f.locator('#hc-setup .cv-part-head[data-part-head="devices"] [data-sheet-zoom="devices"]')];
+  const zooms = [f.locator('#hc-setup .cv-part-head[data-part-head="cameras"] [data-sheet-zoom="__camera-setup__"]'), f.locator('#hc-setup .cv-part-head[data-part-head="devices"] [data-sheet-zoom="devices"]')];
   for (const zoom of zooms) {
     await expect(zoom).toHaveAttribute('role', 'group');
     await expect(zoom).toHaveAttribute('aria-label', 'Zoom');

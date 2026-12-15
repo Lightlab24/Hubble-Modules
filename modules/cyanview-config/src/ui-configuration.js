@@ -194,8 +194,6 @@
     const clearing = action('review-setup-clear')?.closest('[data-hubble-group]');
     clearing?.prepend(divider());
     devicesHead.append(...[$('scan-bar'), found, adding, undoRemoval ? group('devices-undo', undoRemoval) : null, shown, devicesSize, clearing].filter(Boolean));
-    // What keeps each line's tools clear of the Not sent panel while it is open (guide-layout.css).
-    for (const head of [camerasHead, devicesHead]) head.insertAdjacentHTML('beforeend', '<span class="cv-part-end" aria-hidden="true"></span>');
     // By controller's own toolbar is the page's too: with View and Expand all on the Devices line, what is left at its
     // start (an undo that shows only after a removal) goes with its commands, so they begin where Configuration's do.
     const sheetsStrip = root.querySelector('#hc-cameras .cv-strip'), sheetsStart = sheetsStrip?.querySelector(':scope > [data-strip="start"]');

@@ -64,7 +64,9 @@ test('the text size is in the toolbar of each tab with a sheet, left of its zoom
     if (view) await pickChoice(panel(f), 'View', view);
     await expect(control(f)).toHaveCount(1);
     await expect(shown(f)).toHaveText('13');
-    if (view !== 'By controller') {
+    // Configuration's zoom is its cameras' own, on the Cameras line (Dec 14, 2026); the page's text size is the toolbar's.
+    if (name === 'setup' && !view) await expect(f.locator('#hc-setup [data-part-head="cameras"] [data-sheet-zoom="__camera-setup__"]')).toBeVisible();
+    if (name === 'panel') {
       await expect(control(f).locator('xpath=following-sibling::*[1]')).toHaveAttribute('data-sheet-zoom', /./);
       const size = (await control(f).boundingBox())!, zoom = (await control(f).locator('xpath=following-sibling::*[1]').boundingBox())!;
       expect(Math.abs((size.y + size.height / 2) - (zoom.y + zoom.height / 2))).toBeLessThanOrEqual(1);
@@ -262,7 +264,7 @@ test('a press draws the sheet on screen in its own task and the sheets out of si
 });
 
 // The open tab's toolbar: each control that overlaps another, or runs past the toolbar's edge.
-const toolbarClashes = (f: FrameLocator) => strip(f).evaluate(toolbar => {
+const toolbarClashes = (f: FrameLocator, bar: Locator = strip(f)) => bar.evaluate(toolbar => {
   const box = toolbar.getBoundingClientRect(), clashes: string[] = [];
   const controls = [...toolbar.querySelectorAll('button, select, input, output, [role="radiogroup"]')].filter(element => element.getClientRects().length && element.getBoundingClientRect().width > 0);
   const leaves = controls.filter(element => !controls.some(other => other !== element && element.contains(other)));
@@ -287,8 +289,10 @@ for (const scrollbars of ['hidden', 'classic'] as const) test('with ' + scrollba
       await page.setViewportSize({ width: 1600, height: 1100 });
       await tab(f, name);
       if (view) await pickChoice(panel(f), 'View', view);
-      // Beside the zoom, the two alone in their group, as FS-HDR's zoom is.
-      if (view !== 'By controller') {
+      // Beside the zoom, the two alone in their group, as FS-HDR's zoom is. Configuration's text size is alone in its
+      // group, its sheets' zooms being on their own lines.
+      if (name === 'setup' && !view) await expect(control(f).locator('xpath=..').locator(':scope > *')).toHaveCount(1);
+      if (name === 'panel') {
         const group = control(f).locator('xpath=..');
         await expect(group).toHaveAttribute('data-hubble-group', '');
         await expect(group.locator(':scope > *')).toHaveCount(2);
@@ -297,6 +301,9 @@ for (const scrollbars of ['hidden', 'classic'] as const) test('with ' + scrollba
       for (const width of [720, 680, 640, 600]) {
         await page.setViewportSize({ width, height: 1100 });
         await expect.poll(() => toolbarClashes(f), { message: name + (view ? ' ' + view : '') + ' at ' + width + 'px' }).toEqual([]);
+        // The Cameras and Devices lines hold their own tools, and wrap them as the toolbar does.
+        if (name === 'setup') for (const line of await panel(f).locator('.cv-part-head:visible').all())
+          await expect.poll(() => toolbarClashes(f, line), { message: 'a part line of ' + name + (view ? ' ' + view : '') + ' at ' + width + 'px' }).toEqual([]);
       }
     }
   } finally { await browser?.close(); }

@@ -1987,7 +1987,7 @@ test('Camera Priority from Camera Configuration sets each camera’s proc_priori
     const [wide, tight] = s.plan.cameras.filter(row => row.device === s.ids[0]);
     const send = async (cameraFirst: boolean, ...rows: RecordValue[]) => object(await s.f.call('camera-priority-send', { items: rows.map(row => ({ cameraId: row.id, cameraFirst })) })).results as { cameraId: string; ok: boolean; message: string }[];
     // A camera that reports no priority is sent nothing.
-    assert.deepEqual(await send(true, wide!), [{ cameraId: wide!.id, ok: false, message: 'This camera hasn’t reported a post processor priority' }]);
+    assert.deepEqual(await send(true, wide!), [{ cameraId: wide!.id, ok: false, message: 'This camera hasn’t reported a post processor priority', later: true }]);
     assert.equal(network.commands.length, 0);
     // What every camera on RCP 76-108 reported (Dec 7 2026): 4, the post processor first.
     network.send('unit/a/camhead/status/volatile/proc_priority', '4', true);

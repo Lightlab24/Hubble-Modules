@@ -174,10 +174,9 @@
 /* The Devices line goes with the view that is open (placeDevicesHead, ui-configuration.js). Under By controller there is
    nothing for its fold to fold; it keeps its place, so the name does not move as the view changes. */
 #cyanview-design .cv-part-head[data-devices-view="controllers"] > [data-action="toggle-part"] { visibility: hidden; }
-/* The Not sent panel lies over the right of the work area (Hubble's side panel, 320px). A part's line ends clear of
-   it, so its tools (Delete camera, Clear workspace, the devices' zoom) can still be reached while it is open: the line's
-   last piece is an empty one of the page's own that takes the panel's width then (the line's padding is Hubble's). */
-#cyanview-design .cv-part-head > .cv-part-end { display: none; }
-#cyanview-design .cv-work:has(> [data-hubble-side-panel]) .cv-part-head > .cv-part-end { display: block; flex: 0 0 302px; height: 1px; }
+/* The Not sent panel lies over the right of the work area (Hubble's side panel, 320px). A part's line stops at its
+   edge while it is open, so its tools (View, Delete camera, Clear workspace, the devices' zoom) wrap clear of it and can
+   still be reached. A margin, since the line's padding is Hubble's. */
+#cyanview-design .cv-work:has(> [data-hubble-side-panel]) .cv-part-head { margin-inline-end: 320px; }
 /* The camera count is beside the Cameras name, which is its label: the stepper's own is kept for screen readers alone. */
 #cyanview-design .cv-part-head > [data-strip="start"] .hubble-control-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

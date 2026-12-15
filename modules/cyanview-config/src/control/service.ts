@@ -344,16 +344,18 @@ export class CameraControl {
   async setCameraPriority(items: readonly { cameraId: string; cameraFirst: boolean }[], signal: AbortSignal) {
     const results = await Promise.all(items.map(async ({ cameraId, cameraFirst }) => {
       const fail = (text: string) => ({ cameraId, ok: false, message: text.slice(0, 256) });
+      // Not here to be told yet: what was chosen for it is kept, and it is given it when it reports in (applyWantedPriority).
+      const later = (text: string) => ({ ...fail(text), later: true });
       const row = this.plan.cameras.find(item => item.id === cameraId);
       if (!row) return fail('That camera isn’t in the project');
-      if (!this.appliedRow(row)) return fail('Send this camera’s number first');
+      if (!this.appliedRow(row)) return later('Send this camera’s number first');
       const session = this.sessions.get(String(row.device));
-      if (!session || session.snapshot().phase !== 'ready') return fail('Its controller isn’t connected');
+      if (!session || session.snapshot().phase !== 'ready') return later('Its controller isn’t connected');
       try {
         const target = session.captureCamera(Number(row.number), String(row.elementKey ?? ''));
-        if (target.observation.online !== true) return fail('Camera offline');
+        if (target.observation.online !== true) return later('Camera offline');
         const now = target.observation.procPriority;
-        if (now === null) return fail('This camera hasn’t reported a post processor priority');
+        if (now === null) return later('This camera hasn’t reported a post processor priority');
         const value = cameraFirst ? now & ~(PROC_CAMERA_FIRST | PROC_USE_POST) : now | PROC_CAMERA_FIRST;
         await session.setProcPriority(target, value, signal);
         if (!await this.priorityReported(session, target, value, signal)) return fail('The camera hasn’t reported the new priority');

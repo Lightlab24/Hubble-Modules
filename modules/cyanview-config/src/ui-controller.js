@@ -5180,7 +5180,9 @@ prepareSpreadsheetRuntime();
     const putBack = ids => { for (const camera of cameras) if (ids.includes(camera.id) && camera.priority === wanted) { if (before.get(camera.id) === undefined) delete camera.priority; else camera.priority = before.get(camera.id); } remember(); };
     for (const camera of rows) camera.priority = wanted;
     remember();
-    rows = rows.filter(camera => !!camera.elementKey && cameraPriorityReported(camera) !== null);
+    // Whether a camera is reporting is the control service's to say (this page's reading of it can be a moment old), so
+    // every camera that is on a controller is asked for; one that is not here yet answers `later` and keeps the choice.
+    rows = rows.filter(camera => !!camera.elementKey);
     if (!rows.length) { paintCameraPriority(); return; }
     if (!moduleBridge || moduleBridge.preview) { paintCameraPriority(); toast('Sample data does not send commands to equipment'); return; }
     for (const camera of rows) cameraPriorityDrafts.set(camera.id, wanted);
@@ -5188,11 +5190,12 @@ prepareSpreadsheetRuntime();
     paintCameraPriority();
     try {
       const reply = await moduleBridge.cameraPriority(rows.map(camera => ({ cameraId: camera.id, cameraFirst })));
-      const results = Array.isArray(reply?.results) ? reply.results : [], failed = results.filter(result => !result.ok);
+      const results = Array.isArray(reply?.results) ? reply.results : [], failed = results.filter(result => !result.ok && !result.later), later = results.filter(result => !result.ok && result.later).length;
       if (failed.length) putBack(failed.map(result => result.cameraId));
-      const done = rows.length - failed.length, what = cameraFirst ? 'Camera has priority' : 'Post has priority';
+      if (!failed.length && later === rows.length) return;
+      const done = rows.length - failed.length - later, what = cameraFirst ? 'Camera has priority' : 'Post has priority';
       const named = id => { const camera = cameras.find(row => row.id === id); return camera ? 'camera ' + camera.number : 'a camera'; };
-      (failed.length ? failureToast : toast)((done ? what + ' on ' + (rows.length === 1 ? named(rows[0].id) : done + (done === 1 ? ' camera' : ' cameras')) : 'Priority not changed') +
+      (failed.length ? failureToast : toast)((done ? what + ' on ' + (rows.length - later === 1 ? named(results.find(result => result.ok)?.cameraId ?? rows[0].id) : done + (done === 1 ? ' camera' : ' cameras')) : 'Priority not changed') +
         (failed.length ? ' · ' + (failed.length === 1 ? named(failed[0].cameraId) + ': ' + failed[0].message : failed.length + ' not set: ' + [...new Set(failed.map(result => result.message))].slice(0, 2).join(', ')) : ''));
     } catch (error) {
       putBack(rows.map(camera => camera.id));
@@ -13048,8 +13051,6 @@ prepareSpreadsheetRuntime();
     const clearing = action('review-setup-clear')?.closest('[data-hubble-group]');
     clearing?.prepend(divider());
     devicesHead.append(...[$('scan-bar'), found, adding, undoRemoval ? group('devices-undo', undoRemoval) : null, shown, devicesSize, clearing].filter(Boolean));
-    // What keeps each line's tools clear of the Not sent panel while it is open (guide-layout.css).
-    for (const head of [camerasHead, devicesHead]) head.insertAdjacentHTML('beforeend', '<span class="cv-part-end" aria-hidden="true"></span>');
     // By controller's own toolbar is the page's too: with View and Expand all on the Devices line, what is left at its
     // start (an undo that shows only after a removal) goes with its commands, so they begin where Configuration's do.
     const sheetsStrip = root.querySelector('#hc-cameras .cv-strip'), sheetsStart = sheetsStrip?.querySelector(':scope > [data-strip="start"]');
