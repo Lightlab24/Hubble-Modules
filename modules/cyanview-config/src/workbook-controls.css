@@ -139,22 +139,19 @@
 #cyanview-design .hc-grid[data-device-sheet] .hc-device-section-link { margin-left: 12px; }
 /* Defaults (0.1.105). */
 #cyanview-design .hc-defaults-intro { margin: 4px 0 0; max-width: 1100px; color: var(--hubble-text-secondary); font-size: 12px; line-height: 1.6; }
+/* Defaults' sheets (ui-defaults.js): a table is as wide as its columns, a lane on its sheet as the other sheets' are, and
+   a line's words about a pattern that is wrong sit side by side on it. */
+#cyanview-design .hc-defaults-table { min-width: 0; }
+#cyanview-design .hc-defaults-problem { display: inline-flex; flex-wrap: wrap; gap: 0 var(--hubble-space-3); }
+#cyanview-design .hc-defaults-check { display: inline-flex; align-items: center; gap: var(--hubble-space-3); font-size: var(--hubble-text-size-small); color: var(--hubble-text); }
+#cyanview-design .cv-defaults-fields [data-defaults-field="camera:name"], #cyanview-design .cv-defaults-fields [data-defaults-field="camera:ip"] { width: 200px; }
+#cyanview-design .cv-defaults-fields [data-defaults-field="camera:login"] { width: 120px; }
+#cyanview-design .hc-feedback-empty { margin: 0; padding: var(--hubble-lane-gap); font-size: var(--hubble-text-size-small); }
+#cyanview-design .hc-feedback-add [data-hubble-field] { width: 220px; }
 #cyanview-design .hc-defaults-code { font-family: var(--hc-mono, ui-monospace, monospace); font-size: 11.5px; color: var(--hubble-text); }
-#cyanview-design .hc-defaults-section { margin-top: 20px; }
-#cyanview-design .hc-defaults-heading { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; }
-#cyanview-design .hc-defaults-heading h4 { margin: 0; font-size: 13px; font-weight: 600; color: var(--hubble-text); }
-#cyanview-design .hc-defaults-heading span { color: var(--hubble-text-secondary); font-size: 12px; }
-#cyanview-design .hc-defaults-table { width: 100%; table-layout: fixed; }
 #cyanview-design .hc-defaults-table .hc-defaults-remove { padding: 0; text-align: center; }
-#cyanview-design .hc-defaults-fields { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 26px; margin: 0 0 12px; }
-#cyanview-design .hc-defaults-field { display: flex; flex-direction: column; gap: 6px; font-size: 11px; color: var(--hubble-text-secondary); }
-#cyanview-design .hc-defaults-field [data-hubble-field] { width: 240px; }
-#cyanview-design .hc-defaults-under { display: flex; gap: 6px; align-items: center; min-height: 20px; }
-#cyanview-design .hc-defaults-check { display: flex; align-items: center; gap: 8px; margin-top: 24px; font-size: 12px; color: var(--hubble-text); }
-#cyanview-design .hc-defaults-chips { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11px; color: var(--hubble-text-secondary); }
 
 /* Rename cameras to this pattern (ui-defaults.js): a button under the Camera name box, the review it opens, and the line Undo is on. */
-#cyanview-design .hc-defaults-renamed { display: flex; align-items: center; gap: 10px; margin: -4px 0 12px; font-size: 12px; color: var(--hubble-text); }
 #cyanview-design .hc-rename-review .hc-modal-body { max-height: min(560px, 70vh); }
 #cyanview-design .hc-rename-all { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; padding: 0 12px; font-size: 12px; color: var(--hubble-text-secondary); cursor: pointer; }
 #cyanview-design .hc-rename-list { display: grid; border: 1px solid var(--hubble-line-strong); border-radius: 8px; overflow: hidden; }
@@ -164,8 +161,6 @@
 #cyanview-design .hc-rename-names { flex-wrap: nowrap; min-width: 0; font-size: 12.5px; }
 #cyanview-design .hc-rename-names > span { overflow: hidden; text-overflow: ellipsis; white-space: pre; }
 #cyanview-design .hc-rename-names svg { flex: none; width: 14px; height: 14px; color: var(--hubble-text-secondary); }
-#cyanview-design .hc-defaults-actions { display: flex; align-items: center; gap: 14px; margin-top: 8px; font-size: 12px; }
-#cyanview-design .hc-defaults-problem { display: flex; flex-direction: column; gap: 2px; min-height: 18px; margin: 6px 0 0; font-size: 12px; line-height: 18px; }
 #cyanview-design .hc-defaults-warning { color: var(--hubble-warning); }
 #cyanview-design [data-role="device-sheet"]:focus-visible { outline: none; }
 /* The Devices sheet as lanes (data-hubble-lanes on it, module-spreadsheet-lanes-v1). Hubble draws the plane, the dividers
@@ -190,10 +185,6 @@
 #cyanview-design .hc-feedback-looks:hover .hc-feedback-segments, #cyanview-design .hc-feedback-looks:focus-visible .hc-feedback-segments { outline: 2px solid var(--hubble-focus); outline-offset: 1px; }
 #cyanview-design [data-defaults-table="feedback"] td.hc-feedback-radio { text-align: center; }
 #cyanview-design .hc-feedback-table [data-hubble-field] { width: 100%; }
-#cyanview-design .hc-feedback-empty { margin: 0; padding: 10px 0; font-size: 12px; }
-#cyanview-design .hc-feedback-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
-#cyanview-design .hc-feedback-add [data-hubble-field] { width: 220px; }
-#cyanview-design .hc-feedback-add .hc-muted { font-size: 12px; }
 
 /* Text a person copies out: serials, addresses, firmware versions and what a device answered, where
    they are plain text. Hubble's stylesheet turns highlighting off for the rest of the page. Cells of
@@ -279,7 +270,6 @@
    at the end of the line beneath it; and the page's text size, left of the zoom in a tab's toolbar (ui-text-size.js).
    Hubble draws what is in them. */
 #cyanview-design :is(.cv-sheet-zoom, .cv-text-size) { flex: 0 0 auto; }
-#cyanview-design :is(.hc-defaults-chips, .hc-defaults-actions) > .cv-sheet-zoom { margin-left: auto; }
 
 /* The box a camera's Source is, beside the device's name: Rio C6 (54-19) (ui-device-swap.js). */
 #cyanview-design .hc-grid[data-camera-device] .hc-choice-cell[data-later]::after { content: attr(data-later); margin-left: 6px; color: var(--hubble-text-secondary); font-size: 11px; white-space: nowrap; }

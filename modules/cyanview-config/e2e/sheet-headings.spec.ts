@@ -136,16 +136,27 @@ test('a sheet that scrolls only sideways in a list or a form stops a pan sideway
   expect(await list.evaluate(element => [getComputedStyle(element).overscrollBehaviorX, getComputedStyle(element).overscrollBehaviorY])).toEqual(['auto', 'contain']);
   expect(await f.locator('#hc-cameras').evaluate(element => [getComputedStyle(element).overscrollBehaviorX, getComputedStyle(element).overscrollBehaviorY])).toEqual(['auto', 'auto']);
 
-  // Defaults: a form with two tables, each in a box marked as its scroller; the tab stops a pan at its own end.
+  // Defaults: two sheets, each in a box of its own marked as its scroller, which never changes size with the sheet's
+  // zoom; the tab itself does not scroll, so it holds nothing. Until Dec 14, 2026 the tab was a form that scrolled as
+  // one, and a table's box grew as it zoomed.
   await f.locator('[data-tab="defaults"]').click();
   const tables = f.locator('#hc-defaults .hc-defaults-grid .hc-scroll');
   await expect(tables).toHaveCount(2);
   for (const box of await tables.all()) await expect(box).toHaveAttribute('data-hubble-sheet-scroll', '');
   const defaults = f.locator('#hc-defaults');
   await expect(defaults).not.toHaveAttribute('data-hubble-sheet-scroll');
-  await expect(defaults).toHaveAttribute('data-hubble-scrolls', 'y');
-  expect(await defaults.evaluate(element => [getComputedStyle(element).overscrollBehaviorX, getComputedStyle(element).overscrollBehaviorY])).toEqual(['auto', 'contain']);
-  expect(await scrollDownOver(page, tables.first(), defaults)).toBeGreaterThan(0);
+  expect(await defaults.evaluate(element => element.scrollHeight <= element.clientHeight)).toBe(true);
+  const devicesBox = tables.first(), camerasLine = f.locator('#hc-defaults-cameras');
+  const before = { box: await devicesBox.boundingBox(), line: await camerasLine.boundingBox() };
+  const zoomIn = f.locator('#hc-defaults [data-sheet-zoom="defaults-devices"]').getByRole('button', { name: 'Zoom in' });
+  for (let step = 0; step < 4; step += 1) await zoomIn.click();
+  await expect(f.locator('#hc-defaults [data-sheet-zoom="defaults-devices"]')).not.toContainText('100%');
+  expect(await devicesBox.boundingBox()).toEqual(before.box);
+  expect(await camerasLine.boundingBox()).toEqual(before.line);
+  // Zoomed, the sheet is larger than its box and scrolls in it both ways.
+  await expect(devicesBox).toHaveAttribute('data-hubble-sheet-scrolls', /x/);
+  expect(await devicesBox.evaluate(element => element.scrollHeight > element.clientHeight && element.scrollWidth > element.clientWidth)).toBe(true);
+  await f.locator('#hc-defaults [data-sheet-zoom="defaults-devices"] [data-hubble-sheet-zoom-reset]').click();
   expect(errors).toEqual([]);
 });
 
