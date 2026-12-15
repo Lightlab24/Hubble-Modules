@@ -1,8 +1,8 @@
 {
   "formatVersion": 2,
   "sequence": 81,
-  "issuedAt": "2026-12-15T15:54:29.345Z",
-  "expiresAt": "2027-06-13T15:54:29.560Z",
+  "issuedAt": "2026-12-15T15:57:45.547Z",
+  "expiresAt": "2027-06-13T15:57:45.756Z",
   "releases": [
     {
       "identity": {
@@ -56187,7 +56187,7 @@
       "bytes": 719119,
       "notes": "The FS-HDR page is rebuilt on Hubble's own sheets: Setup is the first worksheet tab, each section is a lane, and every settings sheet has a Master row for editing ticked channels together.\n\n- **Master row on every sheet.** The Master tab is gone. Each settings sheet has a Master row and a Master column of ticks, with its own selection and a Sync Master selection switch to share one. A saved Master tab becomes a settings sheet named Sheet 1.\n- **Hubble's look throughout.** Buttons, lanes, cell states, dialogs and toasts are Hubble's, and each tab keeps its own zoom. A minimized lane keeps row heights and is never wider than the open lane.\n- **Blank names follow the unit.** An FS-HDR name or input label left blank shows nothing and fills with the name on the unit when it is renamed elsewhere. A change waiting for an offline unit says Pending and is listed under Not sent.\n- **Fewer interruptions.** A refused or cleared value stays in its cell with the reason and raises no toast. Delete on a unit's Mode leaves it unset (HD/SD 4 Ch) instead of being refused, and a failed save can be retried from the cell's menu.\n- **Button Matrix lane.** The FS-HDR lane says which units are offline and dims the rows aimed at them.\n\nNeeds Hubble 2.5.0 beta 1 (host features module-page-kit-v1, module-buttons-v1, module-spreadsheet-lanes-v1, module-spreadsheet-cell-states-v1, module-theme-design-v1).\n",
       "channel": "beta",
-      "publishedAt": "2026-12-15T15:54:29.345Z",
+      "publishedAt": "2026-12-15T15:57:45.547Z",
       "status": "active"
     },
     {
@@ -56553,7 +56553,7 @@
       "bytes": 388683,
       "notes": "The Flanders page is rebuilt from Hubble's own controls, and a monitor setting that failed to save can now be sent again.\n\n- **Hubble's page.** Header, buttons, sheet, text size and a zoom kept on this Mac are Hubble's, and Edit cell opens a cell as F2 does. Remove monitor takes the row off at once with Undo.\n- **Failed saves.** A value whose save failed stays in its cell, shown apart from a typing mistake, with Try again or Discard unsaved value. A refused value raises no toast.\n- **Easier recovery.** A list that cannot be opened says so with Try again, and Tab reaches the grid on its first cell.\n- **Saved list.** The monitor list moves to a new version once when this module is chosen, keeping its text size, widths and heights.\n\nNeeds Hubble 2.5.0 beta 1 (host features module-page-kit-v1, module-buttons-v1, module-spreadsheet-cell-states-v1).\n",
       "channel": "beta",
-      "publishedAt": "2026-12-15T15:54:29.345Z",
+      "publishedAt": "2026-12-15T15:57:45.547Z",
       "status": "active"
     },
     {
@@ -57730,7 +57730,7 @@
       "bytes": 1308919,
       "notes": "The Router page is redesigned, with Routes, Salvos, Names and Settings tabs and a new Matrix view, and KUMO now gets Hubble salvos.\n\n- **Matrix view.** Routes and Salvos show as Destinations or as a Matrix of destinations down and sources across. A press stages a crosspoint, and a drag across crosspoints routes each one it crosses.\n- **Salvos on KUMO.** Hubble salvos travel with the workspace, are built in either view, and a Recall Salvo key recalls one. The router's own salvos 1 to 8 are listed by name, and their key is now called Recall Router Salvo.\n- **Names.** Shows Line 1 and Line 2 of each source and destination and writes changed lines to the router. Refresh names is a button in the header.\n- **Settings tab.** The connection is staged behind Save and reconnect, with Undo, while the page stays open. Automatic Take is now one switch for each Button Matrix group.\n- **Safer editing.** A failed or unconfirmed route can be staged again, a deleted routing group comes back with Undo, and each sheet keeps its own zoom on this Mac in place of the old Router zoom.\n\nNeeds Hubble 2.5.0 beta 1 (host features module-page-kit-v1, module-buttons-v1, module-spreadsheet-cell-states-v1, module-controls-disabled-reason-v1, module-frontend-connection-settings-v1).\n",
       "channel": "beta",
-      "publishedAt": "2026-12-15T15:54:29.345Z",
+      "publishedAt": "2026-12-15T15:57:45.547Z",
       "status": "active"
     },
     {
@@ -58863,7 +58863,7 @@
       "bytes": 1318747,
       "notes": "The Router page is redesigned, with Routes, Salvos, Names and Settings tabs and a new Matrix view, and Videohub now gets Hubble salvos.\n\n- **Matrix view.** Routes and Salvos show as Destinations or as a Matrix of destinations down and sources across. A press stages a crosspoint, and a drag across crosspoints routes each one it crosses.\n- **Salvos on Videohub.** Hubble salvos travel with the workspace, are built in either view, and a Recall Salvo key recalls one.\n- **Names.** Renames the Videohub's input and output labels on the router. Refresh names is a button in the header.\n- **Settings tab.** The connection is staged behind Save and reconnect, with Undo, while the page stays open. Automatic Take is now one switch for each Button Matrix group.\n- **Safer editing.** A failed or unconfirmed route can be staged again, a deleted routing group comes back with Undo, and each sheet keeps its own zoom on this Mac in place of the old Router zoom.\n\nNeeds Hubble 2.5.0 beta 1 (host features module-page-kit-v1, module-buttons-v1, module-spreadsheet-cell-states-v1, module-controls-disabled-reason-v1, module-frontend-connection-settings-v1).\n",
       "channel": "beta",
-      "publishedAt": "2026-12-15T15:54:29.345Z",
+      "publishedAt": "2026-12-15T15:57:45.547Z",
       "status": "active"
     },
     {
@@ -59223,7 +59223,7 @@
       "bytes": 351003,
       "notes": "The Cyanview RCP lane in the Button Matrix now shows, in its footer, which camera the panel is on.\n",
       "channel": "beta",
-      "publishedAt": "2026-12-15T15:54:29.345Z",
+      "publishedAt": "2026-12-15T15:57:45.547Z",
       "status": "active"
     },
     {
@@ -59541,7 +59541,7 @@
       "bytes": 348699,
       "notes": "No visible change: CyanView Studio is rebuilt with this release's module SDK so it accepts larger Button Matrix data from Hubble.\n",
       "channel": "beta",
-      "publishedAt": "2026-12-15T15:54:29.345Z",
+      "publishedAt": "2026-12-15T15:57:45.547Z",
       "status": "active"
     },
     {
@@ -59929,7 +59929,7 @@
       "bytes": 396128,
       "notes": "The DIT Browse lane in the Button Matrix now shows the workspace, the camera in focus and whether the grid is locked, and failures say what to fix.\n\n- **Lane status.** While DIT Browse is connected its lane reads like \"Workspace 2 · Camera … · Grid locked\".\n- **Clearer failures.** A row with an unusable Value names the cell to fix instead of showing a technical report, and other failures say what to do.\n- **Offline behaviour.** A Focus camera cell keeps its last name while DIT Browse is away, and the Value list says DIT Browse is offline instead of showing nothing.\n- **Clearer names.** Action and feedback labels are in sentence case and describe what each one does.\n",
       "channel": "beta",
-      "publishedAt": "2026-12-15T15:54:29.345Z",
+      "publishedAt": "2026-12-15T15:57:45.547Z",
       "status": "active"
     },
     {
@@ -61222,7 +61222,7 @@
       "bytes": 1312110,
       "notes": "The Router page is redesigned, with Routes, Salvos, Names and Settings tabs and a new Matrix view, and Quartz now gets Hubble salvos and level names.\n\n- **Matrix view.** Routes and Salvos show as Destinations or as a Matrix of destinations down and sources across. A press stages a crosspoint on the levels ticked in Levels to change, and a destination's lock shows as a tag after its name.\n- **Salvos on Quartz.** Hubble salvos travel with the workspace, are built in either view, and a Recall Salvo key recalls one. The router's own salvos 1 to 32 are listed, their key is now called Recall Router Salvo, and Also on router can store a Hubble salvo in the Quartz's own memory.\n- **Names and levels.** Names shows the router's names to read, and each level can get a name and short name of Hubble's own, saved in the workspace. A salvo's routes, or a burst of picks, go to the router together rather than one crosspoint at a time.\n- **Settings tab.** The connection is staged behind Save and reconnect, with Undo, while the page stays open. Automatic Take is now one switch for each Button Matrix group.\n- **Safer editing.** A failed or unconfirmed route can be staged again, a deleted routing group comes back with Undo, and each sheet keeps its own zoom on this Mac in place of the old Router zoom.\n\nNeeds Hubble 2.5.0 beta 1 (host features module-page-kit-v1, module-buttons-v1, module-spreadsheet-cell-states-v1, module-controls-disabled-reason-v1, module-frontend-connection-settings-v1).\n",
       "channel": "beta",
-      "publishedAt": "2026-12-15T15:54:29.345Z",
+      "publishedAt": "2026-12-15T15:57:45.547Z",
       "status": "active"
     },
     {
@@ -61723,7 +61723,7 @@
       "bytes": 487475,
       "notes": "HTTP Requests failures now say what the endpoint answered and what to change, and the Button Matrix lane counts failed requests.\n\n- **Clearer failures.** A failed press names the cell or setting to fix, or the HTTP status the endpoint answered, and a success shows its status too.\n- **DELETE results.** A DELETE answered with 404 or 500 now fails instead of reading as a success.\n- **Lane status.** The lane says how many rows' last request failed (\"1 request failed\") until that row's next good press.\n- **Settings.** Target scope (Loopback, Private LAN, Public) is gone because nothing used it; saved connections still open. Settings have descriptions, Request timeout is a whole number, and actions have clearer names, such as Send GET request.\n",
       "channel": "beta",
-      "publishedAt": "2026-12-15T15:54:29.345Z",
+      "publishedAt": "2026-12-15T15:57:45.547Z",
       "status": "active"
     },
     {
@@ -61971,7 +61971,7 @@
       "bytes": 357678,
       "notes": "A new record row has feedback on, so its key lights while its slot records and you can tell whether the next press starts or stops.\n\n- **The lane says what records.** On Hubble 2.5.0 beta 1 and later, the Light Encode column's lane reads \"Recording 2 of 4 slots · Timer 10 min\" or \"Not recording\" while Light Encode is connected, and nothing while it is away.\n- **Failures name the slot.** A failed press says what to do and which slot (\"Slot 7 is not in Light Encode\"), and a bad Value is refused in a plain sentence.\n- **Clearer names.** The actions read as sentences (Record or stop one slot, Set the record timer) and the Value column is Slot / Minutes.\n- **One setting fewer.** The port setting is gone: it only ever took 59613 and read like Companion's port. Saved connections still load.\n",
       "channel": "beta",
-      "publishedAt": "2026-12-15T15:54:29.345Z",
+      "publishedAt": "2026-12-15T15:57:45.547Z",
       "status": "active"
     },
     {
@@ -62376,7 +62376,7 @@
       "bytes": 355757,
       "notes": "The slot list now says why it is empty, such as \"LiveGrade is not running. Open it, or type a slot name.\", where one sentence used to cover every cause.\n\n- **Failures name the application and slot.** A failed press says which application and slot, and what to do, where it said \"Requested LiveGrade slot is unavailable\" for four different causes.\n- **The lane says what Hubble needs.** On Hubble 2.5.0 beta 1 and later, the lane reads \"Accessibility access needed\" or \"<application> slots unavailable\", and nothing while the application simply isn't running.\n- **Operator wording.** Assignment mode is now called Slot match, with Letter or number and Exact name (saved choices are unchanged), and the settings, action and feedback text is written for the person at the keys.\n- **Lighter checking.** The four applications are checked every 10 seconds, and an unchanged check no longer refreshes every row.\n",
       "channel": "beta",
-      "publishedAt": "2026-12-15T15:54:29.345Z",
+      "publishedAt": "2026-12-15T15:57:45.547Z",
       "status": "active"
     },
     {
@@ -62579,7 +62579,7 @@
       "bytes": 354007,
       "notes": "Clear transcript can now be taken back: Restore cleared transcript puts the cleared messages back, in the file too, until a new capture starts or the module restarts.\n\n- **Steadier message list.** Rows keep their place when a new message arrives, so a text selection or the row you are reading no longer jumps, and the list is Hubble's own table with Hubble's colours.\n- **Clear loading, empty and failed states.** The page says it is connecting until the first state, says there are no messages only when there are none, and on a failure shows the reason with Try again.\n- **Transcript section.** Copy, Export, Clear and Restore sit together in their own Transcript section.\n- **Scrolling stays put.** Scrolling past the end of the message list stops there instead of carrying on into HubDash.\n\nNeeds Hubble 2.5.0 beta 1 (host features module-page-kit-v1, module-buttons-v1, module-theme-design-v1). An older Hubble keeps MQTT Capture 1.1.0.\n",
       "channel": "beta",
-      "publishedAt": "2026-12-15T15:54:29.345Z",
+      "publishedAt": "2026-12-15T15:57:45.547Z",
       "status": "active"
     },
     {
@@ -63761,7 +63761,7 @@
       "bytes": 1329400,
       "notes": "The Router page is redesigned, with Routes | Salvos | Names | Settings tabs and a new Matrix view, and routes now reach the Ultrix together, so a 20-destination salvo on 17 levels takes about 0.6 s instead of 12.6 s.\n\n- **Matrix view.** Routes and Salvos show as Destinations or Matrix, with destinations down and sources across. A press stages a crosspoint on the levels ticked in Levels to change, a drag routes every crosspoint it crosses, and Shift-drag selects a range. A press on a row already staged from another source replaces that route.\n- **Routes sent together.** A salvo, a Take or a run of Automatic Take picks sends each destination's levels as one write, and one failing destination no longer stops the rest.\n- **Names and Settings tabs.** Names has a Levels sheet to give each level a name and short name, and a rename shows in Routes, the Matrix and on keys at once (it used to take about 10 seconds). Settings holds the connection, applied with Save and reconnect and undoable after, and Automatic Take as one switch per group.\n- **Faster disconnect.** A router whose link goes away without closing (a pulled cable, a switch losing power) reads disconnected within about 8 seconds, where it could read Ready for hours, and Hubble then reconnects.\n- **Zoom and Undo.** Each sheet pans and zooms with Hubble's zoom control, kept per sheet on this Mac, a failed or unconfirmed route can be staged again, and a deleted routing group comes back with Undo.\n\nNeeds Hubble 2.5.0 beta 1 (host features module-page-kit-v1, module-buttons-v1, module-spreadsheet-cell-states-v1, module-controls-disabled-reason-v1, module-frontend-connection-settings-v1). An older Hubble keeps Ross Ultrix OGP 1.8.0.\n",
       "channel": "beta",
-      "publishedAt": "2026-12-15T15:54:29.345Z",
+      "publishedAt": "2026-12-15T15:57:45.547Z",
       "status": "active"
     },
     {
@@ -64533,7 +64533,7 @@
       "bytes": 345236,
       "notes": "An edited row shows its labels at once, where it could show raw values like KeyK or a menu path until the service Mac answered.\n\n- **The lane says what the Mac lacks.** On Hubble 2.5.0 beta 1 and later, the lane reads \"Accessibility permission needed\" or \"System actions unavailable on this Mac\", or counts apps the rows name that aren't on this Mac (\"1 app not found on this Mac\").\n- **Lists say what to do.** No application chosen, permission missing, the Mac not answering and too many menus each get their own sentence, and typing in the search box filters the list already read.\n- **One name per action.** The actions have the same name in the grid and the action editor (Open app, Bring app to front), and an incomplete row fails with a plain sentence.\n",
       "channel": "beta",
-      "publishedAt": "2026-12-15T15:54:29.345Z",
+      "publishedAt": "2026-12-15T15:57:45.547Z",
       "status": "active"
     },
     {
@@ -65588,14 +65588,14 @@
       "bytes": 743587,
       "notes": "Button Tally can now press the on-air camera's key: one Button Tally choice with a checklist of positions (Tally + Button, Tally, Off) that each press steps through, in the order you drag them.\n\n- **Button Tally positions.** Tally lights camera keys with tally; Tally + Button also presses the key of the camera that just went on air, as Companion does, and catches up to the camera on air when turned on. New keys start with Tally + Button, Tally. Older saved choices (Toggle, Follow, Unfollow and the rest) keep working and open showing the checklist they act like.\n- **Lost tally senders show in the Button Matrix.** When a sender a Tally Feedback row was hearing goes quiet, the lane says \"1 tally source lost\", names the sender, and dims that row's Tally Address with the reason.\n- **Routing tab redesigned.** Camera, Route when on air, Lamp and Result are one lane, with a strip that counts cameras, an ON AIR chip for the camera on air, Hubble's zoom control kept per Mac, and Undo in the toast after deleting a camera or device.\n- **Delete clears a Routing cell.** Delete now leaves a Routing cell blank. A camera missing a needed value (Address, Screen, On-air lamp, Output, Source or Level) is marked, its Routing status says what it waits for, and it stays out of routing without holding up cameras that share its output.\n- **Saved routing moves to version 2.** To hold blank cells, the routing document is now version 2. An existing routing document opens unchanged, but once 1.11.2 has saved it, older TSL Tally can't read it (Hubble won't let an older version write over it), so going back to 1.7.0 means losing the Routing tab's setup.\n\nNeeds Hubble 2.5.0 beta 1 (host features module-page-kit-v1, module-buttons-v1, module-button-press-v1, module-matrix-choice-checklist-v1, module-spreadsheet-lanes-v1, module-spreadsheet-cell-states-v1, module-theme-design-v1). An older Hubble keeps TSL Tally 1.7.0.\n",
       "channel": "beta",
-      "publishedAt": "2026-12-15T15:54:29.345Z",
+      "publishedAt": "2026-12-15T15:57:45.547Z",
       "status": "active"
     },
     {
       "identity": {
         "moduleId": "lightlab-cyanview-config",
         "version": "0.10.0",
-        "digest": "cdfcfbe02c1caaf811ee71e55e5878bf991dc10eda7641f6fe0f054d9043c16d"
+        "digest": "136b5e45fd44532dbea6a3d3ac6d9952f668f063c43c293b192c25a0b340d9b5"
       },
       "manifest": {
         "formatVersion": 1,
@@ -67635,10 +67635,10 @@
         "instanceScope": "workspace"
       },
       "url": "https://github.com/Lightlab24/Hubble-Modules/releases/download/module-lightlab-cyanview-config-v0.10.0/lightlab-cyanview-config-0.10.0.hubble-module",
-      "bytes": 1535011,
-      "notes": "The Cyanview page is reorganised: each tool sits on the line of what it acts on, Prep mode is gone, and boxes are named when you say what they are, not when they are added.\n\n- **Tools where they act.** The toolbar keeps only Refresh all, Not sent, Send all and text size. Camera tools are on the Cameras line, device tools (Discover, Saved devices, + LAN address, View, Clear RCPs and Gateways) on the Devices line, and Defaults is laid out the same way. The bar between Cameras and Devices drags and is kept.\n- **No Prep mode.** Clearing an RCP or Gateway is asked for one box at a time from a review of what it loses (Add and clear…, or Clear RCPs and Gateways…). A found box that already holds cameras asks Clear it or Keep it.\n- **Naming and adding.** Add leaves a box under its serial; typing its number or name applies Defaults' name and LAN IP, and a camera or box can come first. Discover from a camera's Source opens what it found on that camera. Auto add keeps a camera on its planned RIO, and Camera Priority can be set before the camera is online.\n- **Lanes and states.** Camera groups and each LAN IP have lanes of their own, with a Columns list and When collapsed. A change waiting for an offline controller says Pending, and the Master RCP a camera is going to shows yellow until it gets there.\n- **Quieter, undoable edits.** A refused or cleared value stays in its cell with no toast, Delete on a camera's Type or Device takes it off its controller, and ⌘Z brings back a planned device an edit removed.\n\nNeeds Hubble 2.5.0 beta 1 (host features module-page-kit-v1, module-spreadsheet-lanes-v1, module-spreadsheet-cell-states-v1).\n",
+      "bytes": 1535931,
+      "notes": "The Cyanview page is reorganised: each tool sits on the line of what it acts on, Prep mode is gone, and boxes are named when you say what they are, not when they are added.\n\n- **Tools where they act.** The toolbar keeps only Refresh all, Not sent, Send all and text size. Camera tools are on the Cameras line, device tools (Discover, Saved devices, + LAN address, View, Clear RCPs and Gateways) on the Devices line, and Defaults is laid out the same way. The bar between Cameras and Devices drags and is kept.\n- **No Prep mode.** Clearing an RCP or Gateway is asked for one box at a time from a review of what it loses (Add and clear…, or Clear RCPs and Gateways…). A Gateway's review starts with its LAN addresses kept. A found box that already holds cameras asks Clear it or Keep it.\n- **Naming and adding.** Add leaves a box under its serial; typing its number or name applies Defaults' name and LAN IP, and a camera or box can come first. Discover from a camera's Source opens what it found on that camera. Auto add keeps a camera on its planned RIO, and Camera Priority can be set before the camera is online.\n- **Lanes and states.** Camera groups, Devices' groups and each LAN IP have lanes of their own, standing apart, with a Columns list and When collapsed. A change waiting for an offline controller says Pending, and the Master RCP a camera is going to shows yellow until it gets there.\n- **Quieter, undoable edits.** A refused or cleared value stays in its cell with no toast, Delete on a camera's Type or Device takes it off its controller, and ⌘Z brings back a planned device an edit removed.\n\nNeeds Hubble 2.5.0 beta 1 (host features module-page-kit-v1, module-spreadsheet-lanes-v1, module-spreadsheet-cell-states-v1).\n",
       "channel": "beta",
-      "publishedAt": "2026-12-15T15:54:29.345Z",
+      "publishedAt": "2026-12-15T15:57:45.547Z",
       "status": "active"
     },
     {
@@ -67950,7 +67950,7 @@
       "bytes": 753198,
       "notes": "The Resolve macro page is rebuilt from Hubble's own controls, and a removed macro step can be put back with Undo in the toast or Command-Z.\n\n- **Buttons that say what they are doing.** Run, Continue, Cancel run and Read from Resolve show Running, Continuing, Cancelling and Reading, fire once, and keep focus; a button that can't be used says why in its tooltip.\n- **Focus follows your edits.** After Duplicate, Remove, Add step or Option-Up/Down, focus moves to the step you are working on, and each step's buttons name their step for screen readers.\n- **Calmer editor.** Opening or closing a step no longer redraws the whole editor or flickers, and scrolling the macro list, stills or editor stops at its end.\n\nNo setting, action, key or saved macro changes. Needs Hubble 2.5.0 beta 1 (host features module-page-kit-v1, module-buttons-v1). An older Hubble keeps Resolve 1.2.13.\n",
       "channel": "beta",
-      "publishedAt": "2026-12-15T15:54:29.345Z",
+      "publishedAt": "2026-12-15T15:57:45.547Z",
       "status": "active"
     },
     {
@@ -68232,7 +68232,7 @@
       "bytes": 462552,
       "notes": "Ping's device list can now be split into named lanes side by side on one sheet, such as Cameras, Network and RIO, and each lane can fold down to the columns you choose to keep.\n\n- **Lanes.** Add a lane with + Lane, then type a name or address into a lane's free row to add a device, or use + Device in its strip. Drag a lane by its name to move it, drag a device by its grip to reorder it within its lane, and double-click a lane's name to rename it. Collapse all / Expand all and Match lanes (which gives every lane the same columns) are in the toolbar and the Columns list. A list from an earlier Ping opens as one lane called Devices.\n- **Button Matrix lane says what's offline.** Ping's lane in the Button Matrix says \"1 device offline\" and names the device, counting only devices its rows use, and says when pinging is paused.\n- **Built from Hubble's own controls.** The page uses Hubble's sheet, buttons and toasts. The header sums up health (\"3 of 5 online · 1 offline · 1 slow\"), and each list pans and zooms with Hubble's zoom control, remembered per sheet.\n- **Undo and fewer interruptions.** Removing a device offers Undo in the toast, two devices may share a name, and a refused or cleared cell no longer raises an error toast.\n\nNeeds Hubble 2.5.0 beta 1 (host features module-page-kit-v1, module-buttons-v1, module-spreadsheet-lanes-v1, module-spreadsheet-cell-states-v1). An older Hubble keeps Ping 0.3.1.\n",
       "channel": "beta",
-      "publishedAt": "2026-12-15T15:54:29.345Z",
+      "publishedAt": "2026-12-15T15:57:45.547Z",
       "status": "active"
     },
     {
@@ -68474,7 +68474,7 @@
       "bytes": 574596,
       "notes": "The VENICE Camera Control page is rebuilt from Hubble's own controls: cameras and presets are drawn as lanes, each tab keeps its own zoom, and removing a camera or preset can be undone from the toast.\n\n- **Lanes and clear states.** Each camera's connection is a dot and a word, a change a camera doesn't have yet says Not sent (or Pending while the camera is offline), and a setting the camera turned down is counted separately from what is waiting. The header reads \"3 cameras · 2 ready\".\n- **Busy buttons and failures in words.** Only the pressed button shows busy (Sending, Refreshing, Capturing); disabled buttons say why; a page or Presets tab that can't load says so with Try again; and a value the workspace refused can be sent again with Enter, Enter or Try saving again in the cell's menu.\n- **Blank names allowed.** Delete clears a camera's or preset's name. A nameless camera is called by its address and a nameless preset by its place (\"Preset 3\"), and a refused cell no longer raises an error toast.\n- **Zoom and sizing.** Each camera tab and Presets pans and zooms with Hubble's zoom control, kept per sheet on this Mac, and a minimized lane is never wider than the lane open.\n- **Saved plan moves to version 2.** Choosing this version moves the saved camera plan and presets to version 2 once, so they draw as before at Hubble's text size. Treat it as one-way: older VENICE Camera Control expects version 1.\n\nNeeds Hubble 2.5.0 beta 1 (host features module-page-kit-v1, module-buttons-v1, module-spreadsheet-lanes-v1, module-spreadsheet-cell-states-v1). An older Hubble keeps VENICE Camera Control 0.3.3.\n",
       "channel": "beta",
-      "publishedAt": "2026-12-15T15:54:29.345Z",
+      "publishedAt": "2026-12-15T15:57:45.547Z",
       "status": "active"
     }
   ]
