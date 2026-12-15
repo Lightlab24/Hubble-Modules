@@ -24,8 +24,8 @@
 #cyanview-design .cv-sheet-work .cv-sheet-fill { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 /* By its class: the validator reads overflow on a data-hubble-sheet-scroll selector as a look of Hubble's (a kit gap). */
 #cyanview-design .cv-sheet-work .cv-sheet-fill > .hc-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
-/* Defaults and Projects: their forms fill the work area with room around them, as before the kit. */
-#cyanview-design :is(#hc-defaults, #hc-projects) > .hc-defaults { padding: 18px 20px 24px; }
+/* Projects: its form fills the work area with room around it, as before the kit. */
+#cyanview-design #hc-projects > .hc-defaults { padding: 18px 20px 24px; }
 #cyanview-design .cv-padded { padding: 16px 20px 24px; display: grid; gap: 16px; align-content: start; }
 
 
@@ -118,14 +118,25 @@
 #cyanview-design .hc-scroll[data-hubble-lanes] { background: var(--hubble-sheet); }
 #cyanview-design .hc-scroll[data-hubble-lanes] > .hc-grid[data-camera-device] { margin: var(--hubble-lane-gap); }
 #cyanview-design .hc-scroll[data-hubble-lanes] .hc-grid[data-camera-device] thead th { color: var(--hubble-text-field-name); font-size: 11px; font-weight: 400; }
-/* Defaults' two tables are sheets Hubble draws, as lanes (ui-defaults-grid.js). The tab is a form with them in it, so the
-   tab scrolls as one and each table's own box clips it sideways only on a narrow window: a wheel over a table goes on
-   scrolling the form. */
+/* Defaults (ui-defaults.js) is laid out as Configuration is: a part for Devices, Cameras and Feedback, one under the
+   other, each under its own line. Each table is a sheet Hubble draws, as a lane (ui-defaults-grid.js), and scrolls and
+   zooms in its own box. Device defaults is as tall as its three rows at 100% (the height is written on it, so it does not
+   change with the zoom), Camera models takes the room that is left, and Feedback takes what its rows need, up to under
+   half the tab. A short window takes from Camera models first, down to four rows, then the parts scroll as one. */
+#cyanview-design .cv-sheet-work > .cv-defaults-parts { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+#cyanview-design .cv-defaults-part { display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 0 0 auto; }
+#cyanview-design .cv-defaults-part > [data-hubble-strip] { flex: none; }
+#cyanview-design .cv-defaults-part[data-defaults-part="cameras"] { flex: 1 0 auto; }
+#cyanview-design .cv-defaults-part[data-defaults-part="feedback"] { flex: 0 1 auto; max-height: 46%; min-height: 144px; }
+#cyanview-design .cv-defaults-part > .hc-defaults-grid[data-defaults-grid="devices"] { flex: 0 0 auto; }
+#cyanview-design .cv-defaults-part > .hc-defaults-grid[data-defaults-grid="types"] { flex: 1 0 152px; }
+/* While a pinch runs Hubble draws the sheet's box as a picture, scaled about the fingers: each sheet's own place holds
+   it, so the picture never lies over the part's line or the part under it. */
+#cyanview-design .cv-defaults-part > .hc-defaults-grid { overflow: hidden; }
 #cyanview-design .hc-defaults-grid[data-hubble-lanes] .hc-sheet { border: 0; border-radius: 0; background: transparent; }
-#cyanview-design #hc-defaults > .hc-defaults.cv-work { flex: none; overflow: visible; }
-/* Each Defaults table zooms in this box (ui-defaults-grid.js), which holds what is in the table, so a zoomed table's
-   hidden words (the Remove heading) stay inside it instead of widening the tab. */
-#cyanview-design .hc-defaults-grid .hc-scroll { position: relative; overflow-x: auto; overflow-y: hidden; }
+#cyanview-design .hc-defaults-grid .hc-scroll > .hc-defaults-table { margin: var(--hubble-lane-gap); }
+#cyanview-design .cv-defaults-part > .hc-feedback-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
+#cyanview-design .cv-defaults-part > .hc-feedback-scroll > .hc-feedback-table { width: calc(100% - 2 * var(--hubble-lane-gap)); margin: var(--hubble-lane-gap); }
 
 /* Lists that are read, not edited (Projects, Support capture, Feedback defaults), are Hubble's tables (data-hubble-table):
    Hubble draws their heading row, rows, hover and selected row. What is left here is where they sit. */
