@@ -59,6 +59,14 @@ From 0.4.1 the page follows the rest of Hubble's design rules:
   REC red, the tints for a chosen preset and a refused value, and shadows.
 - The page command that stops a send is called Stop sending camera settings.
 
+In 0.5.2, a group of columns minimized to nothing on the Cameras sheet is as wide as
+Hubble's header for it, and never wider than the group open. Until then it was a blank column of
+the page's own width, 180px or more, whatever the group held. The page asks Hubble for the
+header's width and tells it how wide the group's + would make it (`emptyWidth(openWidth)`,
+`module-spreadsheet-empty-lanes-v1` and `module-spreadsheet-empty-lane-open-width-v1`); a Hubble
+without the second ignores that width, so a group of one narrow column can be wider minimized
+there. A group whose kept columns are all hidden by hand is drawn as such a header too.
+
 From 0.5.1 Delete and Backspace never raise an error on the Cameras and Presets sheets:
 
 - A camera's name may be blank, as its address may. Clearing it is an edit like any other: it

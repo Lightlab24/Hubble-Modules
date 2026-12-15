@@ -754,6 +754,16 @@ export async function createGrid(options: GridOptions) {
   function layoutRows() {
     const visible = shownFields(), groupOrder = shownGroups();
     const inGroup = (id: string) => visible.filter(f => f.group === id), isEmpty = (id: string) => !inGroup(id).length;
+    // How wide a section is with its columns shown: what its + would show, as wide as layout makes a section of those
+    // columns (the last one takes up what the header needs). Nothing for a section that opens to no column: every one
+    // hidden by hand, or none matching the search.
+    const headerNeeds = (id: string, hidden: number) => 56 + Math.ceil(groupById.get(id)!.label.length * 7.5) + (hidden ? 96 : 0);
+    const openWidth = (id: string): number | undefined => {
+      if (searchIds) return undefined;
+      const open = visibleFields({ ...view(), expanded: { ...view().expanded, [id]: true } }, scope).filter(f => f.group === id);
+      if (!open.length) return undefined;
+      return Math.max(open.reduce((sum, f) => sum + (view().widths[f.id] ?? f.width), 0), headerNeeds(id, fieldsOfGroup(id).length - open.length));
+    };
     place(tracks, [gutter, ...meta.map(m => trackFor(m.id)), ...groupOrder.flatMap(id => [gapTrack(id), ...(isEmpty(id) ? [placeholders.get(id)!.track] : inGroup(id).map(f => trackFor(f.id)))])]);
     place(head, [groupRow, fieldRow]);
     // The names of the row's own columns sit beside the setting names, under a lane header of their own.
@@ -785,16 +795,17 @@ export async function createGrid(options: GridOptions) {
     for (const id of groupOrder) {
       const list = inGroup(id); if (!list.length) continue;
       const total = list.reduce((sum, f) => sum + (view().widths[f.id] ?? f.width), 0), hidden = fieldsOfGroup(id).length - list.length;
-      const needed = 56 + Math.ceil(groupById.get(id)!.label.length * 7.5) + (hidden ? 96 : 0);
+      const needed = headerNeeds(id, hidden);
       if (total >= needed) continue;
       const last = list[list.length - 1]!; trackFor(last.id).style.width = (view().widths[last.id] ?? last.width) + needed - total + 'px'; width += needed - total;
     }
     for (const id of groupOrder) {
       const th = groupHeaders.get(id)!, placeholder = placeholders.get(id)!, group = groupById.get(id)!;
       th.scope = 'colgroup'; th.hidden = false; th.colSpan = Math.max(1, inGroup(id).length);
-      // A section that shows no column is as wide as Hubble's header for it, and nothing wider (module-spreadsheet-empty-lanes-v1).
-      // A Hubble without the feature has no emptyWidth, and the section keeps the strip it had there.
-      if (isEmpty(id)) { const w = groupControls.get(id)?.emptyWidth?.() || Math.max(180, group.label.length * 8 + 50); placeholder.track.style.width = w + 'px'; width += w; }
+      // A section that shows no column is as wide as Hubble's header for it, and nothing wider (module-spreadsheet-empty-lanes-v1),
+      // and never wider than the section open (module-spreadsheet-empty-lane-open-width-v1): Hubble is told how wide its + would
+      // make it. A Hubble without the first has no emptyWidth, and the section keeps the strip it had there, held the same way.
+      if (isEmpty(id)) { const open = openWidth(id), own = Math.max(180, group.label.length * 8 + 50), w = groupControls.get(id)?.emptyWidth?.(open) || (open ? Math.min(own, open) : own); placeholder.track.style.width = w + 'px'; width += w; }
       groupControls.get(id)?.refresh();
     }
     table.style.width = width + 'px';

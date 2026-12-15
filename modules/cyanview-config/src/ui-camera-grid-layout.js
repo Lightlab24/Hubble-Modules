@@ -46,6 +46,20 @@
     if (column.id === 'remiMaster' || String(column.id).startsWith('remi:')) return 'remi';
     return Object.keys(setupLaneFields).find(lane => setupLaneFields[lane].includes(column.id)) ?? 'camera';
   }
+  /**
+   * The one blank column of a lane that shows none of its own, under its header. A minimized lane is never wider than
+   * the lane open (module-spreadsheet-empty-lane-open-width-v1): `open` is the columns its + would show, and the
+   * column is Hubble's measure of the header held to their width (sizeLanePlaceholders, once the header is drawn).
+   * Until Hubble has answered, and on a Hubble that has no measure, it is the page's own width, held the same way.
+   * A lane that opens to nothing, every column unticked in Show, has no width to be held to.
+   */
+  const lanePlaceholderWidths = new Map();
+  let setupLaneColumnsOpen = [];
+  function lanePlaceholder(id, lane, label, open, inGroup) {
+    const ownWidth = Math.max(130, label.length * 12 + 50), openWidth = open.reduce((width, column) => width + cameraColumnWidth(id, column), 0);
+    const width = lanePlaceholderWidths.get(id + '/' + lane + '/' + openWidth) ?? (openWidth ? Math.min(ownWidth, openWidth) : ownWidth);
+    return { id: lane + 'Placeholder', ...(inGroup ? { group: lane } : { lane }), placeholder: true, label: '', width, ownWidth, openWidth };
+  }
   // The columns the core drew, as lanes in their saved order, with the REMI lane's circles put in.
   function arrangeSetupColumns(columns) {
     const receiverWidth = (name, opener) => Math.max(84, Math.min(150, name.length * 8 + 24)) + (opener ? 22 : 0);
@@ -54,6 +68,7 @@
       // RCPs and Gateways that are only planned have a column each, after the ones that are here.
       ...remiColumnBlanks().map(blank => ({ id: 'remi:' + blank.id, label: blank.name, width: receiverWidth(blank.name, false) }))];
     const all = [...columns.filter(column => !offConfiguration.has(column.id)), ...remi].map(column => ({ ...column, lane: setupLaneOf(column) }));
+    setupLaneColumnsOpen = all;
     // A folding lane's columns in the order its header's menu put them in, the frozen number and name first.
     const ordered = lane => {
       const mine = all.filter(column => column.lane === lane), order = foldingSetupLanes.includes(lane) ? cameraLayout(cameraSetupSheet).groups[lane]?.order ?? [] : [];
@@ -73,7 +88,7 @@
     const hidden = cameraLayout(cameraSetupSheet).hiddenGroups, out = [];
     for (const lane of ['gutter', 'camera', ...setupLaneOrder()]) {
       let mine = columns.filter(column => column.lane === lane);
-      if (!mine.length && foldingSetupLanes.includes(lane) && !hidden.includes(lane)) mine = [{ id: lane + 'Placeholder', lane, placeholder: true, label: '', width: Math.max(130, setupLaneLabels[lane].length * 12 + 50) }];
+      if (!mine.length && foldingSetupLanes.includes(lane) && !hidden.includes(lane)) mine = [lanePlaceholder(cameraSetupSheet, lane, setupLaneLabels[lane], setupLaneColumnsOpen.filter(column => column.lane === lane && cameraColumnVisible(cameraSetupSheet, column.id)), false)];
       if (!mine.length) continue;
       // 12px is HUBBLE_LANE_GAP (DESIGN.md, Spacing), in pixels: the table's width is the sum of its columns' (ui-camera-workbook.js).
       if (out.length && out.at(-1).lane !== 'gutter') out.push({ id: 'gap:' + lane, lane: 'gap', gap: true, label: '', width: 12 });
@@ -186,7 +201,7 @@
     if (cameraLayout(id).hiddenGroups.includes(axis)) return [];
     const group = cameraAxisGroup(id, axis);
     const columns = group.columns.filter(column => cameraFieldVisible(id, column.id) && (group.expanded || group.collapsedColumnIds.includes(column.id)));
-    return columns.length ? columns : [{ id: axis + 'Placeholder', group: axis, placeholder: true, label: '', width: Math.max(130, axisName(axis).length * 12 + 50) }];
+    return columns.length ? columns : [lanePlaceholder(id, axis, axisName(axis), group.columns.filter(column => cameraFieldVisible(id, column.id)), true)];
   }
   function cameraColumnWidth(id, column) { return cameraLayouts.get(id)?.columns[column.id] ?? column.width; }
   function pruneCameraLayout(id, layout) {
@@ -268,7 +283,7 @@
         top.push('<th scope="col" rowspan="' + (hasGroups ? 2 : 1) + '"' + frozen + attributes + place + '>' + heading + '</th>');
       }
     }
-    return '<colgroup>' + columns.map(column => '<col' + (column.gap ? ' data-camera-gap' : column.placeholder || column.tool ? '' : ' data-hubble-column="' + column.id + '" data-label="' + esc(column.label) + '"') + ' style="width:' + column.width + 'px">').join('') + '</colgroup><thead>' + cameraColumnBands(columns, deviceId) + '<tr>' + top.join('') + '</tr>' + (fields.length ? '<tr>' + fields.join('') + '</tr>' : '') + '</thead>';
+    return '<colgroup>' + columns.map(column => '<col' + (column.gap ? ' data-camera-gap' : column.placeholder ? ' data-camera-placeholder="' + (column.group ?? column.lane) + '" data-own-width="' + column.ownWidth + '" data-open-width="' + column.openWidth + '"' : column.tool ? '' : ' data-hubble-column="' + column.id + '" data-label="' + esc(column.label) + '"') + ' style="width:' + column.width + 'px">').join('') + '</colgroup><thead>' + cameraColumnBands(columns, deviceId) + '<tr>' + top.join('') + '</tr>' + (fields.length ? '<tr>' + fields.join('') + '</tr>' : '') + '</thead>';
   }
   // The sheet's sections as the page draws them, Iris, Zoom and Focus in their saved order.
   // On Configuration every lane that folds is a section that collapses, so the Columns list has its Expanded /
@@ -330,6 +345,21 @@
   function mountCameraLayoutControls(table, viewport, sheet) {
     const id = table.dataset.cameraDevice, groups = new Map();
     let resize, disposed = false;
+    // Each lane that shows no column is as wide as Hubble's header for it, and no wider than the lane open.
+    function sizeLanePlaceholders() {
+      let changed = false;
+      for (const col of table.querySelectorAll('col[data-camera-placeholder]')) {
+        const lane = col.dataset.cameraPlaceholder, open = Number(col.dataset.openWidth), own = Number(col.dataset.ownWidth);
+        const width = groups.get(lane)?.controls?.emptyWidth?.(open || undefined) || (open ? Math.min(own, open) : own);
+        lanePlaceholderWidths.set(id + '/' + lane + '/' + open, width);
+        if (Number.parseInt(col.style.width, 10) !== width) { col.style.width = width + 'px'; changed = true; }
+      }
+      if (changed && table.style.width) table.style.width = [...table.querySelectorAll('col')].reduce((width, col) => width + Number.parseInt(col.style.width, 10), 0) + 'px';
+    }
+    // A sheet kept at another zoom is hidden until Hubble has its zoom (the opening mark), and a hidden header has no
+    // width to measure. The table's own size changes as it is shown, and its lanes are measured then.
+    const shown = new ResizeObserver(() => { if (!disposed) sizeLanePlaceholders(); });
+    shown.observe(table);
     function refresh() {
       const slots = new Map([...table.querySelectorAll('[data-axis-header]')].map(slot => [slot.dataset.axisHeader, slot]));
       for (const [axis, group] of groups) {
@@ -356,8 +386,9 @@
             });
             focused?.focus({ preventScroll: true });
           }, onError: error => sheetProblem(error, sheetHitProblem(cameraSheetName(id))),
-        }).then(controls => { if (disposed || groups.get(axis) !== group) controls.dispose(); else group.controls = controls; }).catch(error => { if (!disposed) sheetProblem(error, sheetNotSetUp(cameraSheetName(id))); });
+        }).then(controls => { if (disposed || groups.get(axis) !== group) controls.dispose(); else { group.controls = controls; sizeLanePlaceholders(); resize?.refresh(); } }).catch(error => { if (!disposed) sheetProblem(error, sheetNotSetUp(cameraSheetName(id))); });
       }
+      sizeLanePlaceholders();
       resize?.refresh();
     }
     void mountSpreadsheetResize({ root: table, viewport, getScale: () => sheet.scale ?? 1,
@@ -379,7 +410,7 @@
     }).then(controls => { if (disposed) controls.dispose(); else { reorder = controls; reorder.refresh(); } }).catch(() => {});
     const refreshAll = () => { refresh(); reorder?.refresh(); };
     refresh();
-    return { refresh: refreshAll, dispose() { disposed = true; for (const group of groups.values()) group.controls?.dispose(); resize?.dispose(); reorder?.dispose(); } };
+    return { refresh: refreshAll, dispose() { disposed = true; shown.disconnect(); for (const group of groups.values()) group.controls?.dispose(); resize?.dispose(); reorder?.dispose(); } };
   }
   // Configuration: a header for each lane, each holding Hubble's group control (its name, its collapse box and how many
   // more columns it holds), with the gap's bare sheet between. A lane is dragged by its header (data-camera-lane,

@@ -757,6 +757,13 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "A lane's switch takes `text`, a word drawn right before it, for a switch that is not the lane's own on/off.",
   ),
   feature(
+    "module-spreadsheet-empty-lane-open-width-v1",
+    "2.4.0-beta.14",
+    "spreadsheet",
+    "spreadsheet-controls.md",
+    "`emptyWidth(openWidth)` keeps a lane that shows no column no wider than the lane open: its state words give way, then its name is cut short.",
+  ),
+  feature(
     "module-spreadsheet-history-v1",
     "2.4.0-beta.1",
     "spreadsheet",

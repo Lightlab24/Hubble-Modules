@@ -1,6 +1,6 @@
 {
   "name": "@hubble-module/aja-fshdr",
-  "version": "2.8.0",
+  "version": "2.8.1",
   "private": true,
   "type": "module",
   "description": "AJA FS-HDR control using Hubble spreadsheet controls",
