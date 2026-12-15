@@ -78,9 +78,9 @@ test('an edit saved in one copy shows in the other without a reload, and each co
   await expect(cell(two, 'cam3').locator('[data-field]')).toHaveText('Shot 3');
   await expect(group(two, 'rcp1').locator('[data-sort-header="name"]')).toHaveAttribute('aria-sort', 'ascending');
   await expect(group(two, 'rcp2').locator('[data-action="toggle-controller"]')).toHaveAttribute('aria-expanded', 'true');
-  // By controller is a view of Configuration: its tab stays selected and the controllers' panel stays open.
+  // By controller is a view of Configuration's Devices part: its tab stays selected and the controllers' sheets stay open.
   await expect(two.locator('[data-tab="setup"]')).toHaveAttribute('aria-selected', 'true');
-  await expect(two.locator('#hc-cameras')).toBeVisible();
+  await expect(two.locator('#hc-part-controllers')).toBeVisible();
 
   // And back the other way. Neither save is refused and neither undoes the other's rows.
   await rename(second, two, 'cam1', 'Shot 1');
@@ -92,12 +92,13 @@ test('an edit saved in one copy shows in the other without a reload, and each co
     await expect(f.locator('[data-role="saved-label"]')).not.toContainText('not saved');
     await expect(f.locator('[data-hubble-toast]').filter({ hasText: 'another' })).toHaveCount(0);
   }
-  // A click on the Configuration tab takes one copy back to All cameras, and leaves the other in By controller.
-  await one.locator('[data-tab="setup"]').click();
-  await expect(one.locator('#hc-setup')).toBeVisible();
+  // Device list takes one copy back to the devices' sheet, and leaves the other in By controller.
+  await pickChoice(one.locator('.hc-panel:not([hidden])'), 'View', 'Device list');
+  await expect(one.locator('[data-role="device-sheet"]')).toBeVisible();
+  await expect(one.locator('#hc-part-controllers')).toBeHidden();
   await page.waitForTimeout(600);
-  await expect(two.locator('#hc-setup')).toBeHidden();
-  await expect(two.locator('#hc-cameras')).toBeVisible();
+  await expect(two.locator('[data-role="device-sheet"]')).toBeHidden();
+  await expect(two.locator('#hc-part-controllers')).toBeVisible();
   await expect(group(two, 'rcp1').locator('[data-sort-header="name"]')).toHaveAttribute('aria-sort', 'ascending');
   expect((await inspect(request)).planSaves - before, 'only the two renames saved the plan').toBe(2);
 });
@@ -151,7 +152,8 @@ test('a reopened page comes back where it was left, and the plan holds no tab, s
   await expect(again.locator('#cyanview-design')).toBeVisible();
   // The view that was open, By controller, is open again under the Configuration tab.
   await expect(again.locator('[data-tab="setup"]')).toHaveAttribute('aria-selected', 'true');
-  await expect(again.locator('#hc-cameras')).toBeVisible();
+  await expect(again.locator('#hc-part-controllers')).toBeVisible();
+  await expect(again.locator('[data-role="device-sheet"]')).toBeHidden();
   await expect(group(again, 'rcp1').locator('[data-sort-header="name"]')).toHaveAttribute('aria-sort', 'ascending');
   await expect(group(again, 'rcp2').locator('[data-action="toggle-controller"]')).toHaveAttribute('aria-expanded', 'true');
 });

@@ -140,7 +140,8 @@ test('edits in a part window show in the whole page, and the other way, without 
   await expect(cameraCell(f, 'cam3').locator('[data-field]')).toHaveText('Part 3');
   // Neither moved: the part's window still shows only Configuration by controller, and the whole page keeps its tabs.
   await expect(f.locator('.hc-tabs')).toBeHidden();
-  await expect(shownPanels(f)).toHaveAttribute('id', 'hc-cameras');
+  await expect(shownPanels(f)).toHaveAttribute('id', 'hc-setup');
+  await expect(f.locator('#hc-part-controllers')).toBeVisible();
   await expect(whole.locator('.hc-tabs')).toBeVisible();
   await expect(whole.locator('.hc-tabs [data-tab="setup"]')).toHaveAttribute('aria-selected', 'true');
   await expect(f.locator('[data-hubble-toasts]')).toBeHidden();
@@ -210,7 +211,9 @@ test('a plan saved before 0.1.112 keeps the whole page where it was when a part 
   // A part's window opens first, and its first edit saves the plan without that place.
   const second = await context.newPage();
   const f = await open(second, 'assignment');
-  await expect(shownPanels(f)).toHaveAttribute('id', 'hc-cameras');
+  // Its REMI Matrix by controller is Configuration by controller now.
+  await expect(shownPanels(f)).toHaveAttribute('id', 'hc-setup');
+  await expect(f.locator('#hc-part-controllers')).toBeVisible();
   await rename(second, f, 'cam3', 'Part 3');
   await expect.poll(async () => (await savedPlan(request)).cameras.find((camera: { id: string }) => camera.id === 'cam3')?.name).toBe('Part 3');
   await settled(request);

@@ -52,12 +52,15 @@
     const unavailable=rows.filter(camera=>cameraControlState.cameras?.[camera.id]?.available===false).length;
     return rows.length+' enabled'+(unavailable?' · <span class="hc-pending-text">'+unavailable+' unavailable</span>':'');
   }
+  // Camera Control Enabled is on no sheet, so neither are its count, Single switch and Enable all (asked Dec 15, 2026:
+  // "remove them ... just from the page"). The setting, its paint and its sends stay; these draw nothing.
+  const cameraControlOnPage=false;
   function cameraControlCount(d){
-    if(!cameraControlDevice(d))return '';
+    if(!cameraControlOnPage||!cameraControlDevice(d))return '';
     return '<span class="hc-controller-camera-count" data-control-count="'+esc(d.id)+'">'+cameraControlCountMarkup(d.id,cameraControlFlags())+'</span>';
   }
   function cameraControlTools(d){
-    if(!cameraControlDevice(d))return '';
+    if(!cameraControlOnPage||!cameraControlDevice(d))return '';
     const {enabled,singleSwitch}=cameraControlProjection(),label=cameraControlAllLabel(d.id,enabled);
     return '<label class="hc-control-single"><input type="checkbox" data-hubble-check data-control-single="'+esc(d.id)+'" aria-label="Single switch for '+esc(d.name)+'"'+(singleSwitch[d.id]===true?' checked':'')+'>Single switch</label>'+
       '<button type="button" data-hubble-button="quiet" data-hubble-key="control-enable-all:'+esc(d.id)+'" class="hc-button" data-action="control-enable-all" data-id="'+esc(d.id)+'" aria-label="'+label+' cameras on '+esc(d.name)+'"'+(cameraControlRows(d.id).length?'':' disabled')+'>'+label+'</button>';

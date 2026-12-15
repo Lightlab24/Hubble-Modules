@@ -182,9 +182,10 @@
 #cyanview-design .cv-sheet-work .cv-config-parts[data-devices-sized] > [data-role="device-sheet-group"][data-part-folded] { flex: 0 0 auto; max-height: none; }
 /* The part's name is a heading in the strip's title: the heading's own margins and size are the browser's, not the strip's. */
 #cyanview-design .cv-part-head > .cv-part-name { margin: 0; font: inherit; }
-/* The Devices line goes with the view that is open (placeDevicesHead, ui-configuration.js). Under By controller there is
-   nothing for its fold to fold; it keeps its place, so the name does not move as the view changes. */
-#cyanview-design .cv-part-head[data-devices-view="controllers"] > [data-action="toggle-part"] { visibility: hidden; }
+/* Devices by controller (showControllerView, ui-configuration.js): the devices' sheet is put away and the sheets of each
+   controller are in its place, drawn as they were on their own page. They scroll as one list in the part's box. */
+#cyanview-design .cv-sheet-work [data-role="device-sheet"][hidden], #cyanview-design .cv-controller-view[hidden] { display: none; }
+#cyanview-design .cv-controller-view { flex: 1 1 auto; min-height: 0; overflow: auto; }
 /* The Not sent panel lies over the right of the work area (Hubble's side panel, 320px). A part's line stops at its
    edge while it is open (the page marks the work area then, ui-configuration.js), so its tools (View, Delete camera,
    Clear workspace, the devices' zoom) wrap clear of it and can still be reached. A margin, since the line's padding is

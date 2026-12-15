@@ -156,7 +156,10 @@
 
   function refreshCameraSheets(focus) {
     const tables = new Map([...root.querySelectorAll('table[data-camera-device]:not([data-cv-sheet])')].map(table => [table.dataset.cameraDevice, table]));
-    for (const [table, sheet] of cameraSheets) {
+    // The sheets drawn anew get their kept grid and toolbar back first. A refresh of a sheet still in place puts the
+    // page's controls back where the markup asks (placeControls), so done first it would move a controller's Layout
+    // into the new toolbar that its kept one is about to replace (Configuration shows both, ui-configuration.js).
+    for (const [table, sheet] of [...cameraSheets].sort(([a], [b]) => Number(a.isConnected) - Number(b.isConnected))) {
       // A table drawn again in place (drawVirtualSheet) has new rows: index them again.
       if (table.isConnected) { sheet.refresh?.(true); continue; }
       const replacement = tables.get(table.dataset.cameraDevice);
@@ -545,7 +548,7 @@
       const fields = changed.get(camera) ?? new Set();
       for (const edited of stageCell(camera, field, next, false)) fields.add(edited);
       changed.set(camera, fields);
-      redraw ||= field === 'model' || field === 'lens' || cameraSort(virtualSheet(tab) ?? camera.device).field === field;
+      redraw ||= field === 'model' || field === 'lens' || cameraSort(editedSheet(camera.device)).field === field;
     }
     if (changed.size) {
       recordCameraDrafts(historyBefore, historyRows);

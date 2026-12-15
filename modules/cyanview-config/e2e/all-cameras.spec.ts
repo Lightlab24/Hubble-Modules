@@ -55,7 +55,7 @@ async function showSetup(f: FrameLocator) {
   await f.locator('[data-tab="setup"]').click();
   await expect(setup(f).locator('table[role="grid"]')).toBeVisible();
 }
-// The sheets of each controller, as a view of the REMI Matrix tab.
+// The sheets of each controller: Configuration's Devices part, View › By controller.
 async function showConfig(f: FrameLocator) {
   await f.locator('[data-tab="setup"]').click();
   await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller');
@@ -252,15 +252,19 @@ test('a new camera with lens None has no lens change to send, even one saved by 
   expect(JSON.stringify((await fleet(request))[2]!.actions)).not.toContain('lens-');
 });
 
-test('Configuration can switch to the sheets of each controller, its tab comes back to all cameras, and a reload keeps the view', async ({ page, request }) => {
+test('Configuration can switch its devices to the sheets of each controller, the tab keeps the view, and a reload keeps it', async ({ page, request }) => {
   const f = await open(page, request, { direct: true });
   await expect(matrix(f)).toBeVisible();
   await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller');
-  await expect(config(f, MASTER)).toBeVisible();
-  await expect(matrix(f)).toHaveCount(0);
+  // Each controller's sheet is in the Devices part, in place of the devices' sheet; the Cameras sheet stays above.
+  await expect(f.locator('#hc-part-controllers ' + '[data-controller="' + MASTER + '"]')).toBeVisible();
+  await expect(matrix(f).locator('tbody tr[data-id]')).toHaveCount(2);
+  await expect(f.locator('[data-role="device-sheet"]')).toBeHidden();
   await expect(f.locator('[data-tab="setup"]')).toHaveAttribute('aria-selected', 'true');
-  // The tab shows all the cameras over the devices again.
+  // The tab, opened again, keeps the view.
   await showSetup(f);
+  await expect(config(f, MASTER)).toBeVisible();
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'Device list');
   await expect(config(f, MASTER)).toBeHidden();
   await expect(f.locator('[data-role="device-sheet"]')).toBeVisible();
   await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller');
@@ -268,6 +272,7 @@ test('Configuration can switch to the sheets of each controller, its tab comes b
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await page.reload();
   await expect(segmentChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller')).toHaveAttribute('aria-checked', 'true');
+  await expect(config(f, MASTER)).toBeVisible();
   await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'Device list');
   await expect(matrix(f).locator('tbody tr[data-id]')).toHaveCount(2);
 });
@@ -313,8 +318,8 @@ test('the REMI lane lists every camera once with its device, master and a circle
   const jib = named(config(f, MASTER), 'Jib');
   await expect(cell(jib, 'remiMaster')).toHaveText('None');
   await expect(jib.locator('[data-action="clear-rcp-row"]')).toBeVisible();
-  // Enabled is Hubble's checkmark, a ring that fills green, as every true/false cell is since 0.6.0.
-  expect(await jib.locator('[data-field="controlEnabled"] [role="checkbox"]').evaluate(element => getComputedStyle(element).borderTopLeftRadius)).toBe('50%');
+  // Camera Control Enabled is off the page.
+  await expect(jib.locator('[data-field="controlEnabled"]')).toHaveCount(0);
 });
 
 test('a master set on the matrix routes the camera through it to the clicked RCPs', async ({ page, request }) => {
@@ -664,8 +669,9 @@ test('a move carries every setting: login, lens, lens axis, connection and camer
   for (const [column, value] of [['irisMotor', '7'], ['irisMin', '1.6'], ['irisMax', '22']] as const) await type(column, value);
   await sendAll(f);
   await expect(cell(added, 'sync')).toHaveText('Verified');
-  await added.locator('[data-field="controlEnabled"] [role="checkbox"]').click();
-  await expect(added.locator('[data-field="controlEnabled"] [role="checkbox"]')).toBeChecked();
+  // Camera Control Enabled is off the page; the worker takes it as the Button Matrix gives it.
+  const rpc = rpcOf(request);
+  await rpc('camera-control-mutate', { mutations: [{ kind: 'camera', controllerId: MASTER, cameraId: await added.getAttribute('data-id'), enabled: true }] });
   await setSource(f, newName, 'Downstream RCP');
   await sendAll(f);
   await settle(f);
@@ -674,9 +680,10 @@ test('a move carries every setting: login, lens, lens axis, connection and camer
   const moved = Object.values(after[2]!.config.Camera).find(camera => camera.Name === newName)!;
   expect([moved.IP, moved.Port, moved.Login, moved.Password, moved.LensModel, moved.LensParams]).toEqual(['10.20.20.42', '8080', 'operator', 'fixture-pass', 'Tilta - Nucleus-M', '7:I:1.6:22']);
   expect(moved.LensInterface.port).toBe('2');
-  // Camera Control Enabled is off Configuration: its tick is on the controller's own sheet.
+  // Camera Control Enabled goes with it.
   await showConfig(f);
-  await expect(named(config(f, LEAF), newName).locator('[data-field="controlEnabled"] [role="checkbox"]')).toBeChecked();
+  const movedId = await named(config(f, LEAF), newName).getAttribute('data-id');
+  await expect.poll(async () => (await rpc('camera-control-state')).enabled[movedId!]).toBe(true);
 });
 
 test('click, keyboard, drag and paste all work on the circles', async ({ page, request }) => {
@@ -1015,9 +1022,10 @@ test('a camera moves to another controller while its RIO is off, and deleting it
   await showConfig(f);
   await expect(named(config(f, RIO), 'Wide')).toHaveCount(0);
 
-  // A reload keeps the camera out of the sheets and its delete waiting.
+  // A reload keeps the camera out of the sheets and its delete waiting. The page is drawn once its saved place is read.
   await page.reload();
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  await expect(f.locator('#hc-part-controllers')).toBeVisible();
   await showPending(f);
   await expect(line(f, 'delete')).toContainText('Deleted from Stage RIO');
   await showMatrix(f);

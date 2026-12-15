@@ -114,8 +114,9 @@ test('cameras in columns edit, fill, paste and report the same settings as camer
   await f.getByRole('dialog', { name: 'Select Camera model' }).getByRole('option', { name: 'FR7', exact: true }).click();
   await expect(flipped(group, 'model', 'cam3').locator('[data-field="model"]')).toHaveAttribute('data-value', 'FR7');
 
-  await flipped(group, 'controlEnabled', 'cam2').getByRole('checkbox').check();
-  await expect(group.locator('[data-control-count="rcp1"]')).toContainText('1 enabled');
+  // Camera Control Enabled and its count are off the page.
+  await expect(group.locator('td[data-hubble-row="controlEnabled"]')).toHaveCount(0);
+  await expect(group.locator('[data-control-count]')).toHaveCount(0);
 
   await expect.poll(async () => (await saved(request))?.cameras?.filter((row: any) => row.device === 'rcp1').map((row: any) => row.name)).toEqual(['Shot 1', 'Shot 2', 'Shot 3', 'Shot 4'].map((_, index) => ['Shot 1', 'Shot 2', 'Shot 3', 'Shot 4'][index]));
   await unflip(group);

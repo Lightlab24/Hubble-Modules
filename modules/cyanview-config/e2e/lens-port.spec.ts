@@ -208,8 +208,7 @@ test('a Lens connection saved by an earlier version as the RIO’s own name read
   expect(written.error).toBeUndefined();
   await page.reload();
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
-  // The Configuration tab came back to All cameras, and the reload reopened that view: the RIO's own sheet is under
-  // By controller.
+  // The reload reopens the view it was left on, By controller, where the RIO's own sheet is; picking it changes nothing.
   await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller');
   await expandSheets(f);
   await expect(cell(row, 'connection')).toHaveText('Port 1');

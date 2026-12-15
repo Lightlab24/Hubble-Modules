@@ -141,7 +141,7 @@ async function saveTextSize(request: APIRequestContext, size: number) {
   plan.uiState.privateContent.cameraLayouts = { ...plan.uiState.privateContent.cameraLayouts, 'CY-RCP-1-20': { ...plan.uiState.privateContent.cameraLayouts?.['CY-RCP-1-20'], textSize: size } };
   await request.post('/__rpc', { data: { commandId: 'save-plan', value: { revision: previous.revision, plan } } });
 }
-// Opens Master RCP's sheet again after a reload. The Configuration tab opens on All cameras, so By controller is picked again.
+// Opens Master RCP's sheet again after a reload. The reload keeps By controller; picking it again changes nothing.
 async function reopenMaster(page: Page, f: FrameLocator, master: Locator) {
   await page.reload();
   await expect(f.locator('[data-role="saved-label"]')).toBeVisible();

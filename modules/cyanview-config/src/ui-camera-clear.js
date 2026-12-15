@@ -126,7 +126,7 @@
     // The bin on a camera marked for delete takes that back, as it always has.
     if (removalStaged(camera)) { reviewCameraDeletion(camera); return; }
     // A camera that never reached its controller has nothing to delete there.
-    if (!importedCamera(camera) && camera.isNew && !camera.elementKey && !camera.createState) { clearFromWorkspace([camera], virtualSheet(tab) ?? camera.device); return; }
+    if (!importedCamera(camera) && camera.isNew && !camera.elementKey && !camera.createState) { clearFromWorkspace([camera], editedSheet(camera.device)); return; }
     const plan = rcpClearPlan(camera), where = controllerName(camera.device), copy = importedCamera(camera);
     const title = copy ? 'Clear the REMI copy of camera ' + esc(camera.number) + ' from ' + esc(where) + '?' : 'Clear camera ' + esc(camera.number) + ' from ' + esc(where) + '?';
     const lines = [];
@@ -210,7 +210,7 @@
     if (!camera || clearBusy(camera)) return;
     if (removalStaged(camera)) { reviewCameraDeletion(camera); return; }
     if (importedCamera(camera)) { reviewClearFromRcp(camera); return; }
-    if (camera.isNew && !camera.elementKey && !camera.createState) { clearFromWorkspace([camera], virtualSheet(tab) ?? camera.device); return; }
+    if (camera.isNew && !camera.elementKey && !camera.createState) { clearFromWorkspace([camera], editedSheet(camera.device)); return; }
     const plan = rcpClearPlan(camera), where = controllerName(camera.device), copies = [...new Set(plan.copies)], number = esc(camera.number);
     const everywhere = esc(where) + (copies.length ? ', with its REMI ' + (copies.length === 1 ? 'copy' : 'copies') + ' on ' + esc(copies.length === 1 ? copies[0] : copies.slice(0, -1).join(', ') + ' and ' + copies.at(-1)) : '');
     const blocked = plan.offline.length ? esc(plan.offline.map(controllerName).join(' and ')) + (plan.offline.length === 1 ? ' reads' : ' read') + ' Offline, so it can’t be deleted from there now.'
@@ -238,7 +238,7 @@
     closePageDialog();
     if (!camera || !cameras.includes(camera)) return;
     if (devicesToo) void clearFromRcp(camera);
-    else clearFromWorkspace([camera], virtualSheet(tab) ?? camera.device);
+    else clearFromWorkspace([camera], editedSheet(camera.device));
   }
 
   // The toolbar's Clear workspace is only there when there is something to clear.
@@ -254,7 +254,7 @@
     if (!button || button.disabled) return;
     const data = button.dataset, row = id => cameras.find(camera => camera.id === id);
     if (data.action === 'clear-workspace-row' && row(data.clearRow)) {
-      const sheet = button.closest('table[data-camera-device]')?.dataset.cameraDevice ?? virtualSheet(tab) ?? row(data.clearRow).device;
+      const sheet = button.closest('table[data-camera-device]')?.dataset.cameraDevice ?? editedSheet(row(data.clearRow).device);
       clearFromWorkspace([row(data.clearRow)], sheet);
     }
     else if (data.action === 'clear-rcp-row' && row(data.clearRow)) reviewClearFromRcp(row(data.clearRow));

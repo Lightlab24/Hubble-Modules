@@ -14,13 +14,17 @@ async function openFleet(page: Page, request: APIRequestContext) {
   };
   await page.goto('/');await show();
   return {ui,rio,row,show,rcp:ui.locator('[data-controller="CY-RCP-1-20"]'),control:row.locator('[data-column="control"]'),status:row.locator('[data-column="cameraStatus"]'),
-    tick:row.locator('[data-field="controlEnabled"] [role="checkbox"]'),live:ui.locator('[data-role="live-summary"]'),note:rio.locator('[data-connection-note]')};
+    live:ui.locator('[data-role="live-summary"]'),note:rio.locator('[data-connection-note]')};
 }
 const mark=(group:Locator)=>group.locator('.hc-controller-header > .hc-status');
 const inspect=async(request:APIRequestContext)=>(await request.get('/__inspect')).json();
 const stored=async(request:APIRequestContext,id:string)=>(await inspect(request)).records.find(([key]:[string])=>key===id)?.[1].value;
 
-test('Camera Control Enabled is immediate through held saves and retains configuration edits after failure', async ({ page, request }) => {
+// Camera Control Enabled, its count, Single switch and Enable all are off the page (asked Dec 15, 2026). The setting
+// stays, and the worker keeps taking it through camera-control-mutate, as the Button Matrix's actions do.
+const mutate=(request:APIRequestContext,mutations:object[])=>request.post('/__rpc',{data:{commandId:'camera-control-mutate',value:{mutations}}}).then(response=>response.json());
+
+test('Camera Control Enabled, its count, Single switch and Enable all are not on the page', async ({ page, request }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await request.post('/__reset', { data: { sample: true } });
@@ -28,91 +32,50 @@ test('Camera Control Enabled is immediate through held saves and retains configu
   const ui=page.frameLocator('iframe');
   await expect(ui.locator('[data-role="saved-label"]')).toContainText('Sample data');
   await ui.locator('[data-tab="setup"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
-  const rows=ui.locator('[data-controller="rcp1"] tr[data-id]');
-  const flags=rows.locator('[data-field="controlEnabled"] [role="checkbox"]');
-  await expect(flags).toHaveCount(4);
-  await request.post('/__simulate',{data:{holdControlWrites:true}});
-  await flags.nth(0).check(); await expect(flags.nth(0)).toBeChecked();
-  await flags.nth(1).check(); await expect(flags.nth(1)).toBeChecked();
-  const name=rows.first().locator('[data-field="name"]');
-  await editCell(name, 'Unrelated camera edit', 'Enter');
-  await expect(flags.nth(0)).toBeChecked(); await expect(flags.nth(1)).toBeChecked();
-  const held=await (await request.get('/__inspect')).json();
-  expect(held.records.some(([id]:[string])=>id==='sample-camera-control')).toBe(false);
-  await request.post('/__simulate',{data:{failControlWrite:true,releaseControlWrites:true}});
-  await expect(flags.nth(0)).not.toBeChecked(); await expect(flags.nth(1)).not.toBeChecked();
-  await expect(name).toHaveText('Unrelated camera edit');
-  await flags.nth(0).check();
-  await expect.poll(async()=>{
-    const inspected=await(await request.get('/__inspect')).json();
-    return inspected.records.find(([id]:[string])=>id==='sample-camera-control')?.[1].value.enabled.cam1;
-  }).toBe(true);
-  await page.reload(); await ui.locator('[data-tab="setup"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
-  await expect(flags.nth(0)).toBeChecked();
-  expect((await(await request.get('/__inspect')).json()).actions).toHaveLength(0);
+  const group=ui.locator('[data-role="controllers"] > [data-controller="rcp1"]');
+  await expect(group.locator('tr[data-id]')).toHaveCount(4);
+  await expect(group.locator('[data-column="controlEnabled"]')).toHaveCount(0);
+  await expect(group.locator('[data-control-count]')).toHaveCount(0);
+  await expect(group.locator('input[data-control-single]')).toHaveCount(0);
+  await expect(group.locator('button[data-action="control-enable-all"]')).toHaveCount(0);
+  await expect(ui.getByText('Single switch',{exact:true})).toHaveCount(0);
+  // Nor is it one of the columns to choose.
+  await group.getByRole('button',{name:'Choose visible columns',exact:true}).click();
+  await ui.getByRole('searchbox',{name:'Search columns'}).fill('Control');
+  await expect(ui.getByRole('menuitemcheckbox',{name:/Camera Control Enabled/})).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // The Cameras sheet, under either view, has no such column.
+  await expect(ui.locator('[data-controller="__camera-setup__"] [data-column="controlEnabled"]')).toHaveCount(0);
+  await pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'Device list');
+  await expect(ui.locator('[data-controller="__camera-setup__"] tbody tr[data-id]').first()).toBeVisible();
+  await expect(ui.locator('[data-column="controlEnabled"]')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
-test('control checkmarks use shared clipboard and fill without staging camera writes', async ({page,request})=>{
-  await request.post('/__reset',{data:{sample:true}});await page.goto('/');
-  const ui=page.frameLocator('iframe');await expect(ui.locator('[data-role="saved-label"]')).toContainText('Sample data');
-  await ui.locator('[data-tab="setup"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
-  const group=ui.locator('[data-controller="rcp1"]'),rows=group.locator('tr[data-id]'),table=group.getByRole('grid');
-  const cells=rows.locator('[data-column="controlEnabled"]'),flags=cells.locator('[role="checkbox"]');
-  await expect(table).toHaveAttribute('tabindex','0');await cells.first().click({position:{x:10,y:15}});
-  await table.evaluate(element=>{const data=new DataTransfer();data.setData('text/plain','TRUE\nFALSE\nTRUE');element.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));});
-  await expect(flags.nth(0)).toBeChecked();await expect(flags.nth(1)).not.toBeChecked();await expect(flags.nth(2)).toBeChecked();
-  await cells.first().click({position:{x:10,y:15}});
-  const handle=ui.locator('.hubble-spreadsheet-fill-handle[data-fill-mode="copy"]:visible');await expect(handle).toBeVisible();
-  const from=await handle.boundingBox(),to=await cells.last().boundingBox();
-  if(!from||!to)throw new Error('Fill geometry unavailable');
-  await page.mouse.move(from.x+from.width/2,from.y+from.height/2);await page.mouse.down();
-  await page.mouse.move(to.x+to.width/2,to.y+to.height/2,{steps:8});await page.mouse.up();
-  for(let i=0;i<4;i++)await expect(flags.nth(i)).toBeChecked();
-  const inspected=await(await request.get('/__inspect')).json();expect(inspected.actions).toHaveLength(0);
-  const plan=inspected.records.find(([id]:[string])=>id==='sample-plan');
-  expect(plan[1].value.devices).toHaveLength(5);
-  await page.screenshot({path:'artifacts/cyanview-0.1.19-control-checkboxes.png'});
-});
-
-test('Enable all and Single switch show at once through held saves, take further edits and roll back on failure', async ({page,request})=>{
+test('the worker still keeps Camera Control Enabled, Enable all and Single switch, and a failed save changes nothing', async ({page,request})=>{
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
-  await request.post('/__reset',{data:{sample:true}});await page.goto('/');
-  const ui=page.frameLocator('iframe');await expect(ui.locator('[data-role="saved-label"]')).toContainText('Sample data');
+  await request.post('/__reset',{data:{sample:false,remi:true}});await page.goto('/');
+  const ui=page.frameLocator('iframe');await expect(ui.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await ui.locator('[data-tab="setup"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
-  const group=ui.locator('[data-controller="rcp1"]'),rows=group.locator('tr[data-id]'),flags=rows.locator('[data-field="controlEnabled"] [role="checkbox"]');
-  const single=group.locator('input[data-control-single]'),all=group.locator('button[data-action="control-enable-all"]'),count=group.locator('[data-control-count]');
-  const ticks=async()=>flags.evaluateAll(inputs=>inputs.map(input=>input.getAttribute('aria-checked')==='true'));
-  await expect(flags).toHaveCount(4);await expect(count).toHaveText('0 enabled');await expect(all).toHaveText('Enable all');await expect(single).not.toBeChecked();
-  await request.post('/__simulate',{data:{holdControlWrites:true}});
-  await all.click();
-  expect(await ticks()).toEqual([true,true,true,true]);await expect(all).toHaveText('Disable all');await expect(count).toHaveText('4 enabled');
-  // Second edit before the first save returns: narrows to the first camera.
-  await single.check();
-  expect(await ticks()).toEqual([true,false,false,false]);await expect(single).toBeChecked();await expect(all).toHaveText('Enable all');await expect(count).toHaveText('1 enabled');
-  // Third edit: with Single switch on, a tick moves rather than adds.
-  await flags.nth(2).check();
-  expect(await ticks()).toEqual([false,false,true,false]);await expect(count).toHaveText('1 enabled');
-  const name=rows.first().locator('[data-field="name"]');await editCell(name, 'Unrelated camera edit', 'Enter');
-  // Worker state arriving meanwhile must not reset any of it.
-  await page.waitForTimeout(500);
-  expect(await ticks()).toEqual([false,false,true,false]);await expect(single).toBeChecked();
-  expect((await(await request.get('/__inspect')).json()).records.some(([id]:[string])=>id==='sample-camera-control')).toBe(false);
-  await request.post('/__simulate',{data:{failControlWrite:true,releaseControlWrites:true}});
-  await expect(ui.locator('[data-hubble-toasts]')).toContainText(/Simulated storage failure|Selection cancelled/);
-  await expect.poll(ticks).toEqual([false,false,false,false]);
-  await expect(single).not.toBeChecked();await expect(all).toHaveText('Enable all');await expect(count).toHaveText('0 enabled');
-  await expect(name).toHaveText('Unrelated camera edit');
-  // Controls still work after the failure, and survive a reload.
-  await all.click();expect(await ticks()).toEqual([true,true,true,true]);
-  await single.check();expect(await ticks()).toEqual([true,false,false,false]);
-  await expect.poll(async()=>{const value=(await(await request.get('/__inspect')).json()).records.find(([id]:[string])=>id==='sample-camera-control')?.[1].value;return value?.singleSwitch?.rcp1;}).toBe(true);
-  await page.reload();await ui.locator('[data-tab="setup"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
-  await expect.poll(ticks).toEqual([true,false,false,false]);await expect(single).toBeChecked();await expect(count).toHaveText('1 enabled');
-  // Enable all turns Single switch off, and turning it off leaves the tick alone. Sample data sends nothing.
-  await all.click();expect(await ticks()).toEqual([true,true,true,true]);await expect(single).not.toBeChecked();
-  await all.click();expect(await ticks()).toEqual([false,false,false,false]);await expect(all).toHaveText('Enable all');
-  expect((await(await request.get('/__inspect')).json()).actions).toHaveLength(0);
+  const rio=ui.locator('[data-role="controllers"] > [data-controller="CY-RIO-1-10"]');
+  if(!await rio.locator('tr[data-id]').first().isVisible())await rio.locator('[data-action="toggle-controller"]').click();
+  const cameraId=await rio.locator('tr[data-id]').first().getAttribute('data-id');
+  const saved=async()=>(await stored(request,'camera-control'));
+  expect((await mutate(request,[{kind:'all',controllerId:'CY-RIO-1-10',enabled:true}])).error).toBeUndefined();
+  await expect.poll(async()=>(await saved())?.enabled?.[cameraId!]).toBe(true);
+  await mutate(request,[{kind:'single',controllerId:'CY-RIO-1-10',enabled:true}]);
+  await expect.poll(async()=>(await saved())?.singleSwitch?.['CY-RIO-1-10']).toBe(true);
+  // A save that fails leaves what was saved.
+  await request.post('/__simulate',{data:{failControlWrite:true}});
+  expect((await mutate(request,[{kind:'camera',controllerId:'CY-RIO-1-10',cameraId,enabled:false}])).error).toContain('Simulated storage failure');
+  expect((await saved())?.enabled?.[cameraId!]).toBe(true);
+  await mutate(request,[{kind:'camera',controllerId:'CY-RIO-1-10',cameraId,enabled:false}]);
+  await expect.poll(async()=>(await saved())?.enabled?.[cameraId!]??false).toBe(false);
+  // The page draws none of it, and still opens on its view.
+  await page.reload();
+  await expect(rio).toBeVisible();
+  await expect(ui.locator('[data-control-count], input[data-control-single], [data-column="controlEnabled"]')).toHaveCount(0);
+  expect((await inspect(request)).actions).toHaveLength(0);
   expect(errors).toEqual([]);
 });
 
@@ -124,12 +87,13 @@ test('Recording and Status follow the camera live and stay read-only', async ({p
   const group=ui.locator('[data-controller="CY-RIO-1-10"]');
   if(!await group.locator('tr[data-id]').first().isVisible())await group.locator('[data-action="toggle-controller"]').click();
   const row=group.locator('tr[data-id]').first();
-  const recording=row.locator('[data-column="recording"]'),status=row.locator('[data-column="cameraStatus"]'),count=group.locator('[data-control-count]');
+  const recording=row.locator('[data-column="recording"]'),status=row.locator('[data-column="cameraStatus"]');
   const mqtt=(topic:string,value:string)=>request.post('/__simulate',{data:{mqtt:{topic,value}}});
   // Every managed RCP and RIO is watched from the start, ticked or not.
-  await expect(recording).toHaveText('Stopped');await expect(status).toHaveText('Ready');await expect(count).toHaveText('0 enabled');
-  await row.locator('[data-field="controlEnabled"] [role="checkbox"]').check();
-  await expect(count).toHaveText('1 enabled');
+  await expect(recording).toHaveText('Stopped');await expect(status).toHaveText('Ready');
+  // Camera Control Enabled is off the page; the worker takes it as the Button Matrix gives it.
+  await mutate(request,[{kind:'camera',controllerId:'CY-RIO-1-10',cameraId:await row.getAttribute('data-id'),enabled:true}]);
+  await expect.poll(async()=>Object.values((await stored(request,'camera-control'))?.enabled??{})).toEqual([true]);
   await expect(recording).toHaveText('Stopped');await expect(status).toHaveText('Ready');
   await mqtt('unit/a/camhead/status/volatile/recording','1');
   await expect(recording).toHaveText('Recording');await expect(recording.locator('[data-hubble-status][data-tone="failure"]')).toBeVisible();
@@ -137,11 +101,10 @@ test('Recording and Status follow the camera live and stay read-only', async ({p
   await expect(status).toHaveText('Recording locked');
   await mqtt('unit/a/camhead/status/volatile/control','offline');
   await expect(recording).toHaveText('Unknown');await expect(status).toHaveText('Camera offline');
-  await expect(count).toHaveText('1 enabled · 1 unavailable');
   await page.screenshot({path:'artifacts/cyanview-0.1.30-recording-status.png'});
   // A camera that comes back has to report again before it can be trusted.
   await mqtt('unit/a/camhead/status/volatile/control','online');
-  await expect(status).toHaveText('Waiting for camera status');await expect(count).toHaveText('1 enabled');
+  await expect(status).toHaveText('Waiting for camera status');
   await mqtt('unit/a/camhead/status/volatile/recording','1');
   await expect(recording).toHaveText('Recording');await expect(status).toHaveText('Recording locked');
   // Read-only: selecting shows the value, and a paste changes nothing.
@@ -177,25 +140,24 @@ test('Recording and Status can be hidden, and stay hidden after a reload', async
 });
 
 test('an open page follows a restarted worker instead of ignoring its lower sequence', async ({page,request})=>{
-  await request.post('/__reset',{data:{sample:true}});await page.goto('/');
-  const ui=page.frameLocator('iframe');await expect(ui.locator('[data-role="saved-label"]')).toContainText('Sample data');
-  await ui.locator('[data-tab="setup"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
-  const group=ui.locator('[data-controller="rcp1"]'),all=group.locator('button[data-action="control-enable-all"]'),count=group.locator('[data-control-count]');
-  // Several real changes, so the page has counted well past where a new worker starts.
-  await all.click();await expect(count).toHaveText('4 enabled');
-  await all.click();await expect(count).toHaveText('0 enabled');
-  await all.click();await expect(count).toHaveText('4 enabled');
-  await expect.poll(async()=>(await(await request.get('/__inspect')).json()).records.find(([id]:[string])=>id==='sample-camera-control')?.[1].value.enabled.cam1).toBe(true);
-  await request.post('/__reset',{data:{sample:true}});
-  await expect(count).toHaveText('0 enabled');
-  await expect(all).toHaveText('Enable all');
+  const {row,control,rio}=await openFleet(page,request);
+  await expect(control).toHaveText('Online');
+  // Several real changes, so the page has counted well past where a new worker starts. Camera Control Enabled is off
+  // the page, so they go to the worker as the Button Matrix sends them.
+  const cameraId=await row.getAttribute('data-id');
+  for(const enabled of [true,false,true])await mutate(request,[{kind:'camera',controllerId:'CY-RIO-1-10',cameraId,enabled}]);
+  await expect.poll(async()=>(await stored(request,'camera-control'))?.enabled?.[cameraId!]).toBe(true);
+  // The new worker's broker doesn't answer yet, so what it reports differs from what the page shows.
+  await request.post('/__simulate',{data:{mqttControls:{silent:true}}});
+  await request.post('/__restart');
+  await expect(control).toHaveText('Not checked');await expect(mark(rio)).toHaveText('Not checked');
 });
 
 test('after a worker restart every RCP and RIO answers by itself, and nothing reads Offline before it has been tried', async ({page,request})=>{
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
-  const {ui,rio,rcp,show,control,status,tick,live,note}=await openFleet(page,request);
+  const {ui,rio,rcp,show,control,status,live,note}=await openFleet(page,request);
   // Nothing is ticked and nothing has been refreshed.
-  await expect(tick).not.toBeChecked();
+  expect(Object.values((await stored(request,'camera-control'))?.enabled??{}).some(Boolean)).toBe(false);
   await expect(mark(rio)).toHaveText('Online');await expect(mark(rcp)).toHaveText('Online');
   await expect(control).toHaveText('Online');await expect(status).toHaveText('Ready');
   await expect(note).toHaveText('Connected at 10.192.1.10');
@@ -224,9 +186,12 @@ test('after a worker restart every RCP and RIO answers by itself, and nothing re
 });
 
 test('a camera deleted and added back on the controller appears with no Refresh all, keeps its tick and leaves pending edits alone', async ({page,request})=>{
-  const {ui,rio,tick,rcp}=await openFleet(page,request);
+  const {ui,rio,row:first,rcp}=await openFleet(page,request);
   const simulate=(data:object)=>request.post('/__simulate',{data});
-  await tick.click();await expect(tick).toBeChecked();
+  // Camera Control Enabled is off the page; the worker takes it as the Button Matrix gives it.
+  const enabled=async()=>Object.values((await stored(request,'camera-control'))?.enabled??{});
+  await mutate(request,[{kind:'camera',controllerId:'CY-RIO-1-10',cameraId:await first.getAttribute('data-id'),enabled:true}]);
+  await expect.poll(enabled).toEqual([true]);
   await expect(ui.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await expect(rio.locator('[data-column="control"]').first()).toHaveText('Online');
   await page.waitForTimeout(700);
@@ -236,7 +201,7 @@ test('a camera deleted and added back on the controller appears with no Refresh 
   const row=rio.locator('tr[data-id$=":camera:readded"]');
   await expect(row).toHaveCount(1);
   await expect(rio.locator('tr[data-id]')).toHaveCount(1);
-  await expect(row.locator('[data-field="controlEnabled"] [role="checkbox"]')).toBeChecked();
+  await expect.poll(async()=>(await stored(request,'camera-control'))?.enabled?.[(await row.getAttribute('data-id'))!]).toBe(true);
   // Same number on the same controller, so it is still the camera Hubble had, not one to list apart.
   await expect(ui.locator('[data-role="outside"] tbody tr')).toHaveCount(0);
   expect((await inspect(request)).opened[0]).toBe(before[0]+1);
@@ -304,7 +269,6 @@ test('a Gateway is watched over MQTT like an RCP, and its cameras can be ticked'
   await request.post('/__reset',{data:{sample:false,gateway:true}});await page.goto('/');
   const ui=page.frameLocator('iframe'),refresh=ui.getByRole('button',{name:'Refresh all',exact:true});
   const group=ui.locator('[data-controller="CY-GWY-1-10"]'),row=group.locator('tr[data-id]').first(),control=row.locator('[data-column="control"]'),note=group.locator('[data-connection-note]');
-  const tick=row.locator('[data-field="controlEnabled"] [role="checkbox"]');
   const show=async()=>{
     await expect(ui.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
     await ui.locator('[data-tab="setup"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
@@ -323,11 +287,13 @@ test('a Gateway is watched over MQTT like an RCP, and its cameras can be ticked'
   await expect(mark(group)).toHaveText('Online');await expect(control).toHaveText('Online');await expect(note).toHaveText('Connected at 10.192.1.10');
   await expect.poll(async()=>(await inspect(request)).mqttConnections).toBeGreaterThan(0);
   await expect.poll(async()=>(await inspect(request)).openSockets,'Nothing stays open').toEqual([0]);
-  await expect(tick).toBeEnabled();await tick.check();await expect(tick).toBeChecked();
+  // Camera Control Enabled is off the page; the worker takes it as the Button Matrix gives it.
+  await mutate(request,[{kind:'camera',controllerId:'CY-GWY-1-10',cameraId:await row.getAttribute('data-id'),enabled:true}]);
   await expect.poll(async()=>Object.values((await stored(request,'camera-control'))?.enabled??{})).toEqual([true]);
   // A new worker answers by itself, with no Refresh all, and the tick stays.
   await request.post('/__restart');await page.reload();await show();
-  await expect(mark(group)).toHaveText('Online');await expect(control).toHaveText('Online');await expect(tick).toBeChecked();
+  await expect(mark(group)).toHaveText('Online');await expect(control).toHaveText('Online');
+  expect(Object.values((await stored(request,'camera-control'))?.enabled??{})).toEqual([true]);
   // With the broker gone it reads Offline, and a read that succeeds can't make it look ready.
   await request.post('/__simulate',{data:{closeBroker:true}});
   await expect(mark(group)).toHaveText('Offline');await expect(control).toHaveText('Offline');

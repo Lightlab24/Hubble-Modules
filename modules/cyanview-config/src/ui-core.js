@@ -183,9 +183,12 @@ prepareSpreadsheetRuntime();
   void hubbleSegmented({root:root.querySelector('[data-slot="send-mode"]'),label:'Send mode',layout:'inline',getState:()=>({value:ui.sendMode,options:[{value:'Manual',label:'Manual'},{value:'Auto send',label:'Auto send'}]}),onValueChange:setSendMode}).then(mounted=>{sendModeControl=mounted;});
   function paintItem(item){
     root.querySelectorAll('[data-sync-id="'+item.id+'"]').forEach(el=>el.innerHTML=resultMark(syncResult(item)));
-    const row=root.querySelector('tr[data-id="'+item.id+'"]');
-    if(row)row.querySelectorAll('[data-field]').forEach(el=>el.closest('td').classList.toggle('hc-changed',item.dirty.has(el.dataset.field)||routeChanged(item,el.dataset.field)));
-    if(item.deleting&&row)row.querySelectorAll('[data-field]').forEach(el=>el.toggleAttribute('data-cv-off',true));
+    // A camera has a row on each sheet it shows on: the Cameras sheet and, under Devices › By controller, its
+    // controller's own sheet. Each is marked.
+    for(const row of root.querySelectorAll('tr[data-id="'+item.id+'"]')){
+      row.querySelectorAll('[data-field]').forEach(el=>el.closest('td').classList.toggle('hc-changed',item.dirty.has(el.dataset.field)||routeChanged(item,el.dataset.field)));
+      if(item.deleting)row.querySelectorAll('[data-field]').forEach(el=>el.toggleAttribute('data-cv-off',true));
+    }
     paintCameraColumn(item);
     paintIrisSwap(item);
     syncSummary();icons();
@@ -257,7 +260,7 @@ prepareSpreadsheetRuntime();
     let columns=[{id:'row',label:'',width:26,frozen:0},{id:'number',label:'#',width:52,frozen:50},{id:'name',label:'Camera name',width:160,frozen:78}];
     columns.push({id:'model',label:'Camera model',width:120},{id:'ip',label:'Camera IP / interface',width:142});
     columns.push({id:'port',label:'Port',width:55},{id:'login',label:'Username',width:88},{id:'password',label:'Password',width:96});
-    columns.push({id:'controlEnabled',label:'Camera Control Enabled',width:175});
+    // Camera Control Enabled is on no sheet (asked Dec 11 and 15, 2026): the setting is kept, unseen.
     columns.push({id:'control',label:'Control',width:104},{id:'cameraEnabled',label:'Camera Enabled',width:236},{id:'priority',label:'Priority',width:250},{id:'recording',label:'Recording',width:96},{id:'cameraStatus',label:'Recording status',width:200});
     columns.push({id:'lens',label:'Lens model',width:126},{id:'connection',label:'Lens connection',width:116});
     for (const axis of ['iris', 'zoom', 'focus']) {

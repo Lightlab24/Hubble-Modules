@@ -14,7 +14,7 @@ async function lensParams(request: APIRequestContext) {
 const type = (row: Locator, name: string, value: string) => editCell(field(row, name), value, 'Enter');
 async function choose(frame: FrameLocator, row: Locator, column: string, label: string) {
   await cell(row, column).click();
-  await frame.getByRole('grid').press('Enter');
+  await row.locator('xpath=ancestor::table[1]').press('Enter');
   await frame.getByRole('dialog').getByRole('option', { name: label, exact: true }).click();
 }
 // The count box adds a row at the end; the Add camera menu it replaced also chose the model.
@@ -37,7 +37,7 @@ async function sentCamera(page: Page, request: APIRequestContext) {
   await expect(f.locator('[data-role="devices-part-name"]')).toHaveAttribute('data-hubble-count', '1');
   await f.locator('[data-tab="setup"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await f.getByRole('button', { name: 'Expand all device spreadsheets', exact: true }).click();
-  const group = f.locator('[data-controller]'), row = group.locator('tr[data-id]').first();
+  const group = f.locator('[data-role="controllers"] > [data-controller]'), row = group.locator('tr[data-id]').first();
   await addCamera(f, group, 'Alpha-USB');
   await expect(row).toBeVisible();
   await choose(f, row, 'lens', 'Tilta - Nucleus-M');
@@ -273,7 +273,7 @@ test('Delete on Lens model and Lens connection clears them, and undo restores ev
 });
 
 test('values an earlier version made up are gone on load, and ones in use stay', async ({ page, request }) => {
-  const { row } = await sentCamera(page, request);
+  const { row, group } = await sentCamera(page, request);
   // The plan is written under the page here, so the page's own save of Iris opened (part of the plan) has to have
   // landed first: written over, the page opens again with Iris shut and no Use Iris box to press.
   await expect.poll(async () => {
@@ -290,26 +290,13 @@ test('values an earlier version made up are gone on load, and ones in use stay',
   await page.reload();
   const f = ui(page);
   await f.locator('[data-tab="setup"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
-  await f.getByRole('button', { name: 'Expand Zoom', exact: true }).click();
+  await group.getByRole('button', { name: 'Expand Zoom', exact: true }).click();
   await use(row, 'iris').click();
   await expect(use(row, 'iris')).toBeChecked();
   await expect(field(row, 'irisMotor')).toHaveText('');
   await expect(field(row, 'irisMax')).toHaveText('');
   await expect(use(row, 'zoom')).toBeChecked();
   await expect(field(row, 'zoomMotor')).toHaveText('5');
-});
-
-test('Delete turns Camera Control Enabled off', async ({ page, request }) => {
-  const { row, sheet } = await sentCamera(page, request);
-  const enabled = row.locator('[data-field="controlEnabled"] [role="checkbox"]');
-  await expect(enabled).toHaveClass(/hubble-spreadsheet-checkbox/);
-  await enabled.click();
-  await expect(enabled).toBeChecked();
-  await cell(row, 'name').click();
-  await sheet.press('ArrowRight');
-  while (!(await cell(row, 'controlEnabled').getAttribute('data-hubble-spreadsheet-active'))) await sheet.press('ArrowRight');
-  await sheet.press('Delete');
-  await expect(enabled).not.toBeChecked();
 });
 
 test('a dropdown with a known list opens without waiting for the controller', async ({ page, request }) => {
@@ -352,7 +339,7 @@ test('a lens picked but not sent yet lists its connections, and one Send sets bo
   await expect(f.locator('[data-role="devices-part-name"]')).toHaveAttribute('data-hubble-count', '1');
   await f.locator('[data-tab="setup"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   await f.getByRole('button', { name: 'Expand all device spreadsheets', exact: true }).click();
-  const group = f.locator('[data-controller]'), row = group.locator('tr[data-id]').first();
+  const group = f.locator('[data-role="controllers"] > [data-controller]'), row = group.locator('tr[data-id]').first();
   // A camera with no lens is on the controller, and nothing has listed its lens connections yet.
   await addCamera(f, group, 'Alpha-USB');
   await group.locator('[data-action="send-controller"]').click();
@@ -364,7 +351,7 @@ test('a lens picked but not sent yet lists its connections, and one Send sets bo
   let asked = 0;
   await page.route('**/__rpc', route => { if (route.request().postDataJSON()?.commandId === 'options') asked++; setTimeout(() => void route.continue(), 1500); });
   const started = Date.now();
-  await f.getByRole('grid').press('Enter');
+  await group.getByRole('grid').press('Enter');
   const dialog = f.getByRole('dialog');
   for (const port of ['Port 1', 'Port 2']) await expect(dialog.getByRole('option', { name: port, exact: true })).toBeVisible();
   expect(Date.now() - started).toBeLessThan(500);

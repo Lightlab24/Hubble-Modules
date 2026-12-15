@@ -80,7 +80,7 @@
     // View is the Devices line's (ui-configuration.js): the list of devices, or each controller with the cameras on it.
     for (const slot of root.querySelectorAll('[data-slot="remi-view"]')) void hubbleSegmented({ root: slot, label: 'View', layout: 'inline',
       getState: () => ({ value: remiByController ? 'controllers' : 'matrix', options: [{ value: 'matrix', label: 'Device list' }, { value: 'controllers', label: 'By controller' }] }),
-      onValueChange: value => { remiByController = value === 'controllers'; setTab(remiByController ? 'cameras' : 'assignment'); } }).then(mounted => remiViewControls.push(mounted));
+      onValueChange: value => { remiByController = value === 'controllers'; setTab('setup'); } }).then(mounted => remiViewControls.push(mounted));
     pendingAside.className = 'hc-pending-sends';
     pendingAside.dataset.role = 'pending-sends';
     pendingAside.innerHTML = '<p data-role="pending-sends-summary"></p><div class="hc-pending-list" data-hubble-region data-role="pending-sends-list"></div>';
@@ -305,7 +305,7 @@
       return { value: '', label, locked: peer ? 'Its source controller is not in this workspace.' : 'This is a REMI copy and its source is not known yet. Press Refresh all while this controller is reachable.' };
     }
     const wanted = wantedRoute(camera), noSource = 'Give the camera a controller first: choose its Type and Device.';
-    const locked = camera.removeStaged ? 'This camera is waiting to be deleted. Cancel that under Not sent to change it.' : camera.deleting ? 'This camera is being deleted.' : actualRoute(camera).fixed ? 'This camera’s REMI copies don’t fit this table. Use the REMI panel on that controller’s own sheet (View › By controller).' : '';
+    const locked = camera.removeStaged ? 'This camera is waiting to be deleted. Cancel that under Not sent to change it.' : camera.deleting ? 'This camera is being deleted.' : actualRoute(camera).fixed ? 'This camera’s REMI copies don’t fit this table. Use the REMI panel on that controller’s own sheet (Devices › View › By controller).' : '';
     // What kind of thing the camera is on: the project's master, or a RIO or RCP of its own, here or not yet.
     if (field === 'sourceType') { const type = cameraSourceType(camera); return { value: type, label: sourceTypeLabel(type), none: !type, locked, readOnly: '' }; }
     // A camera waiting on a planned device names it. The cell's quiet note says it is planned (ui-prep-assign.js).
@@ -531,7 +531,7 @@
     if (!changed.size && !off.length && !on.length) { if (refused) renderCameras(); return; }
     // Coming off a device, or going back on it, is its own kind of step. What the same edit changed on cameras never
     // sent is undone with it.
-    const split = [...off, ...on], sheetId = virtualSheet(tab) ?? (split[0]?.camera ?? rows[0]).device, last = cameraHistory(sheetId).undo.at(-1);
+    const split = [...off, ...on], sheetId = editedSheet((split[0]?.camera ?? rows[0]).device), last = cameraHistory(sheetId).undo.at(-1);
     recordCameraDrafts(before, rows.filter(row => cameras.includes(row) && !split.some(entry => entry.camera === row)));
     if (split.length) {
       const cells = cameraHistory(sheetId).undo.at(-1), patches = cells !== last && cells?.kind === 'cells' ? cameraHistory(sheetId).undo.pop().patches : [];
@@ -540,7 +540,7 @@
     }
     // A circle only changes its own row, so it needn't redraw the sheet. The rest can change which columns say what.
     if (split.length) schedulePendingSends();
-    if (hold || split.length || !edits.every(edit => edit.columnId.startsWith('remi:')) || isAssignmentField(cameraSort(virtualSheet(tab) ?? allCamerasSheet).field)) { renderCameras(); showFollowedRows(); }
+    if (hold || split.length || !edits.every(edit => edit.columnId.startsWith('remi:')) || isAssignmentField(cameraSort(editedSheet(allCamerasSheet)).field)) { renderCameras(); showFollowedRows(); }
     else {
       for (const camera of changed) paintRoute(camera);
       for (const sheet of cameraSheets.values()) sheet.refresh?.();
@@ -574,7 +574,7 @@
       cameras = cameras.filter(camera => !gone.some(entry => entry.camera === camera));
       // What was typed into it is not thrown away: ⌘Z puts the row back, as it does for Clear from workspace
       // (ui-camera-clear.js). Until Dec 12, 2026 it was gone for good.
-      recordCameraHistory(virtualSheet(tab) ?? gone[0].camera.device, { kind: 'cleared', entries: gone });
+      recordCameraHistory(editedSheet(gone[0].camera.device), { kind: 'cleared', entries: gone });
       const filled = gone.filter(({ camera }) => camera.model !== 'Choose model…' || String(camera.ip ?? '').trim() || camera.device !== '' || camera.blankDevice);
       if (filled.length) toast(filled.length === 1 ? 'Camera ' + filled[0].camera.number + ' removed · ⌘Z puts it back' : filled.length + ' cameras removed · ⌘Z puts them back');
     }
@@ -587,7 +587,7 @@
     // On Configuration a camera of the project is deleted with one command, which asks where (ui-camera-clear.js).
     if (sheetId === cameraSetupSheet && !staged && !importedCamera(camera)) return [{ id: 'refresh-camera', label: 'Refresh camera', disabled: !camera.elementKey || !!camera.deleting || !!camera.jobs || cameraEnabledSent.has(camera.id) || !!cameraEnabledJob(camera), run: () => runCameraEnabled(cameraById.get(camera.id) ?? camera, 'refresh') },
       { id: 'delete-camera', label: 'Delete camera…', icon: 'delete', danger: true, disabled: !!camera.deleting || !!camera.jobs, run: () => reviewDeleteCamera(cameraById.get(camera.id) ?? camera) }];
-    return [{ id: 'refresh-camera', label: 'Refresh camera', disabled: !camera.elementKey || !!camera.deleting || !!camera.jobs || cameraEnabledSent.has(camera.id) || !!cameraEnabledJob(camera), run: () => runCameraEnabled(cameraById.get(camera.id) ?? camera, 'refresh') }, { id: 'clear-workspace', label: 'Clear from workspace', disabled: !!camera.deleting || !!camera.jobs, run: () => { const row = cameraById.get(camera.id) ?? camera; clearFromWorkspace([row], virtualSheet(tab) ?? row.device); } }, { id: 'clear-rcp', label: staged ? 'Keep camera' : 'Clear from RCP', icon: staged ? undefined : 'delete', danger: !staged, disabled: !!camera.deleting || !!camera.jobs, run: () => reviewClearFromRcp(cameraById.get(camera.id) ?? camera) }];
+    return [{ id: 'refresh-camera', label: 'Refresh camera', disabled: !camera.elementKey || !!camera.deleting || !!camera.jobs || cameraEnabledSent.has(camera.id) || !!cameraEnabledJob(camera), run: () => runCameraEnabled(cameraById.get(camera.id) ?? camera, 'refresh') }, { id: 'clear-workspace', label: 'Clear from workspace', disabled: !!camera.deleting || !!camera.jobs, run: () => { const row = cameraById.get(camera.id) ?? camera; clearFromWorkspace([row], editedSheet(row.device)); } }, { id: 'clear-rcp', label: staged ? 'Keep camera' : 'Clear from RCP', icon: staged ? undefined : 'delete', danger: !staged, disabled: !!camera.deleting || !!camera.jobs, run: () => reviewClearFromRcp(cameraById.get(camera.id) ?? camera) }];
   }
   // The eye clears a camera from the workspace only and the bin clears it from its controller; see ui-camera-clear.js.
   function removeCell(camera, column, sheetId) {
@@ -1172,7 +1172,7 @@
     // The delete behind a camera taken off its device: cancelling it puts the camera back there (ui-blank-devices.js).
     const back = open.filter(({ camera, line }) => line === 'delete' && canPutBack(camera));
     if (back.length) {
-      putBackCameras(back.map(target => target.camera), virtualSheet(tab) ?? back[0].camera.device);
+      putBackCameras(back.map(target => target.camera), editedSheet(back[0].camera.device));
       open = open.filter(target => !back.includes(target));
       if (!open.length) { renderLans(); renderCameras(); remember(); return; }
     }
@@ -1341,7 +1341,10 @@
     if (!current) { renderControllerSheets(); return; }
     $(virtualHosts[current] + '-group').dataset.controller = current;
     const focus = cameraSheetFocus();
-    $('controllers').innerHTML = '';
+    // Configuration's Devices part shows each controller's own sheet while its View is By controller
+    // (ui-configuration.js), under the one sheet of all the cameras.
+    if (current === cameraSetupSheet && remiByController) renderControllerSheets();
+    else $('controllers').innerHTML = '';
     drawVirtualSheet(current);
     syncSummary();
     icons();
@@ -1350,10 +1353,8 @@
   function paintRemiView() { for (const control of remiViewControls) control.refresh(); }
   const showTab = setTab;
   setTab = function(next, save = true) {
-    // Configuration's tab shows all the cameras over the devices. The sheets of each controller are its other view,
-    // opened from View in its toolbar (ui-configuration.js).
-    if (next === 'cameras') remiByController = true;
-    else if (next === 'setup') remiByController = false;
+    // Configuration's tab shows all the cameras over the devices. View on the Devices line chooses how the devices are
+    // shown under them, and stays as it was when the tab is opened again (ui-configuration.js).
     const crossing = virtualSheet(tab) !== virtualSheet(next);
     showTab(next, false);
     if (next === 'cameras') setAttr(root.querySelector('#hc-tab-cameras'), 'aria-selected', 'true');
@@ -1395,9 +1396,10 @@
     if (zooms.length) deviceSheet.cameraZoom = Object.fromEntries(zooms);
     // Saved before Camera Configuration was one list, this tab meant that page and not the view under REMI Matrix.
     if (data.tab === 'cameras' && view?.byController === undefined) data.tab = 'setup';
-    // By controller was a view of the REMI Matrix tab, and is a view of Configuration's cameras now.
+    // By controller was a view of the REMI Matrix tab, then a page of its own, and is a view of Configuration's devices
+    // now. A place saved on either opens Configuration with it (setTab, ui-configuration.js).
     if (data.tab === 'assignment' && remiByController) data.tab = 'cameras';
-    else if (data.tab !== 'cameras') remiByController = false;
+    else if (data.tab !== 'cameras' && data.tab !== 'setup') remiByController = false;
     cameras = [...cameras.filter(camera => !unassigned(camera)), ...saved.map(restoredRow)];
   }
   const syncBeforeAssignment = syncSummary;

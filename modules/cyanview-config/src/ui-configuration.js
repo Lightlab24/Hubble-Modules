@@ -5,9 +5,8 @@
   // Its tab is the one Camera Configuration had (data-tab="setup"), so a place saved on any of the three opens it, and a
   // link that asks for Devices or the REMI Matrix lands on it. The two other tabs' buttons stay in the page, hidden:
   // the parts that count on them, or put their own tab after them, find them as before.
-  // The sheets of each controller, which were the REMI Matrix tab's By controller view, are a view of Configuration's
-  // cameras (View in its toolbar): they show what one controller carries, REMI copies and the REMI panel among it,
-  // which the one list of cameras does not. Whether that view stays is the owner's to say.
+  // By controller, which was the REMI Matrix tab's view and then a page of each controller's camera sheets, is the
+  // Devices part's other view: each controller's own sheet in place of the devices' sheet (showControllerView, below).
   const retiredTabs = new Set(['devices', 'discovery', 'assignment']);
   const partNames = { cameras: 'Cameras', devices: 'Devices' };
   // A part's own line, made of the kit's pieces so it has Hubble's look and can become a kit mark with little change:
@@ -120,20 +119,36 @@
     }
     paintPartsDivider();
   }
-  // By controller is the other view of Devices, and it has the page to itself: a camera is edited in one sheet at a
-  // time, so the list of all the cameras is not drawn over the sheets of each controller. The Devices line, with View
-  // on it, goes with the view that is open.
+  // ── By controller is the Devices part's (asked Dec 15, 2026) ──
+  // "View by controller on the devices page to ONLY be the devices, nothing else ... it needs to take the devices page
+  // but show the cameras that i can edit or delete, what ever it had before". By controller was a page of its own, in
+  // place of the cameras and the devices. It now takes the Devices part only: the Cameras sheet stays above, and in place
+  // of the devices' sheet are the sheets of each controller as they were, with their tools, to edit or delete the
+  // cameras on each. They are the same list (data-role="controllers"), moved into the part (buildConfigurationPage).
+  const controllerView = () => root.querySelector('[data-role="controller-view"]');
+  let controllerViewShown = false;
+  function showControllerView() {
+    const view = controllerView(), sheet = $('device-sheet');
+    if (!view) return false;
+    const shown = remiByController === true && tab === 'setup';
+    if (sheet && sheet.hidden !== shown) sheet.hidden = shown;
+    if (view.hidden === shown) view.hidden = !shown;
+    const changed = shown !== controllerViewShown;
+    controllerViewShown = shown;
+    return changed;
+  }
+  // The Devices line says which view is open. The list's own tools (adding a LAN address, its columns and zoom) are put
+  // away under By controller, and Expand all is there instead. With `hidden`: a group's and a button's display is
+  // Hubble's, which the page's styles do not outrank.
   function placeDevicesHead() {
     const head = root.querySelector('.cv-part-head[data-part-head="devices"]');
     if (!head) return;
-    const byController = tab === 'cameras';
-    if (byController) { const sheets = root.querySelector('#hc-cameras .hc-assignment-body'); if (head.nextElementSibling !== sheets) sheets.before(head); }
-    else if (head.parentElement !== partGroup('devices')) partGroup('devices').prepend(head);
+    const byController = remiByController === true;
     setAttr(head, 'data-devices-view', byController ? 'controllers' : 'list');
-    // The list's own tools are put away under By controller, and Expand all under the list. With `hidden`: a group's
-    // and a button's display is Hubble's, which the page's styles do not outrank.
     for (const tools of head.querySelectorAll('[data-list-only]')) if (tools.hidden !== byController) tools.hidden = byController;
     for (const tools of head.querySelectorAll('[data-controllers-only]')) if (tools.hidden === byController) tools.hidden = !byController;
+    // The sheets are drawn, or put away, when the view changes on the same tab; a change of tab draws them itself.
+    if (showControllerView()) renderCameras();
   }
   // The work area says while the Not sent panel is open over it, so each part's line can stop at the panel's edge
   // (guide-layout.css).
@@ -177,6 +192,9 @@
     // What each fold button folds.
     $('setup-sheet').id = partBodyId.cameras;
     $('device-sheet').id = partBodyId.devices;
+    $('device-sheet').insertAdjacentHTML('afterend', '<div class="cv-controller-view" id="hc-part-controllers" data-role="controller-view" data-hubble-region aria-label="Devices by controller" hidden></div>');
+    controllerView().append($('controllers'));
+    devicesHead.querySelector('[data-action="toggle-part"]')?.setAttribute('aria-controls', partBodyId.devices + ' hc-part-controllers');
     list.classList.add('cv-config-parts');
     list.append(devicesGroup);
     devicesGroup.insertAdjacentHTML('beforebegin', '<div class="cv-parts-divider" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Resize Cameras and Devices" aria-controls="' + partBodyId.devices + '" title="Drag to give Cameras or Devices more room; double-click to put it back"><span aria-hidden="true"></span></div>');
@@ -231,8 +249,10 @@
   initializeDeviceWorkflow = function() { initializeBeforeConfiguration(); buildConfigurationPage(); };
   const setTabBeforeConfiguration = setTab;
   setTab = function(next, save = true) {
-    // What asks for Devices or the matrix wants the cameras over the devices, not the sheets of each controller.
+    // What asks for Devices or the matrix wants the cameras over the devices' list. What asks for the old page of each
+    // controller's sheets gets Configuration with its devices by controller.
     if (retiredTabs.has(next)) { remiByController = false; next = 'setup'; }
+    else if (next === 'cameras') { remiByController = true; next = 'setup'; }
     const shown = setTabBeforeConfiguration(next, save);
     placeDevicesHead();
     return shown;

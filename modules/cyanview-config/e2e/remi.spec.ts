@@ -36,17 +36,17 @@ test('adding and renaming a RIO camera updates a chain in Configuration', async 
   await expect(ui.getByRole('dialog')).toContainText('Import 1 · Wide · Stage RIO');
   await ui.getByRole('dialog', { name: 'Send camera changes' }).locator('[data-hubble-dialog-actions] button').last().click();
   await expectImported('CY-RCP-1-20','Stage RIO');
-  const controlFlag=sheet('CY-RCP-1-20').locator('[data-field="controlEnabled"] [role="checkbox"]');
-  await expect(controlFlag).toBeEnabled();
+  // Camera Control Enabled is off the page; the worker takes it for the imported camera as the Button Matrix gives it.
+  const imported=sheet('CY-RCP-1-20').locator('tr[data-id]').first();
   const beforeControl=(await(await request.get('/__inspect')).json()).fleet[1].actions.length;
-  await controlFlag.check();await expect(controlFlag).toBeChecked();
+  await request.post('/__rpc',{data:{commandId:'camera-control-mutate',value:{mutations:[{kind:'camera',controllerId:'CY-RCP-1-20',cameraId:await imported.getAttribute('data-id'),enabled:true}]}}});
   await expect.poll(async()=>{
     const state=await(await request.get('/__state')).json();
     return Object.values(state.values.cameraControl.enabled).filter(Boolean).length;
   }).toBe(1);
   expect((await(await request.get('/__inspect')).json()).fleet[1].actions).toHaveLength(beforeControl);
 
-  await ui.locator('[data-tab="setup"]').click();
+  await ui.locator('[data-tab="setup"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'Device list'));
   const deviceName = ui.locator('[data-role="device-sheet"] td[data-hubble-row="CY-RIO-1-10"][data-hubble-column="name"]');
   await typeInCell(deviceName, 'Stage Left');
   await expect(deviceName.locator('.hc-device-name')).toHaveText('Stage Left');
