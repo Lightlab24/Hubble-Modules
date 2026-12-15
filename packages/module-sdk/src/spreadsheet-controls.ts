@@ -70,6 +70,9 @@ export const MODULE_SPREADSHEET_CELL_STATES_FEATURE =
 export const MODULE_SPREADSHEET_LANES_FEATURE = "module-spreadsheet-lanes-v1";
 export const MODULE_SPREADSHEET_EMPTY_LANES_FEATURE =
   "module-spreadsheet-empty-lanes-v1";
+/** A lane's switch takes `text`, a word drawn right before it. An older Hubble draws the switch alone. */
+export const MODULE_SPREADSHEET_LANE_SWITCH_TEXT_FEATURE =
+  "module-spreadsheet-lane-switch-text-v1";
 export const MODULE_SPREADSHEET_HISTORY_FEATURE =
   "module-spreadsheet-history-v1";
 /** Clear all columns in the Columns menu: Hubble asks first, then offers Undo and ⌘Z. */
@@ -195,9 +198,16 @@ export interface SpreadsheetColumnGroup {
   readonly footer?: { readonly text?: string; readonly warning?: string };
   /**
    * An on/off switch alone at the far right of the header. A press reports the group through
-   * onChange with `checked` flipped; `label` is the switch's name.
+   * onChange with `checked` flipped; `label` is the switch's name. `text`
+   * (module-spreadsheet-lane-switch-text-v1) is a word drawn right before the switch, for a
+   * switch that is not the lane's own on/off ("Master"); a press on the word flips the switch
+   * too, and an older Hubble ignores it.
    */
-  readonly toggle?: { readonly checked: boolean; readonly label: string };
+  readonly toggle?: {
+    readonly checked: boolean;
+    readonly label: string;
+    readonly text?: string;
+  };
   /**
    * The lane shows none of its columns (module-spreadsheet-empty-lanes-v1), such as when every
    * column it would show is hidden. A lane that is collapsed and keeps no column shows none

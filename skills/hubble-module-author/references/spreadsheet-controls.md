@@ -611,6 +611,11 @@ await mountSpreadsheetColumnGroup({
 | `toggle`   | An on/off switch alone at the far right. A press calls `onChange` with `checked` flipped        |
 | `empty`    | The lane shows none of its columns (`module-spreadsheet-empty-lanes-v1`): its header alone      |
 
+`toggle.text` (`module-spreadsheet-lane-switch-text-v1`) is a word drawn right before the switch,
+and part of it. Give one when the switch is not the lane's own on/off, such as FS-HDR's
+`{ checked, label: "Master row for HDR", text: "Master" }`: a bare switch beside a lane's name
+reads as that lane on or off. An older Hubble ignores it and draws the switch alone.
+
 Hubble draws the header in one order: collapse box, dot, name, sub-label, state words, the
 `+N columns` chip while collapsed, then space, then the switch. A group whose
 `collapsedColumnIds` holds every column has nothing to hide, so it gets no collapse box.

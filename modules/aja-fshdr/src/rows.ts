@@ -174,9 +174,9 @@ export function rowsFor(doc: FsDocument, observed: Observed, kind: SheetKind): R
     const channels = isLive(observed, unit) ? unitObservation(observed, unit)!.channels : plannedChannels(unit);
     return channels.length ? channels.map(channel => ({ id: channelRowId(unit.id, channel), unit, channel, kind: 'channel' as const })) : [{ id: unit.id + '#-', unit, channel: null, kind: 'placeholder' as const }];
   });
-  return kind === 'master' ? [{ id: masterRowId, channel: null, kind: 'master' }, ...rows] : rows;
+  return rows;
 }
-/** The channel rows the Master tab is editing: ticked, and on a unit that is live now. */
+/** The channel rows the open sheet's Master rows edit: in its Master selection (model.ts, masterSelection). */
 export const masterRows = (doc: FsDocument, observed: Observed): Row[] => { const ticked = new Set(masterSelection(doc)); return rowsFor(doc, observed, 'channels').filter(row => row.kind === 'channel' && ticked.has(row.id)); };
 export const stagedFields = (doc: FsDocument, rowId: string): Field[] => Object.entries(rowValues(doc, rowId) ?? {}).flatMap(([id, value]) => value && fieldById.has(id) ? [fieldById.get(id)!] : []);
 /** Staged settings the unit doesn't already have. */
