@@ -297,7 +297,7 @@ running preview, and reports any earlier picture that comes back.
 `tools/kit-check.mjs` checks the list as Hubble's sheet with real input, against a preview of the
 four devices it names: the text size drawn in the frame of the press in 38 px rows at 9 to 24 px,
 Edit cell, a refused value sent again by Enter, Enter, no answer in purple with its contrast
-measured on screen, amber for slow, no grid lines, picked rows, the focus ring, nothing easing
+measured on screen, amber for slow, no grid lines, the focus ring, nothing easing
 between a press and what it sets, the healthy header dot still, and every animation stopping
 under reduced motion. A check of a piece Hubble draws and Ping only mounts (Show last) is reported
 as Hubble's, not counted.

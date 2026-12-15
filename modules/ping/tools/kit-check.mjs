@@ -84,7 +84,7 @@ async function pixels(page, points) {
     { data: picture.toString("base64"), points },
   );
 }
-const cell = (frame, row, column) => frame.locator(`#device-grid td[data-hubble-row="${row}"][data-hubble-column="${column}"]`);
+const cell = (frame, row, column) => frame.locator(`#device-grid td[data-device-id="${row}"][data-column-id="${column}"]`);
 /** Presses at the middle of an element with the pointer already resting there (its arrival may ease; the press may not). */
 async function press(page, locator, button = "left") {
   const box = await locator.boundingBox();
@@ -216,9 +216,9 @@ try {
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("Core 2");
   await page.keyboard.press("Enter");
-  await frame.waitForFunction(() => document.querySelector('#device-grid td[data-hubble-row="seed-2"][data-hubble-column="name"]')?.getAttribute("data-hubble-cell-invalid") === "true", null, { timeout: 5000 }).catch(() => undefined);
+  await frame.waitForFunction(() => document.querySelector('#device-grid td[data-device-id="seed-2"][data-column-id="name"]')?.getAttribute("data-hubble-cell-invalid") === "true", null, { timeout: 5000 }).catch(() => undefined);
   const refused = await frame.evaluate(() => {
-    const td = document.querySelector('#device-grid td[data-hubble-row="seed-2"][data-hubble-column="name"]');
+    const td = document.querySelector('#device-grid td[data-device-id="seed-2"][data-column-id="name"]');
     return { text: td.textContent, invalid: td.getAttribute("data-hubble-cell-invalid") };
   });
   const afterRefusal = (await saved()).devices.find((row) => row.id === "seed-2").values.name;
@@ -227,15 +227,15 @@ try {
   await page.keyboard.press("Enter");
   await wait(600);
   const resent = (await saved()).devices.find((row) => row.id === "seed-2").values.name;
-  const cleared = await frame.evaluate(() => document.querySelector('#device-grid td[data-hubble-row="seed-2"][data-hubble-column="name"]').getAttribute("data-hubble-cell-invalid"));
+  const cleared = await frame.evaluate(() => document.querySelector('#device-grid td[data-device-id="seed-2"][data-column-id="name"]').getAttribute("data-hubble-cell-invalid"));
   check("A refused value stays in its cell, marked, and Enter, Enter sends it again", refused.text === "Core 2" && refused.invalid === "true" && afterRefusal === "Core switch" && resent === "Core 2" && cleared !== "true", JSON.stringify({ refused, afterRefusal, resent, cleared }));
 
   // No answer: Ping's purple, with the words that say what is wrong; amber stays slow.
-  const status = await own(frame, '#device-grid td[data-hubble-row="seed-4"][data-hubble-column="status"] [data-own=offline]');
+  const status = await own(frame, '#device-grid td[data-device-id="seed-4"][data-column-id="status"] [data-own=offline]');
   const header = await own(frame, "#fleet-status");
   const head = await own(frame, ".lane-head .lane-offline");
   const foot = await own(frame, ".lane-foot .lane-offline");
-  const slowCell = await frame.evaluate(() => document.querySelector('#device-grid td[data-hubble-row="seed-1"][data-hubble-column="status"]').getAttribute("data-hubble-cell-status"));
+  const slowCell = await frame.evaluate(() => document.querySelector('#device-grid td[data-device-id="seed-1"][data-column-id="status"]').getAttribute("data-hubble-cell-status"));
   const lane = await frame.evaluate(() => ({ head: document.querySelector(".lane-head .lane-slot").innerText.replace(/\s+/g, " ").trim(), foot: document.querySelector(".lane-foot .lane-slot").innerText.replace(/\s+/g, " ").trim(), root: document.documentElement.style.getPropertyValue("--ping-lost"), plain: document.documentElement.dataset.lostWords ?? null }));
   check("Gone's Status is Offline, its dot and word in Ping's No answer purple, declared", status?.text === "Offline" && near(rgbOf(status.color), purple, 0) && near(rgbOf(status.dot), purple, 0) && !!status.reason, JSON.stringify(status));
   check("The header says what is wrong, in the purple while a device does not answer", header?.text === "3 of 4 online · 1 offline · 1 slow" && near(rgbOf(header.color), purple, 0) && near(rgbOf(header.dot), purple, 0) && !!header.reason, JSON.stringify(header));
@@ -265,30 +265,18 @@ try {
   if (shots) await page.screenshot({ path: `${shots}/offline-purple.png`, clip: { x: 0, y: 0, width: 1400, height: 420 } });
 
   // A check circle switches Gone off in the frame of the press; then the worst is slow, in amber.
-  const offRead = `(() => { const row = document.querySelector('#device-grid tr[data-row-id="seed-4"]'); const td = row.querySelector("td[data-column-id=enabled]"); return { off: row.dataset.off, circle: [...td.querySelectorAll("*")].map((item) => { const s = getComputedStyle(item); const b = getComputedStyle(item, "::before"); return [s.backgroundColor, s.borderColor, s.opacity, b.backgroundColor, b.opacity].join(" "); }).join("|") }; })()`;
+  const offRead = `(() => { const td = document.querySelector('#device-grid td[data-device-id="seed-4"][data-column-id=enabled]'); return { off: String(!!document.querySelector('#device-grid td[data-device-id="seed-4"][data-column-id=name] [data-own=off]')), circle: [...td.querySelectorAll("*")].map((item) => { const s = getComputedStyle(item); const b = getComputedStyle(item, "::before"); return [s.backgroundColor, s.borderColor, s.opacity, b.backgroundColor, b.opacity].join(" "); }).join("|") }; })()`;
   const off = await firstFrame(page, frame, cell(frame, "seed-4", "enabled"), offRead);
   check("The check circle and the dimmed row are drawn in the frame of the press, nothing easing", off.first.off === "true" && JSON.stringify(off.first) === JSON.stringify(off.settled) && off.running.length === 0, JSON.stringify(off));
   await wait(400);
   const amber = await frame.evaluate(() => {
     const fleet = document.getElementById("fleet-status");
-    return { text: fleet.textContent, tone: fleet.dataset.tone, own: fleet.hasAttribute("data-hubble-own"), color: getComputedStyle(fleet).color, notes: [...document.querySelectorAll(".lane-offline")].map((item) => item.hidden), dim: getComputedStyle(document.querySelector('#device-grid tr[data-row-id="seed-4"] td[data-column-id=name] [data-own=off]')).color };
+    return { text: fleet.textContent, tone: fleet.dataset.tone, own: fleet.hasAttribute("data-hubble-own"), color: getComputedStyle(fleet).color, notes: [...document.querySelectorAll(".lane-offline")].map((item) => item.hidden), dim: getComputedStyle(document.querySelector('#device-grid td[data-device-id="seed-4"][data-column-id=name] [data-own=off]')).color };
   });
   check("With no device offline the header is Hubble's amber for slow, and no purple count shows", amber.text === "3 of 3 online · 1 slow" && amber.tone === "attention" && !amber.own && amber.color === "rgb(216, 200, 91)" && amber.notes.every(Boolean), JSON.stringify(amber));
   check("A device switched off is dimmed, declared", amber.dim === "rgb(122, 122, 122)", amber.dim);
 
-  // Picking rows by their numbers tints them in the frame of the press.
-  const pickRead = `(() => { const tr = document.querySelector('#device-grid tr[data-row-id="seed-2"]'); const tint = getComputedStyle(tr, "::after"); const number = tr.cells[0].firstElementChild; return { tint: tint.content === "none" ? null : tint.backgroundColor + " " + tint.mixBlendMode, number: number ? getComputedStyle(number).backgroundColor + " " + getComputedStyle(number).color : null }; })()`;
-  const pick = await firstFrame(page, frame, frame.locator('#device-grid tr[data-row-id="seed-2"] th[data-hubble-row-number]'), pickRead);
-  await page.mouse.move(700, 790);
-  await wait(200);
-  const hostBox = await cell(frame, "seed-2", "host").boundingBox();
-  const numberBox = await frame.locator('#device-grid tr[data-row-id="seed-2"] th[data-hubble-row-number]').boundingBox();
-  const [tinted, numberGround] = await pixels(page, [[hostBox.x + hostBox.width - 6, hostBox.y + 5], [numberBox.x + 3, numberBox.y + 4]]);
-  check(
-    "A row picked by its number takes the selected row's tint, and its number the selected tint, in the frame of the press",
-    pick.first.tint === "rgb(27, 40, 54) lighten" && pick.first.number === "rgb(42, 43, 44) rgb(244, 244, 244)" && JSON.stringify(pick.first) === JSON.stringify(pick.settled) && pick.running.length === 0 && near(tinted, [27, 40, 54]) && near(numberGround, [42, 43, 44]),
-    JSON.stringify({ pick, tinted, numberGround }),
-  );
+  // (Rows are no longer picked by their numbers: with lanes a row of the sheet is not one device.)
 
   // Show last, a segment of Hubble's.
   const spanRead = `[...document.querySelectorAll("#span [role=radio]")].map((item) => item.getAttribute("aria-checked") + " " + getComputedStyle(item).backgroundColor + " " + getComputedStyle(item).color).join("|")`;

@@ -96,7 +96,7 @@ const zoomOf = (frame) => frame.evaluate(() => Number(getComputedStyle(document.
 /** A cell's text size and its row's height, in the list's own pixels and as drawn. */
 const sizes = (frame) =>
   frame.evaluate(() => {
-    const cell = document.querySelector("#device-grid tbody td[data-hubble-column=host]");
+    const cell = document.querySelector("#device-grid tbody td[data-column-id=host]");
     return { text: getComputedStyle(cell).fontSize, row: cell.parentElement.offsetHeight, drawn: Math.round(cell.parentElement.getBoundingClientRect().height * 10) / 10 };
   });
 /** Where the iframe is in the top page, to put the real pointer on what is in the frame. */
@@ -126,7 +126,8 @@ const under = (frame, x, y) =>
   );
   check("One zoom control, under the list in its pane's bar", slots.length === 1 && slots[0].inBar, JSON.stringify(slots));
   // A toolbar control high, as every control in a module page's toolbar (Hubble's decision 56; 30px before).
-  check("It is Hubble's: Zoom out, the percentage, Zoom in, 26 px high", slots[0]?.label === "Zoom" && /^Zoom out,Zoom 100%\. Reset to 100%,Zoom in$/u.test(slots[0].buttons.join(",")) && slots[0].height === 26, JSON.stringify(slots[0]));
+  // A Hubble with Sync zoom between sheets has that button after Zoom in.
+  check("It is Hubble's: Zoom out, the percentage, Zoom in, 26 px high", slots[0]?.label === "Zoom" && /^Zoom out,Zoom 100%\. Reset to 100%,Zoom in(,Sync zoom between sheets)?$/u.test(slots[0].buttons.join(",")) && slots[0].height === 26, JSON.stringify(slots[0]));
   check("The toolbar's zoom slot is left out on the whole page", await frame.locator("#own-zoom").isHidden());
   const at100 = await sizes(frame);
   check("At 100% the cells are Hubble's 12 px text in 38 px rows", at100.text === "12px" && at100.row === 38 && at100.drawn === 38, JSON.stringify(at100));
@@ -224,7 +225,7 @@ const under = (frame, x, y) =>
       ["head", "foot"].map((where) => {
         const line = document.querySelector(`#device-grid .lane-${where} .lane-line`);
         const slot = line.firstElementChild;
-        const note = line.lastElementChild;
+        const note = line.querySelector(".lane-offline");
         let end = 0;
         const walker = document.createTreeWalker(slot, NodeFilter.SHOW_TEXT);
         for (let text = walker.nextNode(); text; text = walker.nextNode()) {
@@ -252,7 +253,7 @@ const under = (frame, x, y) =>
 
   // A failure card stands above the timeline and the panes' bars.
   await simulate({ failNextSave: true });
-  await reloaded.locator('#device-grid td[data-hubble-row="seed-2"][data-hubble-column="name"]').click();
+  await reloaded.locator('#device-grid td[data-device-id="seed-2"][data-column-id="name"]').click();
   await page.keyboard.type("Edge 2");
   await page.keyboard.press("Enter");
   await reloaded.locator("[data-hubble-toast]").first().waitFor({ timeout: 5_000 });

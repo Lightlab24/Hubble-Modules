@@ -75,8 +75,8 @@ await box.fill("0"); await box.press("Enter"); await page.waitForTimeout(400);
 // 2. Move Camera A and B there by selecting their rows.
 await tab("Devices").click(); await page.waitForTimeout(300);
 check("Switching sheets shows that sheet's devices", (await gridNames()).length === 6 && (await timelineTop()) === top);
-await frame.locator('th[data-hubble-row-number][aria-label="Camera A"]').click();
-await frame.locator('th[data-hubble-row-number][aria-label="Camera B"]').click({ modifiers: ["Shift"] });
+await frame.locator('#device-grid td[data-column-id=name]', { hasText: /^Camera A$/u }).click();
+await frame.locator('#device-grid td[data-column-id=name]', { hasText: /^Camera B$/u }).click({ modifiers: ["Shift"] });
 await page.waitForTimeout(200);
 const mover = frame.getByRole("combobox", { name: "Move selected rows to sheet" });
 check("Selecting rows offers Move selected rows… on the tabs line, without moving the timeline", (await mover.isVisible()) && (await timelineTop()) === top);
@@ -100,7 +100,7 @@ check("A failed save takes the new sheet back off and says so", JSON.stringify(n
 // 5. RIO for real, with RIO 1 on it.
 await newSheet("RIO");
 await tab("Devices").click(); await page.waitForTimeout(300);
-await frame.locator('th[data-hubble-row-number][aria-label="RIO 1"]').click(); await page.waitForTimeout(200);
+await frame.locator('#device-grid td[data-column-id=name]', { hasText: /^RIO 1$/u }).click(); await page.waitForTimeout(200);
 await mover.selectOption({ label: "RIO" }); await page.waitForTimeout(400);
 d = await doc();
 check("RIO holds RIO 1", JSON.stringify(onSheet(d, "RIO")) === '["RIO 1"]' && JSON.stringify(onSheet(d, "Devices")) === '["Core switch","Router","Spare"]');

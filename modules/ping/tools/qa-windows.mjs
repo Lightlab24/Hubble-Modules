@@ -32,7 +32,7 @@ const saved = async () => (await (await fetch(`${origin}/__inspect`)).json()).do
 const check = (text) => console.log(`ok - ${text}`);
 const one = pages[0].frameLocator("iframe");
 const two = pages[1].frameLocator("iframe");
-const cell = (frame, row, column) => frame.locator(`#device-grid td[data-hubble-row="${row}"][data-hubble-column="${column}"]`);
+const cell = (frame, row, column) => frame.locator(`#device-grid td[data-device-id="${row}"][data-column-id="${column}"]`);
 /** Hubble's editor, open on a cell: a text box of Hubble's own with the keyboard in it (the page reads none of its elements, and neither does this). */
 const editorIn = (frame) => frame.locator("input:focus");
 async function type(frame, row, column, value) {

@@ -1093,6 +1093,10 @@ export async function createDeviceGrid(options: GridOptions) {
   /** While a cell is being typed in, other windows' saves change only the text of the other cells. */
   function renderValues() {
     drawTextSize();
+    // Each device stays in the cell it is drawn in, with what it holds now: a device another window
+    // added, moved or took off changes the rows only once the editor closes.
+    const now = new Map(store.document.devices.map((row) => [row.id, row]));
+    for (const [laneId, list] of devicesOf) devicesOf.set(laneId, list.map((row) => now.get(row.id) ?? row));
     for (const lane of lanes) {
       const shown = shownOf.get(lane.id)!;
       for (const [index, row] of devicesOf.get(lane.id)!.entries())
