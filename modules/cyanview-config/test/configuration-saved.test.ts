@@ -145,7 +145,7 @@ test('the zoom an earlier version kept is held as it was until a page takes it: 
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
   const { pageViewStore } = await import('../src/page-view-store.js');
-  const kept = { lanOpen: true, wanOpen: false, sort: null, zoom: 1.5, cameraZoom: { '__camera-setup__': 0.8, '__all-cameras__': 1.2, 'CY-RCP-1-20': 1.1 } };
+  const kept = { wanOpen: false, sort: null, zoom: 1.5, cameraZoom: { '__camera-setup__': 0.8, '__all-cameras__': 1.2, 'CY-RCP-1-20': 1.1 } };
   const folder = mkdtempSync(join(tmpdir(), 'cyanview-view-'));
   try {
     // Export and import of the place: written, read by a store opened again on the same folder, written again.

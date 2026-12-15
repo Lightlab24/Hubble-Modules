@@ -165,7 +165,7 @@ test('found devices list as rows with their own Add, and Add all takes every one
   await expect(found).toHaveCount(0);
   await expect(f.locator('[data-action="add-all-found"]')).toBeHidden();
   // Taken off again and added from its own row.
-  await deviceRow(f, RIO).getByRole('button', { name: /Remove/ }).click();
+  await deviceRow(f, RIO).locator('[data-action="remove-device"]').click();
   await f.locator('[data-role="scan-bar"] [data-action="scan"]').click();
   await expect(found).toHaveCount(1);
   // Taken off once, it is a saved device now. It lists under the name the device reports, not one kept from before.
