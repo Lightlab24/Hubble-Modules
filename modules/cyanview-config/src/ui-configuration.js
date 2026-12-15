@@ -70,7 +70,11 @@
     const divider = event.target.closest?.('.cv-parts-divider');
     if (!divider || event.button !== 0) return;
     event.preventDefault();
-    const pointerId = event.pointerId, startY = event.clientY, startHeight = partGroup('devices').getBoundingClientRect().height;
+    // Never moved, the devices are as tall as their rows and the cameras as tall as theirs, which can leave room under
+    // the devices. Once dragged the devices have a height and the cameras take the rest, so the drag starts from the
+    // devices reaching the end of the page: the bar stays under the pointer instead of dropping by the room left over.
+    const pointerId = event.pointerId, startY = event.clientY, group = partGroup('devices');
+    const startHeight = group.style.height ? group.getBoundingClientRect().height : Math.max(group.getBoundingClientRect().height, foldedDevicesHeight());
     let dragging = false;
     divider.setPointerCapture?.(pointerId);
     const move = moveEvent => {

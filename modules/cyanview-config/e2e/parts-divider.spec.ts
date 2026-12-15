@@ -36,7 +36,13 @@ test('the line between Cameras and Devices drags, steps with the keys, is kept, 
   expect([Math.round(grip.width), Math.round(grip.height)]).toEqual([56, 4]);
 
   // Dragged up 120px with the mouse: the devices are 120px taller and the cameras 120px shorter.
-  const devicesBefore = await height(devicesPart(f)), camerasBefore = await height(camerasPart(f));
+  // Never moved, the devices are as tall as their rows, which can leave room under them. A drag starts from the devices
+  // reaching the end of the page, so the bar stays under the pointer: that room is theirs before the 120px are.
+  const room = await devicesPart(f).evaluate(part => {
+    const list = part.parentElement!, style = getComputedStyle(list);
+    return Math.max(0, Math.round(list.getBoundingClientRect().bottom - parseFloat(style.borderBottomWidth) - parseFloat(style.paddingBottom) - part.getBoundingClientRect().bottom));
+  });
+  const devicesAtRest = await height(devicesPart(f)), devicesBefore = devicesAtRest + room, camerasBefore = await height(camerasPart(f));
   await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2);
   await page.mouse.down();
   for (let step = 1; step <= 6; step++) await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2 - step * 20);
@@ -62,7 +68,7 @@ test('the line between Cameras and Devices drags, steps with the keys, is kept, 
 
   // A double-click puts it back where the page puts it, and nothing is kept.
   await divider(g).dblclick();
-  await expect.poll(() => height(devicesPart(g))).toBe(devicesBefore);
+  await expect.poll(() => height(devicesPart(g))).toBe(devicesAtRest);
   await settled(request);
   await expect.poll(async () => (await savedPlan(request))?.uiState?.privateContent?.remiView?.devicesHeight).toBeUndefined();
 
