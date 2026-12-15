@@ -1,6 +1,20 @@
 # Cyanview configuration module
 
-Version 0.9.1 · module ID `lightlab-cyanview-config` · workspace host module for Hubble 2.0.18 or later with the spreadsheet controls, column groups, layout, and extended editing features.
+Version 0.10.0 · module ID `lightlab-cyanview-config` · workspace host module for Hubble 2.0.18 or later with the spreadsheet controls, column groups, layout, and extended editing features.
+
+In 0.10.0 each tool is on the line of what it acts on (asked Dec 14, 2026: the bars were "way too convoluted and in
+the wrong spots"). The toolbar keeps only what reaches every controller (Refresh all, Not sent, Send all) and the page's
+text size. The **Cameras** line has the camera count, Layout, Columns, zoom, Delete camera and Clear workspace. The
+**Devices** line has the network, how to find devices, Discover, Saved devices and + LAN address, then View, Columns,
+zoom, and Clear RCPs and Gateways. **View** is Device list or By controller, and By controller shows each controller
+with the cameras on it; while it is open the all-cameras list is not shown. The Show list is gone: it filtered nothing,
+and + LAN address adds to the selected device's row. **Auto add** leaves a camera on its planned RIO and sets the
+master ahead for it, so it is added through REMI when the device connects; only a camera with no controller gets the
+master as its Device. Manual and Auto send switch with no toast. **Camera Priority** can be chosen before a camera is
+online: the choice is saved on the camera's row (`priority`), checked once when the camera reports in on a connected
+controller and corrected there if it differs, and a change made on the panel after that is left alone until the next
+connect. **Defaults** has the same toolbar and part lines as Configuration, with Devices, Cameras and Feedback each on
+a line of their own; its sheets follow the page's text size and have no zoom of their own.
 
 From 0.9.0 there is no **Prep mode** (asked Dec 11, 2026, going over how devices are added: "is prep mode even necessary?").
 It was a switch in the header that, while on, cleared every RCP and Gateway added to Devices by itself: state that
