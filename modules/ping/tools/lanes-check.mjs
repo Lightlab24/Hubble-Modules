@@ -161,12 +161,12 @@ check("The lanes draw side by side, each with its own devices", side[0].devices.
   await frame.getByRole("menuitem", { name: "Remove device" }).click();
   await page.waitForTimeout(400);
   check("Back to three devices in Cameras", saved(await doc())[1].devices.length === 3, JSON.stringify(saved(await doc()).map((lane) => lane.devices)));
-  // The Columns list has one section, Every lane, with Show and When collapsed.
+  // The Columns list has a section for each lane, with Show and When collapsed.
   await frame.locator("#columns button").first().click();
   await page.waitForTimeout(300);
   const columnsText = await page.evaluate(() => document.body.innerText).catch(() => "");
   const inFrame = await f.evaluate(() => document.body.innerText);
-  check("The Columns list has When collapsed, in one section for every lane", /when collapsed/iu.test(inFrame + columnsText) && /Every lane/u.test(inFrame), (inFrame.match(/when collapsed/iu) ?? ["no When collapsed"])[0]);
+  check("The Columns list has When collapsed, and a section for each lane", /when collapsed/iu.test(inFrame + columnsText) && /Cameras/u.test(inFrame) && !/Every lane/u.test(inFrame), (inFrame.match(/when collapsed/iu) ?? ["no When collapsed"])[0]);
   await page.keyboard.press("Escape");
   await page.waitForTimeout(200);
 }
@@ -239,6 +239,27 @@ await nameCell("Camera A").click();
 await page.keyboard.press("Meta+z");
 await page.waitForTimeout(500);
 check("One Undo opens them all again", saved(await doc()).every((lane) => !lane.collapsed), JSON.stringify(saved(await doc()).map((lane) => lane.collapsed)));
+await frame.locator("#device-grid th.lane-head", { hasText: "Cameras" }).getByRole("button", { name: /collapse/iu }).first().click();
+await page.waitForTimeout(600);
+
+// 7b3. A column hidden in one lane only, then Match lanes, beside the Columns button, gives every lane that lane's columns.
+await frame.locator("#expand-lanes").click();
+await page.waitForTimeout(500);
+await frame.locator('#device-grid tr.names th[data-column-id=worst]').first().click({ button: "right" });
+await frame.getByRole("menuitem", { name: "Hide column" }).click();
+await page.waitForTimeout(500);
+const oneHidden = (await drawn()).map((lane) => lane.columns.includes("Worst"));
+check("Hide column hides it in that lane alone", JSON.stringify(oneHidden) === "[false,true]" && !(await frame.locator("#match-lanes").isDisabled()), JSON.stringify(oneHidden));
+await nameCell("Core switch").click();
+await frame.locator("#match-lanes").click();
+await page.waitForTimeout(500);
+const afterMatch = (await drawn()).map((lane) => lane.columns.join(","));
+check("Match lanes gives every lane the columns of the lane worked in, and is then dimmed", afterMatch[0] === afterMatch[1] && !afterMatch[0].includes("Worst") && (await frame.locator("#match-lanes").isDisabled()), JSON.stringify(afterMatch));
+await nameCell("Core switch").click();
+await page.keyboard.press("Meta+z");
+await page.keyboard.press("Meta+z");
+await page.waitForTimeout(500);
+check("Two Undos bring Worst back in both lanes", (await drawn()).every((lane) => lane.columns.includes("Worst")), JSON.stringify((await drawn()).map((lane) => lane.columns.includes("Worst"))));
 await frame.locator("#device-grid th.lane-head", { hasText: "Cameras" }).getByRole("button", { name: /collapse/iu }).first().click();
 await page.waitForTimeout(600);
 

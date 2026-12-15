@@ -81,7 +81,7 @@ try {
   await type(two, "seed-1", "name", "Studio Mac");
   await expect.poll(async () => {
     const doc = await saved();
-    return [doc.devices.length, doc.view.hidden.includes("average"), doc.view.textSize, doc.view.span, doc.devices.find((row) => row.id === "seed-1").values.name];
+    return [doc.devices.length, (doc.lanes ?? []).every((lane) => (lane.hidden ?? doc.view.hidden).includes("average")) && ((doc.lanes ?? []).length > 0 || doc.view.hidden.includes("average")), doc.view.textSize, doc.view.span, doc.devices.find((row) => row.id === "seed-1").values.name];
   }).toEqual([3, true, startSize + 1, "10m", "Studio Mac"]);
   check("the second copy's row, column, text size and name saved; its Show last is its own");
 

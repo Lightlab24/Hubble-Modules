@@ -18,12 +18,15 @@ import {
   type SpreadsheetMenuItem,
   type SpreadsheetViewportControls,
 } from "@hubble/module-sdk/spreadsheet-controls";
-import { cellEdits, hideColumnChange, resizeChange } from "./changes.js";
+import { cellEdits, resizeChange } from "./changes.js";
 import type { DraftStore } from "./draft-store.js";
 import {
   columnOf,
   columns,
   foldLane,
+  hiddenOf,
+  setLanesHidden,
+  type PingDocument,
   formatInterval,
   formatMs,
   keptOf,
@@ -103,7 +106,7 @@ const SHEET = SHEET_ATTRIBUTES;
 /** The least of a lane's name line kept in the window: its collapse box, some of its name and its menu button. */
 const LANE_LINE_MIN = 150;
 /** The room after the last lane for its + Lane button. */
-const ADD_LANE_WIDTH = 90;
+const ADD_LANE_WIDTH = 108;
 /** The columns of the free row under a lane's last device that can be typed in: typing in one makes a device. */
 const FREE_ROW_COLUMNS: readonly string[] = ["name", "host", "over", "lost"];
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -244,15 +247,15 @@ function freeze(cell: HTMLElement, left: number, edge = false) {
 /** Marks a cell that stays put as the list scrolls down; where is the page's stylesheet's (frontend.css). */
 const pin = (cell: HTMLElement) => cell.setAttribute(SHEET.pinned, "");
 
-/** The columns on show, in the saved order. Device is always first and always shown. */
-export function visibleColumns(view: View): Column[] {
-  const hidden = new Set(view.hidden);
-  const ordered = view.order.map((id) => columnOf(id)!).filter((column) => column.id !== "name" && !hidden.has(column.id));
+/** The columns a lane shows while open, in the saved order. Device is always first and always shown. */
+export function visibleColumns(document: PingDocument, lane: Lane): Column[] {
+  const hidden = new Set(hiddenOf(document, lane));
+  const ordered = document.view.order.map((id) => columnOf(id)!).filter((column) => column.id !== "name" && !hidden.has(column.id));
   return [columnOf("name")!, ...ordered];
 }
-/** The columns a lane shows: every column on show, or, collapsed, Device and the ones it keeps. */
-export function laneColumns(view: View, lane: Lane): Column[] {
-  const all = visibleColumns(view);
+/** The columns a lane shows: every one of its columns on show, or, collapsed, Device and the ones it keeps. */
+export function laneColumns(document: PingDocument, lane: Lane): Column[] {
+  const all = visibleColumns(document, lane);
   if (!lane.collapsed) return all;
   const kept = keptOf(lane);
   return all.filter((column) => column.id === "name" || kept.includes(column.id));
@@ -419,7 +422,7 @@ export async function createDeviceGrid(options: GridOptions) {
     // Amber is slow, and only slow: a device that does not answer is Ping's purple (offlineNote).
     const warning = slow ? `${slow} slow` : "";
     const sending = settings.pinging ? `${settings.sizeBytes} bytes every ${formatInterval(settings.intervalMs)}` : "Paused";
-    const all = visibleColumns(view());
+    const all = visibleColumns(store.document, lane);
     const kept = keptOf(lane);
     return {
       id: lane.id,
@@ -443,7 +446,7 @@ export async function createDeviceGrid(options: GridOptions) {
     if (!lane) return;
     const keptShown = next.collapsedColumnIds.map((columnId) => splitColumn(columnId).columnId);
     // A kept column that is hidden just now is not in Hubble's list: it stays kept for when it shows again.
-    const keptHidden = keptOf(lane).filter((columnId) => view().hidden.includes(columnId));
+    const keptHidden = keptOf(lane).filter((columnId) => hiddenOf(store.document, lane).includes(columnId));
     const operation = foldLane(store.document, id, !next.expanded, [...keptShown, ...keptHidden]);
     if (operation) store.submit(operation);
     else laneParts.get(id)?.controls?.refresh();
@@ -624,7 +627,7 @@ export async function createDeviceGrid(options: GridOptions) {
   /** Reads the sheet's lanes, the columns each shows and the devices under each. Returns whether the columns changed. */
   function readLayout(): boolean {
     lanes = options.lanes();
-    shownOf = new Map(lanes.map((lane) => [lane.id, laneColumns(view(), lane)]));
+    shownOf = new Map(lanes.map((lane) => [lane.id, laneColumns(store.document, lane)]));
     const onSheet = options.rows();
     devicesOf = new Map(lanes.map((lane) => [lane.id, onSheet.filter((row) => laneOf(store.document, row) === lane.id)]));
     if (!activeLaneId || !lanes.some((lane) => lane.id === activeLaneId)) activeLaneId = lanes[0]?.id;
@@ -867,14 +870,24 @@ export async function createDeviceGrid(options: GridOptions) {
     const slot = target.dataset.hubbleRow;
     const lane = laneId ? laneNow(laneId) : undefined;
     if (!slot) {
-      // A column header: hide it, in every lane, unless it is the device's name.
+      // A column header: hide it in its lane, unless it is the device's name.
       if (!columnId || columnId === "name" || !target.hasAttribute(SHEET.columnHeading)) return;
       event.preventDefault();
       menu.open({
         x: event.clientX,
         y: event.clientY,
         label: headingOf(columnOf(columnId)!),
-        items: [{ id: "hide", label: "Hide column", run: () => store.submit(hideColumnChange(store.document, columnId)) }],
+        items: [
+          {
+            id: "hide",
+            label: "Hide column",
+            run: () => {
+              if (!lane) return;
+              const operation = setLanesHidden(store.document, new Map([[lane.id, [...hiddenOf(store.document, lane), columnId]]]));
+              if (operation) store.submit(operation);
+            },
+          },
+        ],
       });
       return;
     }
@@ -1225,9 +1238,9 @@ export async function createDeviceGrid(options: GridOptions) {
     /** Selects a device's cell; a column its lane does not show just now selects its name. */
     select,
     /** When a column is about to be hidden: a selection in it moves to the device's name, without taking the keyboard. */
-    leaveColumn(columnId: string) {
+    leaveColumn(columnId: string, laneId?: string) {
       const at = active ? resolve(active) : undefined;
-      if (at && at.column.id === columnId) select(at.row.id, "name", false);
+      if (at && at.column.id === columnId && (laneId === undefined || at.laneId === laneId)) select(at.row.id, "name", false);
     },
     /** The devices selected: every device with a selected cell. */
     selectedRows: selectedRowIds,

@@ -164,6 +164,8 @@ export interface Lane {
   collapsed?: boolean;
   /** The columns shown beside Device while the lane is collapsed. Absent is Status alone. */
   kept?: string[];
+  /** The columns this lane does not show. Absent follows the list's own hidden columns, as every lane did before each had its own. */
+  hidden?: string[];
 }
 export const MAX_LANES = 12;
 export const DEFAULT_KEPT: readonly string[] = ["status"];
@@ -435,6 +437,8 @@ export function validateDocument(value: unknown): PingDocument {
       if (lane.collapsed !== undefined && typeof lane.collapsed !== "boolean") throw Error("Invalid lane.");
       if (lane.kept !== undefined && (!Array.isArray(lane.kept) || new Set(lane.kept).size !== lane.kept.length || lane.kept.some((id) => !columnOf(id) || id === "name")))
         throw Error("Invalid lane columns.");
+      if (lane.hidden !== undefined && (!Array.isArray(lane.hidden) || new Set(lane.hidden).size !== lane.hidden.length || lane.hidden.some((id) => !columnOf(id) || id === "name")))
+        throw Error("Invalid lane columns.");
     }
   }
   validateSettings(doc.settings);
@@ -637,6 +641,9 @@ export function applyMutation(document: PingDocument, operation: Mutation, clash
       else lane.collapsed = collapsed;
       if (kept === undefined) delete lane.kept;
       else lane.kept = kept;
+      const hidden = mergeValue("", before.hidden, after.hidden, current.hidden, quietly());
+      if (hidden === undefined) delete lane.hidden;
+      else lane.hidden = hidden;
       return lane;
     });
   } else {
@@ -780,6 +787,12 @@ export function laneOf(document: PingDocument, row: DeviceRow): string {
 export const laneRows = (document: PingDocument, laneId: string) => document.devices.filter((row) => laneOf(document, row) === laneId);
 /** The columns a lane keeps beside Device while it is collapsed. */
 export const keptOf = (lane: Lane): readonly string[] => lane.kept ?? DEFAULT_KEPT;
+/** The columns a lane does not show: its own, or the list's until it has its own. */
+export const hiddenOf = (document: PingDocument, lane: Lane): readonly string[] => lane.hidden ?? document.view.hidden;
+const inColumnOrder = (ids: Iterable<string>) => {
+  const set = new Set(ids);
+  return columns.map((column) => column.id).filter((columnId) => columnId !== "name" && set.has(columnId));
+};
 /** Each device's lane written down, so that a change to which lane comes first never moves a device. */
 function pinnedToLanes(rows: readonly DeviceRow[], sheets: readonly Sheet[], lanes: readonly Lane[]): DeviceRow[] {
   const doc = { sheets, lanes } as PingDocument;
@@ -809,7 +822,7 @@ export function addLane(document: PingDocument, id: string, sheetId: string, nam
   let number = lanes.length + 1;
   while (lanes.some((lane) => sameName(lane.name, `Lane ${number}`))) number++;
   const first = lanes[0]!;
-  const lane: Lane = { id, name: name === undefined ? `Lane ${number}` : laneName(name), sheetId, ...(first.kept ? { kept: [...first.kept] } : {}) };
+  const lane: Lane = { id, name: name === undefined ? `Lane ${number}` : laneName(name), sheetId, ...(first.kept ? { kept: [...first.kept] } : {}), ...(first.hidden ? { hidden: [...first.hidden] } : {}) };
   return lanesChange(document, [...clone(allLanes(document)), lane]);
 }
 /** Changes one lane; null when nothing would change. */
@@ -836,19 +849,6 @@ export const foldLane = (document: PingDocument, id: string, collapsed: boolean,
     else delete lane.collapsed;
     lane.kept = columns.map((column) => column.id).filter((columnId) => columnId !== "name" && kept.includes(columnId));
   });
-/** The Columns list's When collapsed ticks: every lane, on every sheet, keeps or drops these columns while collapsed, as one step. */
-export function keepInEveryLane(document: PingDocument, changes: readonly { columnId: string; kept: boolean }[]): LanesChange | null {
-  const lanes = clone(allLanes(document));
-  for (const lane of lanes) {
-    const kept = new Set(keptOf(lane));
-    for (const change of changes) {
-      if (change.kept) kept.add(change.columnId);
-      else kept.delete(change.columnId);
-    }
-    lane.kept = columns.map((column) => column.id).filter((columnId) => columnId !== "name" && kept.has(columnId));
-  }
-  return same(lanes.map(keptOf), allLanes(document).map(keptOf)) ? null : lanesChange(document, lanes);
-}
 /** Collapses or opens several lanes as one step: the Columns list's Expanded or Collapsed word, for a sheet's lanes. */
 export function foldLanes(document: PingDocument, ids: readonly string[], collapsed: boolean): LanesChange | null {
   const lanes = clone(allLanes(document));
@@ -859,16 +859,34 @@ export function foldLanes(document: PingDocument, ids: readonly string[], collap
   }
   return same(lanes, allLanes(document)) ? null : lanesChange(document, lanes);
 }
-/** Match all lanes: every lane, on every sheet, keeps the columns this one keeps while collapsed. */
+/** The columns each lane does not show, changed for one lane or several as one step: the Columns list's Show ticks. */
+export function setLanesHidden(document: PingDocument, hidden: ReadonlyMap<string, readonly string[]>): LanesChange | null {
+  const lanes = clone(allLanes(document));
+  for (const lane of lanes) {
+    const next = hidden.get(lane.id);
+    if (next) lane.hidden = inColumnOrder(next);
+  }
+  return same(lanes, allLanes(document)) ? null : lanesChange(document, lanes);
+}
+/**
+ * Match lanes: every lane, on every sheet, shows the columns this one shows, open and collapsed.
+ * Which lanes are open is left as it is.
+ */
 export function matchLanes(document: PingDocument, id: string): LanesChange | null {
   const lanes = clone(allLanes(document));
-  const from = lanes.find((lane) => lane.id === id);
+  const from = allLanes(document).find((lane) => lane.id === id);
   if (!from) return null;
-  for (const lane of lanes) lane.kept = [...keptOf(from)];
-  return same(lanes.map(keptOf), allLanes(document).map(keptOf)) ? null : lanesChange(document, lanes);
+  for (const lane of lanes) {
+    lane.kept = [...keptOf(from)];
+    lane.hidden = inColumnOrder(hiddenOf(document, from));
+  }
+  return lanesMatch(document) && same(lanes.map((lane) => lane.hidden), allLanes(document).map((lane) => inColumnOrder(hiddenOf(document, lane)))) ? null : lanesChange(document, lanes);
 }
-/** Whether every lane keeps the same columns while collapsed. */
-export const lanesMatch = (document: PingDocument) => allLanes(document).every((lane, _index, lanes) => same(keptOf(lane), keptOf(lanes[0]!)));
+/** Whether every lane shows the same columns, open and collapsed. */
+export const lanesMatch = (document: PingDocument) =>
+  allLanes(document).every(
+    (lane, _index, lanes) => same(keptOf(lane), keptOf(lanes[0]!)) && same(inColumnOrder(hiddenOf(document, lane)), inColumnOrder(hiddenOf(document, lanes[0]!))),
+  );
 /** Moves a lane one place left or right among its sheet's lanes. */
 export function moveLane(document: PingDocument, id: string, direction: -1 | 1): LanesChange | null {
   const lanes = clone(allLanes(document));

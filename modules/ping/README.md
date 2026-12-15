@@ -78,13 +78,15 @@ until one is added. It needs `module-spreadsheet-column-groups-v1`.
 - **The box before a lane's name** (−, or + while collapsed) folds the lane to Device and the
   columns it keeps, Status to begin with. The fold and the kept columns are saved with the lane,
   and each is an undo step.
-- **The Columns list** has one section, Every lane, with **Show** and **When collapsed**. Both are
-  set there for every lane at once, on every sheet, so the lanes match; the section's Expanded or
-  Collapsed word folds or opens every lane of the sheet. It needs
-  `module-spreadsheet-column-sections-v1`.
-- **One lane's own kept columns** are in its menu, under **When collapsed, keep**, on every lane,
-  one with nothing to fold just now included. (Hubble's **Shown when collapsed** list, on a
-  right-click of a lane's name, is only on a lane that has a collapse box.)
+- **The Columns list** has a section for each lane of the sheet worked in, with **Show** and **When
+  collapsed**, each lane's own: the columns it shows, and the ones it keeps beside Device while
+  collapsed. A section's Expanded or Collapsed word folds its lane. Hide column, on a column's
+  name, hides it in that lane. It needs `module-spreadsheet-column-sections-v1`.
+- **Match lanes**, beside the Columns button, gives every lane on every sheet the columns the lane
+  worked in shows, open and collapsed; it is dimmed while they already match. **Match all lanes**
+  in a lane's menu does the same from that lane.
+- **One lane's own kept columns** are also in its menu, under **When collapsed, keep**, on every
+  lane, one with nothing to fold just now included.
 - **Collapse all** and **Expand all**, in the toolbar, fold and open every lane of the sheet as one
   undo step.
 - **Drag a lane by its name** to another place among the sheet's lanes: hold it, then move it
@@ -99,7 +101,7 @@ until one is added. It needs `module-spreadsheet-column-groups-v1`.
   sheet, for one device or for every device with a selected cell.
 - With several lanes, **Add device** and the **Devices** box work on the lane last clicked in, and
   "in Cameras" beside the box says which.
-- Columns, their order and their widths are the same in every lane.
+- The columns' order and widths are the same in every lane; which ones show is each lane's own.
 
 With lanes, a row of the sheet is no longer one device, so the list has no row numbers, and three
 things from 0.5.1 are gone: picking whole rows by their numbers, dragging a row number to move a

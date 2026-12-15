@@ -39,7 +39,8 @@ import {
   keptOf,
   moveLaneBefore,
   foldLanes,
-  keepInEveryLane,
+  hiddenOf,
+  setLanesHidden,
   setLaneKept,
   laneRows,
   lanesMatch,
@@ -609,7 +610,7 @@ try {
         id: "kept",
         label: "When collapsed, keep",
         items: view()
-          .order.filter((id) => id !== "name" && !view().hidden.includes(id))
+          .order.filter((id) => id !== "name" && !hiddenOf(store.document, lane).includes(id))
           .map((id) => {
             const kept = keptOf(lane).includes(id);
             return {
@@ -619,7 +620,7 @@ try {
             };
           }),
       },
-      // Every lane, on every sheet, then keeps the columns this one keeps while collapsed.
+      // Every lane, on every sheet, then shows the columns this one shows, open and collapsed.
       { id: "match", label: "Match all lanes", disabled: lanesMatch(store.document), run: () => tryChange(() => matchLanes(store.document, lane.id)) },
       { separator: true },
       { id: "remove", label: "Remove lane", icon: "delete", danger: true, disabled: peers.length < 2, run: () => void removeLaneFrom(lane) },
@@ -956,58 +957,78 @@ try {
   }
 
   /**
-   * The Columns list: one section, Every lane, as on the Button Matrix. Show is one tick for every
-   * lane (a column shows in all of them or none). When collapsed is set here for every lane on
-   * every sheet at once, so the lanes match: a column is ticked when every lane keeps it beside
-   * Device while collapsed. One lane's own choice is in that lane's menu. The section's Expanded or
-   * Collapsed word folds or opens every lane of the sheet worked in. Device is left out: a device
-   * has to stay recognisable, so it can't be hidden or moved.
+   * The Columns list: one section for each lane of the sheet worked in, as on the Button Matrix.
+   * Show and When collapsed are each lane's own: the columns it shows, and the ones it keeps beside
+   * Device while it is collapsed. A section's Expanded or Collapsed word folds its lane. Match lanes,
+   * beside the list's button, gives every lane the columns of the lane worked in. Device is left
+   * out: a device has to stay recognisable, so it can't be hidden or moved.
    */
-  const EVERY_LANE = "every-lane";
+  const COLUMN_OF_LANE = "|";
+  const laneColumnId = (laneId: string, columnId: string) => `${laneId}${COLUMN_OF_LANE}${columnId}`;
+  const columnOfItem = (id: string) => id.slice(id.lastIndexOf(COLUMN_OF_LANE) + 1);
+  const laneOfItem = (id: string) => id.slice(0, id.lastIndexOf(COLUMN_OF_LANE));
+  const isLaneItem = (id: string) => !id.includes(COLUMN_OF_LANE);
+  const laneById = (id: string) => allLanes(store.document).find((lane) => lane.id === id);
+  /** Show ticks, for one lane or several, as one step. */
+  function showColumns(changes: readonly { id: string; visible: boolean }[]) {
+    const hidden = new Map<string, Set<string>>();
+    for (const change of changes) {
+      const lane = laneById(laneOfItem(change.id));
+      if (!lane) continue;
+      const columnId = columnOfItem(change.id);
+      const set = hidden.get(lane.id) ?? new Set(hiddenOf(store.document, lane));
+      if (change.visible) set.delete(columnId);
+      else {
+        set.add(columnId);
+        for (const pane of panes) pane.grid.leaveColumn(columnId, lane.id);
+      }
+      hidden.set(lane.id, set);
+    }
+    tryChange(() => setLanesHidden(store.document, new Map([...hidden].map(([laneId, set]) => [laneId, [...set]]))));
+  }
   const columnEditor = await mountSpreadsheetColumnEditor({
     root: el("columns"),
-    getItems: () => {
-      const lanes = allLanes(store.document);
-      const shownLanes = activePane()?.shown.lanes() ?? [];
-      return [
-        {
-          id: EVERY_LANE,
-          label: "Every lane",
-          expanded: shownLanes.some((lane) => !lane.collapsed),
-          fields: view()
-            .order.filter((id) => id !== "name")
-            .map((id) => ({
-              id,
-              label: id === "strip" ? spanOf(place.now.span).heading : columnOf(id)!.label,
-              visible: !view().hidden.includes(id),
-              shownWhenCollapsed: lanes.every((lane) => keptOf(lane).includes(id)),
-            })),
-        },
-      ];
-    },
-    onVisibilityChange(id, visible) {
-      if (!visible) for (const pane of panes) pane.grid.leaveColumn(id);
-      store.submit(columnVisibilityChange(store.document, id, visible));
-    },
-    // The section's tick-all, or a drag down the Show ticks: one step.
-    onVisibilityChanges(changes) {
-      const hidden = new Set(view().hidden);
-      for (const change of changes) {
-        if (change.visible) hidden.delete(change.id);
-        else {
-          hidden.add(change.id);
-          for (const pane of panes) pane.grid.leaveColumn(change.id);
-        }
-      }
-      setView({ hidden: view().order.filter((id) => hidden.has(id)) });
-    },
+    getItems: () =>
+      (activePane()?.shown.lanes() ?? []).map((lane) => ({
+        id: lane.id,
+        label: lane.name,
+        expanded: !lane.collapsed,
+        fields: view()
+          .order.filter((id) => id !== "name")
+          .map((id) => ({
+            id: laneColumnId(lane.id, id),
+            label: id === "strip" ? spanOf(place.now.span).heading : columnOf(id)!.label,
+            visible: !hiddenOf(store.document, lane).includes(id),
+            shownWhenCollapsed: keptOf(lane).includes(id),
+          })),
+      })),
+    onVisibilityChange: (id, visible) => showColumns([{ id, visible }]),
+    // A section's tick-all, or a drag down the Show ticks: one step.
+    onVisibilityChanges: showColumns,
     onMove(id, beforeId) {
-      if (id !== EVERY_LANE) store.submit(columnMoveChange(store.document, id, beforeId));
+      // A section is a lane, moved among the sheet's lanes; a column moves in every lane.
+      if (isLaneItem(id)) tryChange(() => moveLaneBefore(store.document, id, beforeId));
+      else store.submit(columnMoveChange(store.document, columnOfItem(id), beforeId === null ? null : columnOfItem(beforeId)));
     },
-    onExpandedChange: (_section, expanded) =>
-      void tryChange(() => foldLanes(store.document, (activePane()?.shown.lanes() ?? []).map((lane) => lane.id), !expanded)),
-    onShownWhenCollapsedChanges: (changes) =>
-      void tryChange(() => keepInEveryLane(store.document, changes.map((change) => ({ columnId: change.id, kept: change.shownWhenCollapsed })))),
+    onExpandedChange: (laneId, expanded) => void tryChange(() => foldLanes(store.document, [laneId], !expanded)),
+    onShownWhenCollapsedChanges(changes) {
+      // The ticks of one lane's section: the columns that lane keeps while collapsed, as one step.
+      const lane = changes[0] ? laneById(laneOfItem(changes[0].id)) : undefined;
+      if (!lane) return;
+      const kept = new Set(keptOf(lane));
+      for (const change of changes) {
+        if (laneOfItem(change.id) !== lane.id) continue;
+        if (change.shownWhenCollapsed) kept.add(columnOfItem(change.id));
+        else kept.delete(columnOfItem(change.id));
+      }
+      tryChange(() => setLaneKept(store.document, lane.id, [...kept]));
+    },
+  });
+  // Match lanes: every lane, on every sheet, shows the columns the lane worked in shows, open and collapsed.
+  el("match-lanes").addEventListener("click", () => {
+    const pane = activePane();
+    const id = pane?.grid.activeLane();
+    if (id) tryChange(() => matchLanes(store.document, id));
   });
 
   // The timeline's size in this window: its grip drags it and a click hides the graph. A short
@@ -1225,6 +1246,11 @@ try {
     const shownLanes = activePane()?.shown.lanes() ?? [];
     el<HTMLButtonElement>("collapse-lanes").disabled = shownLanes.every((lane) => lane.collapsed === true);
     el<HTMLButtonElement>("expand-lanes").disabled = shownLanes.every((lane) => lane.collapsed !== true);
+    // Match lanes names the lane the others will follow, and is dimmed while they already match.
+    const matchButton = el<HTMLButtonElement>("match-lanes");
+    const follow = shownLanes.find((lane) => lane.id === activePane()?.grid?.activeLane()) ?? shownLanes[0];
+    matchButton.disabled = lanesMatch(store.document);
+    setAttribute(matchButton, "data-hubble-tip", follow ? `Give every lane the columns ${follow.name} shows, open and collapsed` : "");
     refreshTabs();
     updateTimeline();
   }
