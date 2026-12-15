@@ -502,7 +502,6 @@ test('offline status allows fresh camera sends and holds LAN sends, with plain h
   await expect(device.locator('[data-device-column="status"]')).toHaveText('Offline');
   // The Devices sheet is Hubble's: a cell holds its value as text, and Hubble's editor opens over it to type in.
   await expect(device.locator('td[data-hubble-column="lan1"]')).toHaveText('10.20.101.200/16');
-  await f.locator('[data-role="device-sheet"] [data-action="toggle-device-group"][data-group="lan"], [data-role="device-sheet"] th[data-device-group-header="lan"] button:is([aria-label^="Expand "], [aria-label^="Collapse "])').click();
   const second=device.locator('td[data-hubble-column="lan2"]');
   await typeInCell(second, '10.20.101.201/16');
   // Pending sends holds an address for a controller reading Offline, as it holds a camera change.

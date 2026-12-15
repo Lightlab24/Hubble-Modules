@@ -69,7 +69,6 @@ test('a device added after another editor saved is saved, and a send to it reach
   await expect(f.locator('[data-hubble-toast]').filter({ hasText: 'another editor' })).toHaveCount(0);
 
   // The send reads the saved plan, so it finds the device the page added.
-  await sheet.locator('[data-action="toggle-device-group"][data-group="lan"], th[data-device-group-header="lan"] button:is([aria-label^="Expand "], [aria-label^="Collapse "])').click();
   await typeInCell(sheet.locator('td[data-hubble-row="' + LEAF + '"][data-hubble-column="lan2"]'), '10.20.101.213');
   const panel = f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
   if (await panel.isHidden()) await f.locator('#hc-setup [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
