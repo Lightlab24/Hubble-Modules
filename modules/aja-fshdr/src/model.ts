@@ -29,7 +29,7 @@ export const masterRowId = 'master';
  */
 export interface Unit { id: string; values: Record<string, string>; channels?: Record<string, Record<string, string>>; cleared?: Record<string, string>; followFirst?: string[] }
 export interface View { expanded: Record<string, boolean>; collapsed: Record<string, string[]>; order: string[]; fields: Record<string, string[]>; hidden: string[]; hiddenGroups?: string[]; textSize?: number; widths: Record<string, number>; rowHeights: Record<string, number>; cameraWidths?: Record<string, number>; settingHeights?: Record<string, number>; settingLabelWidth?: number;
-  /** The sections whose lane has a Master row on this sheet. A settings sheet only; none is no Master row. */
+  /** Not used. A build that was never published (2.8.0-local.1) kept here which sections had a Master row; it is read and ignored. */
   master?: string[] }
 export type Orientation = 'rows' | 'columns';
 /** Setup is the first tab, where the units are added. Every other tab is a settings sheet. Until plan 3 there was also one Master tab (masterToSheet). */
@@ -284,17 +284,10 @@ export function sheetList(doc: FsDocument): FullSheet[] {
 export const isFlipped = (doc: FsDocument): boolean => activeSheet(doc).kind === 'channels' && activeSheet(doc).orientation === 'columns';
 export const isFixed = (sheet: { kind: SheetKind }): boolean => sheet.kind !== 'channels';
 /**
- * The sections of a settings sheet whose lane has a Master row. With channels in columns there are no lanes, so none.
- * Owner, December 14, 2026: "the master row should follow each lane".
+ * Every settings sheet has a Master row and the Master selection's ticks, always, across all its lanes; Setup has none, and
+ * with channels in columns there are no lanes and no Master row. Owner, December 14, 2026.
  */
-export const masterGroups = (doc: FsDocument): string[] => activeSheet(doc).kind === 'channels' && !isFlipped(doc) ? doc.view.master ?? [] : [];
-/** A sheet's layout with one section's Master row switched on or off. */
-export function withMasterGroup(view: View, groupId: string, on: boolean): View {
-  const next = clone(view), rest = (next.master ?? []).filter(id => id !== groupId);
-  next.master = on ? [...rest, groupId] : rest;
-  if (!next.master.length) delete next.master;
-  return next;
-}
+export const masterShows = (doc: FsDocument): boolean => activeSheet(doc).kind === 'channels' && !isFlipped(doc);
 function putSheets(doc: FsDocument, sheets: FullSheet[], open: string): void {
   const active = sheets.find(sheet => sheet.id === open) ?? sheets.find(sheet => sheet.id === activeSheetId(doc)) ?? sheets[0]!;
   doc.view = clone(active.view); doc.activeSheetId = active.id;
@@ -328,7 +321,7 @@ export function windowParts(doc: FsDocument): { view: string; title: string }[] 
 }
 type SheetsChange = Extract<Mutation, { kind: 'sheets' }>;
 const sheetsChange = (doc: FsDocument, sheets: FullSheet[], open = activeSheetId(doc)): SheetsChange => ({ kind: 'sheets', sheets, expected: clone(sheetList(doc)), activeSheetId: open });
-/** A new tab is a settings sheet, and blank: no column, no Master row (owner, December 14, 2026: "new sheets should be blank"). */
+/** A new tab is a settings sheet, and blank: no column (owner, December 14, 2026: "new sheets should be blank"). */
 export function addSheet(doc: FsDocument, id: string, name: string): SheetsChange {
   return sheetsChange(doc, [...clone(sheetList(doc)), { id, name: name.trim(), kind: 'channels', orientation: 'rows', view: withNoColumns(channelDefault(), 'channel') }], id);
 }
@@ -394,21 +387,21 @@ export function masterSyncChange(doc: FsDocument, sync: boolean, sheetId = activ
  */
 export const PLAN_VERSION = 3;
 /**
- * Plan 2 to 3 (owner, December 14, 2026): there is no Master tab. Every settings sheet can have a Master row over any of its
- * sections, and keeps its own Master selection. The Master tab becomes a settings sheet named "Sheet 1" (the owner's name for
- * it; the next free number if a sheet has that name) with its columns as they were, a Master row over every section, as the
- * tab had, and the plan's selection as its own. The other sheets start with no Master row. Nothing else changes.
+ * Plan 2 to 3 (owner, December 14, 2026): there is no Master tab. Every settings sheet has a Master row and keeps its own
+ * Master selection. The Master tab becomes a settings sheet named "Sheet 1" (the owner's name for it; the next free number if
+ * a sheet has that name) with its columns as they were and the plan's selection as its own. The other sheets start with no
+ * channel selected. Nothing else changes.
  */
 export function masterToSheet(doc: FsDocument): FsDocument {
   const sheets = doc.sheets as (Omit<Sheet, 'kind'> & { kind: string })[], at = sheets.findIndex(sheet => sheet.kind === 'master');
   if (at < 0) return doc;
   const taken = new Set(sheets.filter((_, index) => index !== at).map(sheet => String(sheet.name).trim().toLowerCase()));
   let number = 1; while (taken.has('sheet ' + number)) number++;
-  const tab = sheets[at]!, open = doc.activeSheetId === tab.id, every = groupsOf('channel').map(group => group.id);
+  const tab = sheets[at]!;
   const { master: selected, ...rest } = doc;
   return {
-    ...rest, view: open ? { ...doc.view, master: every } : doc.view,
-    sheets: sheets.map((sheet, index) => (index !== at ? sheet : { ...sheet, kind: 'channels', name: 'Sheet ' + number, ...(open || !sheet.view ? {} : { view: { ...sheet.view, master: every } }) }) as Sheet),
+    ...rest,
+    sheets: sheets.map((sheet, index) => (index !== at ? sheet : { ...sheet, kind: 'channels', name: 'Sheet ' + number }) as Sheet),
     ...(Array.isArray(selected) && selected.length ? { masters: { [tab.id]: [...selected] } } : {}),
   };
 }

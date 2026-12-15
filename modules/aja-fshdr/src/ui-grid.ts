@@ -7,7 +7,7 @@ import {
 } from '@hubble/module-sdk/spreadsheet-controls';
 import { mountSlider, type SliderControls, type SliderState } from '@hubble/module-sdk/slider-controls';
 import { CONTROL_ATTRIBUTES } from '@hubble/module-sdk/page-kit';
-import { activeKind, activeSheetId, anotherUnitEdits, blankLabel, blankName, clearedFrom, clone, fieldById, followFrom, groupById, groupsOf, isBlank, isFlipped, isSimulated, labelFieldIds, masterChange, masterRowId, masterSelection, modeLabel, modes, nameField, plannedMode, scopeOf, valueOf, viewChange, visibleFields, withMasterGroup, withNoColumns, withSectionVisibility, withShownWhenCollapsed, type CellEdit, type Field, type SheetKind, type View } from './model.js';
+import { activeKind, activeSheetId, anotherUnitEdits, blankLabel, blankName, clearedFrom, clone, fieldById, followFrom, groupById, groupsOf, isBlank, isFlipped, isSimulated, labelFieldIds, masterChange, masterShows, masterRowId, masterSelection, modeLabel, modes, nameField, plannedMode, scopeOf, valueOf, viewChange, visibleFields, withNoColumns, withSectionVisibility, withShownWhenCollapsed, type CellEdit, type Field, type SheetKind, type View } from './model.js';
 import { choicesOf, clearedName, clearPending, displayValue, hostOf, isLive, labelFieldOf, labelTitle, masterRows, normalize, rowObservation, rowsFor, shownLabel, shownName, stagedFields, unitObservation, unitTitle, waitingLabel, type Row } from './rows.js';
 import { DraftStore } from './draft-store.js';
 import type { Observed } from './backend.js';
@@ -39,7 +39,7 @@ const metaByKind: Record<SheetKind, Meta[]> = {
     { id: 'unit-name', label: 'FS-HDR name', width: 160, fill: 'series', resizable: true }, { id: 'unit-host', label: 'Host / IP', width: 140, fill: 'series', resizable: true },
     { id: 'unit-simulated', label: 'Simulated', width: 104, fill: 'copy', resizable: false }, { id: 'connection-status', label: 'Connection', width: 110, fill: 'copy', resizable: false }, { id: 'unit-mode', label: 'Mode', width: 126, fill: 'copy', resizable: false }, { id: 'unit-allow', label: 'Allow sends', width: 112, fill: 'copy', resizable: false },
   ],
-  // The Master selection's ticks: a column only while a lane of the sheet has a Master row (see `meta` in createGrid).
+  // The Master selection's ticks: a column of every settings sheet with channels in rows (see `meta` in createGrid).
   channels: [{ id: 'master-tick', label: 'Master', width: 72, fill: 'copy', resizable: false }, ...channelMeta],
 };
 const connectionLabels: Record<string, string> = { live: 'Live', connecting: 'Connecting', offline: 'Offline', duplicate: 'Duplicate address', disabled: 'Switched off', unset: '' };
@@ -65,8 +65,8 @@ const ownHeight = (saved: number | undefined) => saved === undefined ? '' : save
 // Only the shared controls and the cell attributes see the flipped positions.
 export async function createGrid(options: GridOptions) {
   const { table, viewport, store, kind } = options, scope = scopeOf(kind), allMeta = metaByKind[kind], groups = groupsOf(scope);
-  // The columns that name each row. The Master selection's ticks are among them only while the sheet shows a Master row:
-  // render() says so before it lays the sheet out, and everything drawn between renders reads what it left here.
+  // The columns that name each row. The Master selection's ticks are among them while the sheet shows its Master row, which
+  // is always with channels in rows and never with channels in columns: render() says so before it lays the sheet out.
   let meta = allMeta.filter(m => m.id !== 'master-tick'), masterShown = false;
   const masterRow: Row = { id: masterRowId, channel: null, kind: 'master' };
   const tracks = table.createTHead().parentElement!.querySelector('colgroup')!;
@@ -137,10 +137,13 @@ export async function createGrid(options: GridOptions) {
   const shownRows = () => searchRows ? rows.filter(row => row.kind === 'master' || searchRows!.has(row.id)) : rows;
   /** Each channel's number, which it keeps while Rows hides others. */
   const rowNumbers = () => { let number = 0; return new Map(rows.filter(row => row.kind !== 'master').map(row => [row.id, ++number])); };
-  /** The sections whose lane has a Master row on the open sheet. With channels in columns there are no lanes, so none. */
-  const mastered = (): readonly string[] => kind === 'channels' && !flipped() ? view().master ?? [] : [];
-  /** Whether the Master row edits a setting: its section's lane has its Master switch on. */
-  const masterEdits = (field: Field | undefined): field is Field => !!field && field.scope === scope && mastered().includes(field.group);
+  /**
+   * Every settings sheet has a Master row, always, across all its lanes (owner, December 14, 2026: a switch in each lane's
+   * header to turn one on was not wanted, and switching one on pushed every row down). With channels in columns there is none.
+   */
+  const mastered = () => kind === 'channels' && masterShows(store.shown) && showing();
+  /** Whether the Master row edits a setting: any setting of the sheet. */
+  const masterEdits = (field: Field | undefined): field is Field => !!field && field.scope === scope && mastered();
   const ticked = () => new Set(masterSelection(store.shown));
   const editedRows = () => masterRows(store.shown, observed());
   const tickable = () => rows.filter(row => row.kind === 'channel');
@@ -188,7 +191,6 @@ export async function createGrid(options: GridOptions) {
       if (id === 'master-tick') return { value: String(tickable().length > 0 && tickable().every(item => ticked().has(item.id))).toUpperCase(), kind: 'boolean', readOnly: !tickable().length };
       if (id === 'row-unit') return { value: 'Master', readOnly: true };
       if (id === 'row-label') return { value: editedRows().length + ' of ' + tickable().length, readOnly: true };
-      // A lane whose Master switch is off shows nothing in the Master row.
       return masterEdits(field) ? masterCell(field) : { value: '', readOnly: true };
     }
     const unit = row.unit!, about = unitObservation(observed(), unit);
@@ -396,12 +398,10 @@ export async function createGrid(options: GridOptions) {
   function layout(next: View) { store.submit(viewChange(store.shown, next, store.sheet !== null)); }
   function groupDescriptor(id: string): SpreadsheetColumnGroup {
     const group = groupById.get(id)!;
-    // Every section stands apart as a lane of its own. Its footer counts what it holds and what waits, and on a settings
-    // sheet its header has the switch for its Master row (Hubble's lane toggle), with the word "Master" before it on a
-    // Hubble that draws one (module-spreadsheet-lane-switch-text-v1); an older Hubble draws the switch alone.
+    // Every section stands apart as a lane of its own. Its footer counts what it holds and what waits.
     // A section whose every column is hidden shows none, open or not: Hubble draws it as its header alone (module-spreadsheet-empty-lanes-v1).
     const empty = !shownFields().some(f => f.group === id);
-    return { id, label: group.label, columns: fieldsOfGroup(id).map(f => ({ id: f.id, label: f.label, fill: 'copy' })), expanded: !!view().expanded[id], collapsedColumnIds: view().collapsed[id] ?? group.collapsed, ...(laned() ? { separate: true, ...(empty ? { empty } : {}), footer: waitingFooter(id), ...(kind === 'channels' ? { toggle: { checked: mastered().includes(id), label: 'Master row for ' + group.label, text: 'Master' } } : {}) } : {}) };
+    return { id, label: group.label, columns: fieldsOfGroup(id).map(f => ({ id: f.id, label: f.label, fill: 'copy' })), expanded: !!view().expanded[id], collapsedColumnIds: view().collapsed[id] ?? group.collapsed, ...(laned() ? { separate: true, ...(empty ? { empty } : {}), footer: waitingFooter(id) } : {}) };
   }
   /** The lane over the columns that name each row. It has nothing to hide, so Hubble gives it no collapse box. */
   function identityDescriptor(): SpreadsheetColumnGroup {
@@ -609,12 +609,7 @@ export async function createGrid(options: GridOptions) {
       root: groupHeaders.get(group.id)!.firstElementChild as HTMLElement,
       footer: footOf(group.id).slot,
       getGroup: () => groupDescriptor(group.id),
-      onChange(next) {
-        const v = clone(view()); v.expanded[group.id] = next.expanded; v.collapsed[group.id] = [...next.collapsedColumnIds]; v.fields[group.id] = next.columns.map(c => c.id);
-        // The switch in the lane's header: this section's Master row, on or off, saved with the sheet's layout.
-        const on = next.toggle?.checked;
-        layout(kind === 'channels' && on !== undefined && on !== mastered().includes(group.id) ? withMasterGroup(v, group.id, on) : v);
-      },
+      onChange(next) { const v = clone(view()); v.expanded[group.id] = next.expanded; v.collapsed[group.id] = [...next.collapsedColumnIds]; v.fields[group.id] = next.columns.map(c => c.id); layout(v); },
       onError: error => options.onError(error.message),
     }); groupControls.set(group.id, header); controlsToDispose.push(header);
   }
@@ -785,13 +780,12 @@ export async function createGrid(options: GridOptions) {
       lefts.set(m.id, offset); offset += w; width += w;
     }
     for (const field of visible) { const w = view().widths[field.id] ?? field.width; trackFor(field.id).style.width = w + 'px'; width += w; }
-    // A lane is never narrower than its header needs for the collapse box, the section's name, "+N columns" and, on a
-    // settings sheet, the Master switch with its word: its last column takes up the difference, on screen only. A one-column lane cut
-    // its name to a letter ("I…" for Input) once the switch stood beside it.
+    // A lane is never narrower than its header needs for the collapse box, the section's name and "+N columns": its last
+    // column takes up the difference, on screen only, so a one-column lane keeps its name.
     for (const id of groupOrder) {
       const list = inGroup(id); if (!list.length) continue;
       const total = list.reduce((sum, f) => sum + (view().widths[f.id] ?? f.width), 0), hidden = fieldsOfGroup(id).length - list.length;
-      const needed = 56 + Math.ceil(groupById.get(id)!.label.length * 7.5) + (kind === 'channels' ? 88 : 0) + (hidden ? 96 : 0);
+      const needed = 56 + Math.ceil(groupById.get(id)!.label.length * 7.5) + (hidden ? 96 : 0);
       if (total >= needed) continue;
       const last = list[list.length - 1]!; trackFor(last.id).style.width = (view().widths[last.id] ?? last.width) + needed - total + 'px'; width += needed - total;
     }
@@ -900,8 +894,8 @@ export async function createGrid(options: GridOptions) {
     const flip = flipped();
     table.dataset.orientation = flip ? 'columns' : 'rows';
     table.toggleAttribute(LANE.grid, laned());
-    // The Master row and its ticks show while a lane on screen has its Master switch on.
-    masterShown = shownGroups().some(id => mastered().includes(id));
+    // The Master row and its ticks are always on a settings sheet with channels in rows.
+    masterShown = mastered();
     meta = allMeta.filter(m => m.id !== 'master-tick' || masterShown);
     rows = [...(masterShown ? [masterRow] : []), ...rowsFor(store.shown, observed(), kind)]; rowById = new Map(rows.map(row => [row.id, row]));
     for (const [id, element] of rowNodes) if (!rowById.has(id)) {

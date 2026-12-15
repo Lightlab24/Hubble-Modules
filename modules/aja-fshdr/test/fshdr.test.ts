@@ -6,7 +6,7 @@ import manifest from '../src/manifest.js';
 import { createBackend, toWire, withinLimit, type Observed, type WireObserved } from '../src/backend.js';
 import { packNumbers, unpackNumbers } from '../src/wire.js';
 import { PREREQUISITE, parameterId, readCatalog } from '../src/device.js';
-import { activeSheetId, addSheet, applyMutation, viewChange, masterChange, masterSelection, masterState, masterSyncChange, withMasterGroup, channelRowId, clone, defaultDocument, fieldById, fields, groups, inverse, moveSheet, newUnit, removeSheet, renameSheet, setUnitCount, sheetList, validateDocument, valueOf, visibleFields, watchedFieldIds, withColumnVisibility, withSectionVisibility, withShownWhenCollapsed, type FsDocument, type Mutation } from '../src/model.js';
+import { activeSheetId, addSheet, applyMutation, viewChange, masterChange, masterSelection, masterState, masterSyncChange, masterShows, channelRowId, clone, defaultDocument, fieldById, fields, groups, inverse, moveSheet, newUnit, removeSheet, renameSheet, setUnitCount, sheetList, validateDocument, valueOf, visibleFields, watchedFieldIds, withColumnVisibility, withSectionVisibility, withShownWhenCollapsed, type FsDocument, type Mutation } from '../src/model.js';
 import { fromWire, labelTitle, masterRows, normalize, pendingFields, reportedEdits, rowTitle, rowsFor, shownLabel, shownName, unitTitle } from '../src/rows.js';
 // Decision 39's helpers, read off the module itself so the tests that use them fail one by one on a plan without them.
 import * as rows from '../src/rows.js';
@@ -97,8 +97,8 @@ test('Setup is the fixed first tab, and settings sheets can be added, renamed, m
   assert.equal(renameSheet(doc, 'setup', 'Other'), null); assert.equal(removeSheet(doc, 'setup'), null); assert.equal(moveSheet(doc, 'setup', null), null);
   doc = applyMutation(doc, addSheet(doc, 'framing', 'Framing'));
   assert.equal(doc.activeSheetId, 'framing'); assert.equal(sheetList(doc).at(-1)!.kind, 'channels');
-  // A new sheet is blank: no column and no Master row (owner, December 14, 2026).
-  assert.deepEqual(visibleFields(doc.view, 'channel'), []); assert.equal(doc.view.master, undefined);
+  // A new sheet is blank: no column (owner, December 14, 2026).
+  assert.deepEqual(visibleFields(doc.view, 'channel'), []);
   doc = applyMutation(doc, moveSheet(doc, 'framing', 'setup')!);
   assert.deepEqual(doc.sheets.map(sheet => sheet.id), ['setup', 'framing', 'hdr']);
   doc = applyMutation(doc, renameSheet(doc, 'framing', 'Crop')!);
@@ -110,16 +110,15 @@ test('Setup is the fixed first tab, and settings sheets can be added, renamed, m
   assert.deepEqual(doc.sheets.map(sheet => sheet.id), ['setup']);
   assert.throws(() => validateDocument({ ...doc, sheets: [{ id: 'hdr', name: 'HDR', kind: 'channels', orientation: 'rows' }], activeSheetId: 'hdr' }), /Setup is the first tab/);
 });
-test('a Master row belongs to a section of a sheet, each sheet keeps its own Master selection, and Sync Master selection shares one', () => {
+test('every settings sheet has a Master row, each sheet keeps its own Master selection, and Sync Master selection shares one', () => {
   let doc = defaultDocument(); doc.units = [newUnit('u1', 'One', ''), newUnit('u2', 'Two', '')];
   doc = applyMutation(doc, addSheet(doc, 'framing', 'Framing'));
-  // The switch in a lane's header: that section's Master row on this sheet, saved with its layout.
-  const on = withMasterGroup(doc.view, 'framing', true);
-  doc = applyMutation(doc, viewChange(doc, on));
-  assert.deepEqual(doc.view.master, ['framing']);
-  assert.equal(sheetList(doc).find(sheet => sheet.id === 'hdr')!.view.master, undefined, 'another sheet has none');
-  assert.equal(withMasterGroup(on, 'framing', false).master, undefined);
-  assert.throws(() => applyMutation(doc, viewChange(doc, { ...doc.view, master: ['labels'] })), /Unknown Master section/);
+  // Always, with channels in rows: no switch turns it on. Setup has none, and channels in columns have none.
+  assert.equal(masterShows(doc), true);
+  assert.equal(masterShows(applyMutation(doc, { kind: 'select-sheet', sheetId: 'setup' })), false);
+  assert.equal(masterShows(applyMutation(doc, { ...viewChange(doc, doc.view), kind: 'sheets', sheets: sheetList(doc).map(sheet => sheet.id === 'framing' ? { ...sheet, orientation: 'columns' as const } : sheet), expected: sheetList(doc) })), false);
+  // A layout saved by the unpublished build that had a switch for each section is still read.
+  assert.doesNotThrow(() => applyMutation(doc, viewChange(doc, { ...doc.view, master: ['framing'] })));
   // Each sheet's own selection.
   doc = applyMutation(doc, masterChange(doc, ['u1#1', 'u1#2']));
   doc = applyMutation(doc, masterChange(doc, ['u2#4'], 'hdr'));

@@ -257,7 +257,7 @@ test('blanks marked to follow a new unit’s first name export, import and expor
   assert.equal(JSON.stringify(ModuleDocumentValueSchema.parse(validateDocument(JSON.parse(JSON.stringify(ModuleDocumentValueSchema.parse(read)))))), JSON.stringify(ModuleDocumentValueSchema.parse(read)));
 });
 
-test('plan 2 to 3: the Master tab becomes Sheet 1 with a Master row over every section and the selection as its own', () => {
+test('plan 2 to 3: the Master tab becomes Sheet 1 with its columns and the selection as its own', () => {
   const before = saved({}, { hiddenGroups: ['format'] }) as FsDocument & { master?: string[] };
   before.master = ['unit-1#1', 'unit-1#3'];
   const copy = clone(before);
@@ -265,22 +265,21 @@ test('plan 2 to 3: the Master tab becomes Sheet 1 with a Master row over every s
   assert.deepEqual(before, copy, 'the plan it was read from is not changed');
   assert.deepEqual(next.sheets.map(sheet => [sheet.id, sheet.name, sheet.kind]), [['setup', 'Setup', 'setup'], ['master', 'Sheet 1', 'channels'], ['hdr', 'HDR', 'channels']]);
   const sheet1 = next.sheets[1]!.view!;
-  assert.deepEqual(sheet1.master, model.groupsOf('channel').map(group => group.id), 'every section keeps the Master row the tab had');
   assert.deepEqual(sheet1.hiddenGroups, ['format'], 'its columns are as they were');
   assert.equal(sheet1.textSize, 13, 'a plan 2 size is not moved again');
-  assert.equal(next.sheets[2]!.view!.master, undefined, 'the other sheets start with no Master row');
+  assert.equal(sheet1.master, undefined);
   assert.deepEqual([next.master, next.masters, next.masterSync], [undefined, { master: ['unit-1#1', 'unit-1#3'] }, undefined]);
   assert.deepEqual(model.masterSelection(applyMutation(next, { kind: 'select-sheet', sheetId: 'master' })), ['unit-1#1', 'unit-1#3']);
   assert.deepEqual(next.units, copy.units);
-  // Open on Master: the open layout is the one that takes the Master rows.
+  // Open on Master: it stays the open tab.
   const open = migratePlan({ id: 'fshdr-plan', fromVersion: 2, toVersion: PLAN_VERSION, value: { ...clone(before), activeSheetId: 'master', view: before.sheets[1]!.view!, sheets: before.sheets.map((sheet, index) => index === 1 ? { ...sheet, view: undefined } : index === 0 ? { ...sheet, view: before.view } : sheet) } });
-  assert.equal(open.activeSheetId, 'master'); assert.equal(open.view.master?.length, model.groupsOf('channel').length);
+  assert.equal(open.activeSheetId, 'master'); assert.equal(open.sheets[1]!.name, 'Sheet 1');
   // A sheet already named Sheet 1 keeps its name; the old Master tab takes the next free number.
   const taken = clone(before); taken.sheets[2]!.name = 'sheet 1';
   assert.equal(migratePlan({ id: 'fshdr-plan', fromVersion: 2, toVersion: PLAN_VERSION, value: taken }).sheets[1]!.name, 'Sheet 2');
   // From version 1 both moves are made at once.
   const both = migrate(saved({}, { textSize: 18 }));
-  assert.deepEqual([both.sheets[1]!.name, both.sheets[1]!.view!.textSize, both.sheets[1]!.view!.master?.length], ['Sheet 1', 18, model.groupsOf('channel').length]);
+  assert.deepEqual([both.sheets[1]!.name, both.sheets[1]!.view!.textSize], ['Sheet 1', 18]);
   // A plan 3 is read as it is.
   assert.deepEqual(validateDocument(JSON.parse(JSON.stringify(next))), next);
 });

@@ -2,7 +2,7 @@ import { connectModuleFrontend, ModuleFrontendValueSchema } from '@hubble/module
 import { mountSpreadsheetSheets, mountSpreadsheetToolbar, prepareSpreadsheetRuntime, type SpreadsheetAddress } from '@hubble/module-sdk/spreadsheet-controls';
 import { confirm, mountSegmented, mountSwitch, showToast, type ToastHandle } from '@hubble/module-sdk/controls';
 import { attachPage, mountSidePanel, promptForm } from '@hubble/module-sdk/page-kit';
-import { activeKind, activeSheet, activeSheetId, addSheet, autoSendOn, blankName, clone, fieldById, groupsOf, isBlank, isFlipped, isSimulated, masterChange, masterGroups, masterSyncChange, masterSynced, moveSheet, nameField, newUnit, numberedName, parseRowId, removeSheet, renameSheet, scopeOf, setOrientation, setUnitCount, sheetList, unitHasData, validHost, valueOf, viewChange, type CellEdit, type Field, type Mutation, type Orientation, type SheetKind, type Unit, type View } from './model.js';
+import { activeKind, activeSheet, activeSheetId, addSheet, autoSendOn, blankName, clone, fieldById, groupsOf, isBlank, isFlipped, isSimulated, masterChange, masterShows, masterSyncChange, masterSynced, moveSheet, nameField, newUnit, numberedName, parseRowId, removeSheet, renameSheet, scopeOf, setOrientation, setUnitCount, sheetList, unitHasData, validHost, valueOf, viewChange, type CellEdit, type Field, type Mutation, type Orientation, type SheetKind, type Unit, type View } from './model.js';
 import { clearTakenBack, displayValue, fromWire, restoredName, hostOf, isLive, isSimulatedLive, masterRows, pendingFields, reportedEdits, rowObservation, rowReady, rowTitle, rowsFor, sendsAfter, shownName, stagedRowIds, unitObservation, unitTitle, waitingClears, waitingLabel } from './rows.js';
 import { applyMutation } from './model.js';
 import { DraftStore, followSaved, takeReported, type SaveReceipt } from './draft-store.js';
@@ -150,7 +150,8 @@ try {
   // Sync Master selection (owner, December 14, 2026): off, each sheet keeps its own Master selection; on, every sheet's
   // Master rows edit the same channels. Switching it is one step, so Undo puts each sheet's own selection back.
   const masterSync = await mountSwitch({ root: el('master-sync'), label: 'Sync Master selection', layout: 'inline', onError: error => report(error.message),
-    getState: () => ({ checked: masterSynced(doc()) }),
+    // No On or Off word beside it: the two are different widths, and the switch says which it is.
+    getState: () => ({ checked: masterSynced(doc()), onLabel: '', offLabel: '' }),
     onCheckedChange(checked) { const operation = masterSyncChange(doc(), checked); if (operation) store.submit(operation); } });
   const sheetLayout = await mountSegmented({ root: el('sheet-layout'), label: 'Channels', layout: 'inline', onError: error => report(error.message),
     getState: () => ({ value: isFlipped(doc()) ? 'columns' : 'rows', options: [{ value: 'rows', label: 'In rows' }, { value: 'columns', label: 'In columns' }] }),
@@ -231,12 +232,14 @@ try {
     setBusy(refresh, refreshingAll); refresh.disabled = !!working || !reachable;
     setTitle(refresh, refreshingAll ? 'Reading every FS-HDR again' : working ? blocked : reachable ? 'Read every FS-HDR again' : 'Add an address in Setup first');
     setText(el('pending-count'), String(all)); el('pending-count').hidden = all === 0; el('pending-toggle').setAttribute('aria-label', all ? 'Not sent, ' + all : 'Not sent');
-    // The Master selection's tools show while a lane of the open sheet has a Master row.
-    const mastering = kind === 'channels' && shownKind !== 'gone' && masterGroups(doc()).length > 0;
+    // The Master selection's tools show on every settings sheet with channels in rows, as its Master row does.
+    const mastering = shownKind !== 'gone' && masterShows(doc());
     el('master-tools').hidden = !mastering; el('master-divider').hidden = !mastering;
     if (mastering) {
       const channels = rowsFor(doc(), observed, 'channels').filter(row => row.kind === 'channel'), editing = masterRows(doc(), observed).length;
-      setText(el('master-summary'), 'Master: ' + editing + ' of ' + channels.length + ' channel' + (channels.length === 1 ? '' : 's') + (masterSynced(doc()) ? ' · all sheets' : ''));
+      // The words keep one width whatever is ticked and whether the sheets are synced, so nothing after them in the toolbar
+      // moves (page.css): the owner saw Sync Master selection push the rest of the row onto another line.
+      setText(el('master-summary'), 'Master: ' + editing + ' of ' + channels.length + ' channel' + (channels.length === 1 ? '' : 's'));
       const all = el<HTMLButtonElement>('master-all'), none = el<HTMLButtonElement>('master-none');
       all.disabled = editing === channels.length; setTitle(all, !channels.length ? 'There are no channels yet' : all.disabled ? 'Every channel is already selected' : '');
       none.disabled = editing === 0; setTitle(none, none.disabled ? 'No channel is selected' : '');

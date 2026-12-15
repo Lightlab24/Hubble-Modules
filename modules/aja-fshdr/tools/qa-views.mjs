@@ -1,6 +1,6 @@
 // The page's tabs, lanes and Master rows (owner, December 14, 2026) and owner decisions 38, 39, 43 and 45, through real clicks and
-// keys on the real page: Setup and the settings sheets are worksheet tabs under the sheet, each section is a lane with its own
-// Master switch, each sheet keeps its own Master selection, and a new sheet is blank; an FS-HDR's name and a channel's name can be
+// keys on the real page: Setup and the settings sheets are worksheet tabs under the sheet, each section is a lane, every sheet has a
+// Master row across its lanes and its own Master selection, and a new sheet is blank; an FS-HDR's name and a channel's name can be
 // cleared to blank and stay blank, wait for a unit that is not live, and give way to the names of another unit put on the row.
 // Runs against tools/preview.ts with two simulated units; nothing reaches a real unit.
 //   PREVIEW_SIMULATED=2 PREVIEW_STATE_MS=300 node --import tsx tools/preview.ts
@@ -68,55 +68,84 @@ try {
     await expect.poll(async () => (await state()).document.activeSheetId).toBe('hdr');
     check(`a press on HDR opens the sheet (${toHdr.ms} ms, ${toHdr.frames} frame(s) from the click), and the plan saves it`);
 
-    // Each section is a lane of its own, with a gap of bare sheet before it. No lane has a Master row yet.
+    // Each section is a lane of its own, with a gap of bare sheet before it. The sheet has its Master row and the Master
+    // selection's ticks from the start, across every lane: no switch turns them on, so nothing moves when they are used.
     const grid = f.locator('#grid-channels'), lanes = grid.locator('thead th.setting-group'), masterRow = grid.locator('tr.master-row');
     await expect(lanes).toHaveCount(3);
     await expect(grid.locator('tbody tr[data-row-id="sim-1#1"] [data-hubble-lane-gap]')).toHaveCount(3);
-    await expect(masterRow).toHaveCount(0); await expect(f.locator('#master-tools')).toBeHidden();
-    await expect(grid.locator('thead th[data-column-id="master-tick"]')).toHaveCount(0);
-    check('HDR, Input and Format are three lanes with a gap before each, and no Master row or selection column shows');
-
-    // The switch in a lane's header: that section's Master row. The row, the selection column and the toolbar's tools appear.
-    const transform = 'Vid#ColorHDRTransform', inputId = await grid.locator('thead th[data-column-id]', { hasText: /^Input$/ }).getAttribute('data-column-id');
-    await f.getByRole('switch', { name: 'Master row for HDR' }).click();
     await expect(masterRow).toHaveCount(1); await expect(f.locator('#master-tools')).toBeVisible();
+    await expect(grid.locator('thead th[data-column-id="master-tick"]')).toHaveCount(1);
+    await expect(grid.getByRole('switch')).toHaveCount(0);
     await expect(f.locator('#master-summary')).toHaveText('Master: 0 of 8 channels');
-    await expect.poll(async () => (await state()).document.view.master).toEqual(['hdr']);
+    check('HDR, Input and Format are three lanes with a gap before each, under one Master row with its ticks, and no lane has a switch');
+
+    // Ticking channels and editing in the Master row moves no row.
+    const transform = 'Vid#ColorHDRTransform', inputId = await grid.locator('thead th[data-column-id]', { hasText: /^Input$/ }).getAttribute('data-column-id');
+    const top = async () => (await cell('sim-1#1', 'row-unit').boundingBox()).y, before = await top();
     await expect(cell('master', transform)).toHaveAttribute('aria-readonly', 'true');
     for (const row of ['sim-1#1', 'sim-2#3']) await cell(row, 'master-tick').locator('[role=checkbox]').click();
     await expect(f.locator('#master-summary')).toHaveText('Master: 2 of 8 channels'); await expect(cell('master', 'row-label')).toHaveText('2 of 8');
     await expect.poll(async () => (await state()).document.masters).toEqual({ hdr: ['sim-1#1', 'sim-2#3'] });
-    // One edit in the lane's Master row is staged on the selected channels and no other.
+    // One edit in the Master row is staged on the selected channels and no other, in any lane.
     await cell('master', transform).click(); await page.keyboard.press('Enter'); await f.getByRole('option', { name: 'Colorfront Engine-TV', exact: true }).click();
     for (const row of ['sim-1#1', 'sim-2#3']) { await expect(cell(row, transform)).toHaveText('Colorfront Engine-TV'); await expect(cell(row, transform)).toHaveAttribute('data-pending', 'true'); }
     await expect(cell('sim-1#2', transform)).toHaveAttribute('data-pending', 'false');
     await expect(f.locator('#pending-count')).toHaveText('2');
-    // A lane whose switch is off shows nothing in the Master row and takes nothing.
-    await expect(cell('master', inputId)).toHaveAttribute('aria-readonly', 'true'); await expect(cell('master', inputId)).toHaveText('');
-    check('HDR’s switch gives its lane a Master row: two channels are selected, one Master edit is staged on those two, and Input’s lane has no Master cell');
+    await expect(cell('master', inputId)).toHaveAttribute('aria-readonly', 'false');
+    assert.equal(await top(), before, 'the channel rows stay where they were');
+    check('two channels are ticked and one Master edit is staged on those two; the Input lane has a Master cell too, and no row moved');
     await shot('views-master-row');
     await page.keyboard.press('Meta+z');
     await expect(cell('sim-1#1', transform)).toHaveAttribute('data-pending', 'false'); await expect(f.locator('#pending-count')).toBeHidden();
 
-    // + adds a blank sheet: no column, no Master row, and its own Master selection, which is empty.
+    // + adds a blank sheet: no column, with its Master row and its own Master selection, which is empty.
     await f.getByRole('button', { name: 'Add sheet' }).click(); await nameField.fill('Levels'); await nameField.press('Enter');
     await expect(sheetTab('Levels')).toHaveAttribute('aria-selected', 'true');
-    await expect(lanes).toHaveCount(0); await expect(masterRow).toHaveCount(0); await expect(f.locator('#master-tools')).toBeHidden();
+    await expect(lanes).toHaveCount(0); await expect(masterRow).toHaveCount(1);
+    await expect(f.locator('#master-summary')).toHaveText('Master: 0 of 8 channels');
+    await expect(cell('sim-1#1', 'master-tick').locator('[role=checkbox]')).toHaveAttribute('aria-checked', 'false');
     await expect.poll(async () => (await state()).document.sheets.map(sheet => sheet.name).join()).toBe('Setup,HDR,Levels');
-    check('a new sheet is blank, with no Master row');
+    check('a new sheet is blank, with a Master row and no channel ticked');
     await shot('views-blank-sheet');
 
-    // Sync Master selection: on, every sheet takes the open sheet's selection; off, each keeps it as its own.
+    // Sync Master selection: on, the ticks are the same on every sheet, and a tick on one sheet shows on the others; off, each
+    // sheet keeps them as its own.
     await sheetTab('HDR').click(); await expect(f.locator('#master-summary')).toHaveText('Master: 2 of 8 channels');
-    const sync = f.locator('#master-sync [role=switch]');
+    const sync = f.locator('#master-sync [role=switch]'), tick = row => cell(row, 'master-tick').locator('[role=checkbox]');
     await sync.click();
-    await expect(f.locator('#master-summary')).toHaveText('Master: 2 of 8 channels · all sheets');
-    await expect.poll(async () => { const plan = (await state()).document; return [plan.masterSync, plan.master]; }).toEqual([true, ['sim-1#1', 'sim-2#3']]);
+    await expect(f.locator('#master-summary')).toHaveText('Master: 2 of 8 channels');
+    await sheetTab('Levels').click();
+    await expect(f.locator('#master-summary')).toHaveText('Master: 2 of 8 channels');
+    await expect(tick('sim-1#1')).toHaveAttribute('aria-checked', 'true'); await expect(tick('sim-2#3')).toHaveAttribute('aria-checked', 'true'); await expect(tick('sim-1#2')).toHaveAttribute('aria-checked', 'false');
+    await tick('sim-1#2').click();
+    await sheetTab('HDR').click();
+    await expect(tick('sim-1#2')).toHaveAttribute('aria-checked', 'true'); await expect(f.locator('#master-summary')).toHaveText('Master: 3 of 8 channels');
+    await expect.poll(async () => { const plan = (await state()).document; return [plan.masterSync, plan.master]; }).toEqual([true, ['sim-1#1', 'sim-2#3', 'sim-1#2']]);
     await sync.click();
-    await expect.poll(async () => { const plan = (await state()).document; return [plan.masterSync, Object.values(plan.masters ?? {})]; }).toEqual([false, [['sim-1#1', 'sim-2#3'], ['sim-1#1', 'sim-2#3']]]);
-    check('Sync Master selection shares the open sheet’s selection with every sheet, and off leaves each sheet with it as its own');
+    await tick('sim-1#1').click();
+    await expect(f.locator('#master-summary')).toHaveText('Master: 2 of 8 channels');
+    await sheetTab('Levels').click();
+    await expect(f.locator('#master-summary')).toHaveText('Master: 3 of 8 channels'); await expect(tick('sim-1#1')).toHaveAttribute('aria-checked', 'true');
+    check('Sync Master selection shows the same ticks on every sheet and a tick on one shows on the others; off, each sheet keeps its own');
+
+    await sheetTab('HDR').click();
+    // Nothing in the toolbar moves when the switch flips or a channel is ticked, at a wide window and a narrow one: the owner
+    // saw Sync Master selection push the rest of the row onto another line.
+    const places = async () => (await frame()).evaluate(() => [...document.querySelectorAll('#toolbar button, #toolbar [data-hubble-group], #toolbar input')].filter(node => node.offsetParent && !node.closest('#master-sync')).map(node => { const box = node.getBoundingClientRect(); return [node.id || node.textContent.trim().slice(0, 12), Math.round(box.x), Math.round(box.y)].join(':'); }).join(' ') + ' h' + document.getElementById('toolbar').offsetHeight);
+    for (const width of [1280, 1000, 1700]) {
+      await page.setViewportSize({ width, height: 640 }); await page.waitForTimeout(300);
+      const off = await places();
+      await sync.click(); await expect(sync).toHaveAttribute('aria-checked', 'true'); await page.waitForTimeout(200);
+      assert.equal(await places(), off, 'the toolbar is as it was with Sync on, at ' + width + ' wide');
+      await f.locator('#master-all').click(); await expect(f.locator('#master-summary')).toHaveText('Master: 8 of 8 channels'); await page.waitForTimeout(200);
+      assert.equal(await places(), off, 'the toolbar is as it was with every channel ticked, at ' + width + ' wide');
+      await page.keyboard.press('Meta+z').catch(() => {}); await f.locator('#master-none').click(); await sync.click(); await expect(sync).toHaveAttribute('aria-checked', 'false'); await page.waitForTimeout(200);
+    }
+    await page.setViewportSize({ width: 1280, height: 640 });
+    check('the toolbar does not move when Sync Master selection flips or channels are ticked, at 1000, 1280 and 1700 wide');
 
     // With channels in columns there are no lanes, so no Master row.
+    await sheetTab('HDR').click();
     await f.locator('#sheet-layout [role=radio]', { hasText: 'In columns' }).click();
     await expect(grid).toHaveAttribute('data-orientation', 'columns'); await expect(f.locator('#master-tools')).toBeHidden(); await expect(grid.locator('[data-row-id="master"]')).toHaveCount(0);
     await f.locator('#sheet-layout [role=radio]', { hasText: 'In rows' }).click();
@@ -126,9 +155,9 @@ try {
     // A settings sheet is removed from its tab's menu, and Setup opens from the bar.
     await f.getByRole('button', { name: 'Levels options' }).click(); await f.getByRole('menuitem', { name: 'Remove sheet' }).click();
     await expect.poll(async () => (await state()).document.sheets.map(sheet => sheet.name).join()).toBe('Setup,HDR');
-    await f.getByRole('switch', { name: 'Master row for HDR' }).click(); await expect(masterRow).toHaveCount(0);
     await sheetTab('Setup').click(); await expect(f.locator('#viewport-setup')).toBeVisible();
-    check('a settings sheet is removed, HDR’s Master row switches off, and Setup opens from the bar');
+    await expect(f.locator('#master-tools')).toBeHidden();
+    check('a settings sheet is removed, and Setup opens from the bar with no Master tools');
   }
 
   if (only !== 'views') {

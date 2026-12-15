@@ -97,3 +97,16 @@ body {
   -webkit-user-select: text;
   user-select: text;
 }
+
+/* The Master selection's count keeps the room of its longest words, in figures of one width, so ticking channels or
+   switching Sync Master selection moves nothing after it in the toolbar. */
+#master-summary {
+  display: inline-block;
+  min-width: 25ch;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#master-sync {
+  display: inline-flex;
+  white-space: nowrap;
+}
