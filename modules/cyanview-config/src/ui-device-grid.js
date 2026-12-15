@@ -14,8 +14,8 @@
   var deviceGridDrawn = false;
   const deviceSendingResults = ['Pending', 'In sync', 'Verified', 'Sending', 'Verifying', 'Queued', 'Offline · unsent'];
   // ── Lanes ──
-  // Hubble draws the sheet as lanes (module-spreadsheet-lanes-v1): one table of joined groups (Device, a lane for
-  // each LAN IP, WAN settings, State) with a divider between them, a header over each that Hubble draws with its
+  // Hubble draws the sheet as lanes (module-spreadsheet-lanes-v1): one table whose groups (Device, a lane for each LAN IP,
+  // WAN settings, State) each stand apart as a lane, with a gap of bare sheet before each after the first, a header over each that Hubble draws with its
   // collapse box, a heading over each kind of device, and a strip under the table that counts the devices and what is
   // not sent. The sheet is drawn again from markup on every change, so each header, footer and heading is mounted once
   // in an element of its own and moved into its place in the new markup (ui-device-sheet.js leaves a slot for it).
@@ -123,16 +123,17 @@
   function placeDeviceLanes() {
     const host = deviceGridHost(), table = host?.querySelector('table[data-device-sheet]');
     if (!deviceGridDrawn || !table) return;
-    const columns = deviceSheetColumns(), dividers = new Set();
-    for (const [index, column] of columns.entries()) if (index && deviceLaneOf(column) !== deviceLaneOf(columns[index - 1])) dividers.add(index);
+    const columns = deviceDrawnColumns(), gaps = new Set(columns.flatMap((column, index) => column.gap ? [index] : []));
     const lastRow = table.tFoot?.rows[0] ?? table.tBodies[0]?.rows[table.tBodies[0].rows.length - 1];
     for (const row of table.rows) {
       let index = 0;
       for (const cell of row.cells) {
         const span = cell.colSpan || 1;
-        if (!cell.hasAttribute(SPREADSHEET_LANE_ATTRIBUTES.heading)) {
-          // One lane across the table: its outer corners are the table's, and a group's first column takes the divider.
-          const words = [index === 0 ? 'start' : '', index + span >= columns.length ? 'end' : '', row === table.rows[0] ? 'top' : '', row === lastRow ? 'bottom' : '', dividers.has(index) ? 'divider' : ''].filter(Boolean).join(' ');
+        if (gaps.has(index) && span === 1) cell.removeAttribute(SPREADSHEET_LANE_ATTRIBUTES.cell);
+        else if (!cell.hasAttribute(SPREADSHEET_LANE_ATTRIBUTES.heading)) {
+          // Each lane stands apart: a cell after a gap starts its lane and one before a gap ends it, so every lane has its own
+          // corners. A cell laid across several lanes (Add, Not ours, the New device note) is one plane across them.
+          const words = [index === 0 || gaps.has(index - 1) ? 'start' : '', index + span >= columns.length || gaps.has(index + span) ? 'end' : '', row === table.rows[0] ? 'top' : '', row === lastRow ? 'bottom' : ''].filter(Boolean).join(' ');
           if (cell.getAttribute(SPREADSHEET_LANE_ATTRIBUTES.cell) !== words) cell.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.cell, words);
         }
         index += span;

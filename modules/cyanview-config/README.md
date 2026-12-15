@@ -67,6 +67,20 @@ we name an RCP that name how do we add the camera to the RCP, also, which one st
   by Hubble; the dialog says when one has the number of the camera going on, which the controller refuses twice. A
   found box says nothing of its cameras until it is added, so the question can't come before the add.
 
+Also in 0.10.0, Devices' groups are lanes of their own (asked Dec 14, 2026: "we need devides to ahve lanes now please, I
+want to be able to add lan IPs and static IPs", and "when a gateway comes up to reset default it so clearing the lan IPs
+isn't checked").
+- **Device, each LAN IP, WAN settings and State each stand apart**, with a 12px gap of bare sheet before every lane
+  after Device and their own rounded corners, as Configuration's camera sheet draws its lanes. Until then they were one
+  plane with a divider between. A LAN address is added in the spare LAN IP lane (or with LAN address on the toolbar),
+  and a static WAN in WAN settings (Mode Static, then WAN IP, Gateway and DNS), as before. The found rows and
+  the New device row keep the Device lane's columns, and their last cell lies across the other lanes after its gap.
+  Nothing new is saved.
+- **A review that lists a Gateway starts with Delete its LAN addresses unticked**, in Add and clear… and in Clear RCPs
+  and Gateways…, since a Gateway's LAN addresses are how the rig reaches it. A review of RCPs alone starts with it
+  ticked. The tick can still be changed, and nothing about it is saved.
+`e2e/devices-sheet.spec.ts` and `e2e/box-clear.spec.ts` check both.
+
 Also in 0.9.0, a change waiting for a controller that is offline says **Pending** (owner decision 61, Dec 13, 2026:
 "instead of waiting, I want to say pending"). Hubble's tag in its cells says Pending on a Hubble with that decision, and
 the Sync column of a camera sheet and of Devices says Pending too, so one row never says both words (our reading of his
