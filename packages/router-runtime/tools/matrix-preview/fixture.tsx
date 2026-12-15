@@ -202,9 +202,9 @@ function FixturePage(): React.JSX.Element {
           stale={reconnecting ? "Reconnecting to Router: route truth stale" : null}
           automaticTake={automaticTake}
           levelsPanelOpen={panelOpen}
+          onLevelsPanelOpenChange={setPanelOpen}
           onPress={onPress}
           onTickedLevelsChange={setTicked}
-          onLevelsPanelOpenChange={setPanelOpen}
           onError={(message) => {
             console.error(message);
           }}
@@ -217,7 +217,7 @@ function FixturePage(): React.JSX.Element {
       >
         <button
           type="button"
-          data-hubble-button="quiet"
+          data-hubble-button="other"
           data-hubble-key="clear-selection"
           onClick={() => {
             setArmed(null);
@@ -227,7 +227,7 @@ function FixturePage(): React.JSX.Element {
         </button>
         <button
           type="button"
-          data-hubble-button="quiet"
+          data-hubble-button="other"
           data-hubble-key="clear-staged"
           disabled={staged.size === 0}
           onClick={() => {
@@ -284,6 +284,8 @@ function pinnedLastLine(strip: HTMLElement | null): (() => void) | undefined {
 
 const root = document.getElementById("root");
 if (root !== null) {
-  void attachPage({ root: document.body });
-  createRoot(root).render(<FixturePage />);
+  // The view mounts kit pieces as it draws, so the kit loads first, as on the Router page.
+  void attachPage({ root: document.body }).finally(() => {
+    createRoot(root).render(<FixturePage />);
+  });
 }

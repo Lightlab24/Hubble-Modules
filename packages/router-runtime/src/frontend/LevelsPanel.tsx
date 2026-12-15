@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef } from "react";
 
 import {
+  paintLevels,
+  soloLevel,
   toggleLevel,
   type MatrixLevel,
   type MatrixMark,
@@ -15,6 +17,10 @@ import {
  * again. A one-level router has no panel: this draws nothing. Under the levels, View routes: which
  * levels' routes the marks show, the ticked ones unless the operator picks every level or one, as
  * the Patch lists' View routes did. Last, what each mark means.
+ *
+ * Two gestures on the levels beside a press on one: a press dragged over other levels ticks or
+ * unticks each as the first one changed, and a Shift-press leaves that level alone ticked, or on
+ * the only level ticked, ticks every level but it.
  */
 export interface LevelsPanelProps {
   readonly levels: readonly MatrixLevel[];
@@ -41,6 +47,23 @@ export function LevelsPanel({
   const chosen = new Set(ticked);
   const count = levels.filter(({ level }) => chosen.has(level)).length;
   const all = count === levels.length;
+  // A press that may become a drag: the level it went down on, what the press does to it, and
+  // the ticks as they were then.
+  const drag = useRef<{
+    readonly from: number;
+    readonly on: boolean;
+    readonly base: readonly number[];
+    over: number;
+  } | null>(null);
+  // The drag ticked levels itself: the click that ends it on a level must not toggle that level.
+  const dragged = useRef(false);
+  const levelAt = (target: EventTarget | null): number | null => {
+    const row =
+      target instanceof Element
+        ? target.closest<HTMLElement>("li[data-level]")
+        : null;
+    return row === null ? null : Number(row.dataset.level);
+  };
   return (
     <>
       <div className="router-matrix-levels-all">
@@ -57,9 +80,52 @@ export function LevelsPanel({
           }}
         />
       </div>
-      <ul className="router-matrix-levels" aria-label="Levels">
+      <ul
+        className="router-matrix-levels"
+        aria-label="Levels"
+        onPointerDown={(event) => {
+          dragged.current = false;
+          drag.current = null;
+          const level = levelAt(event.target);
+          if (!enabled || level === null || event.button !== 0 || event.shiftKey)
+            return;
+          drag.current = {
+            from: level,
+            on: !chosen.has(level),
+            base: ticked,
+            over: level,
+          };
+        }}
+        onPointerMove={(event) => {
+          const held = drag.current;
+          if (held === null) return;
+          if ((event.buttons & 1) === 0) {
+            drag.current = null;
+            return;
+          }
+          const level = levelAt(event.target);
+          if (level === null || level === held.over) return;
+          held.over = level;
+          dragged.current = true;
+          onTickedChange(
+            paintLevels(held.base, held.from, level, held.on, levels),
+          );
+        }}
+        onClickCapture={(event) => {
+          drag.current = null;
+          if (dragged.current) {
+            dragged.current = false;
+            event.preventDefault();
+            return;
+          }
+          const level = levelAt(event.target);
+          if (!enabled || level === null || !event.shiftKey) return;
+          event.preventDefault();
+          onTickedChange(soloLevel(ticked, level, levels));
+        }}
+      >
         {levels.map(({ level, name }) => (
-          <li key={level}>
+          <li key={level} data-level={level}>
             <CheckRow
               label={name}
               checked={chosen.has(level)}
