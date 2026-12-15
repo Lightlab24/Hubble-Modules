@@ -132,8 +132,8 @@ test('a device added by hand takes the next number of its kind and keeps its ser
 test('the Defaults tab: + puts a wildcard where the caret is, a pattern that can’t make an address says why, and all of it is saved', async ({ page, request }) => {
   const f = await open(page, request);
   await showDefaults(f);
-  // + %number% under the device table goes where the caret is in what is being typed, and typing goes on there.
-  const chip = tab(f).locator('.hc-defaults-chips [data-action="insert-wildcard"]');
+  // + %number% in the tab's toolbar goes where the caret is in what is being typed, and typing goes on there.
+  const chip = tab(f).getByRole('toolbar', { name: 'Defaults tools' }).getByRole('button', { name: 'Insert %number%' });
   await deviceDefault(f, 'RIO', 'name').click();
   await page.keyboard.type('RIO cam');
   await page.keyboard.press('ArrowLeft');
@@ -176,14 +176,25 @@ test('the Defaults tab: + puts a wildcard where the caret is, a pattern that can
   await page.keyboard.press('ControlOrMeta+z');
   await expect(cellEditor(f)).toHaveValue('Cam ');
   await page.keyboard.press('Escape');
-  // The camera name's own + buttons write into its box, where the cursor is.
+  // The same buttons write into the Camera name box while the keyboard is in it, where the cursor is, and %type% goes
+  // there from anywhere: it means something in a camera's name alone.
   const cameraName = box(f, 'Camera name');
   await cameraName.fill(' cam');
   await cameraName.evaluate(input => (input as HTMLInputElement).setSelectionRange(0, 0));
-  await tab(f).getByRole('button', { name: 'Insert %number%' }).nth(1).click();
+  await chip.click();
   await expect(cameraName).toHaveValue('%number% cam');
+  await expect(cameraName).toBeFocused();
+  await deviceDefault(f, 'RCP', 'mask').click();
+  await tab(f).getByRole('button', { name: 'Insert %type%' }).click();
+  await expect(cameraName).toHaveValue('%number% cam%type%');
+  // The box used last takes %number% once the keyboard has left it, after what it holds.
+  await f.locator('[data-role="defaults-note"]').click();
+  await chip.click();
+  await expect(cameraName).toHaveValue('%number% cam%type%%number%');
+  await cameraName.fill('%number% cam');
+  await cameraName.press('Enter');
 
-  // A pattern that can't make an address is marked and said under its table, and nothing moves.
+  // A pattern that can't make an address is marked and said on its part's line, and nothing moves.
   const cameras = tab(f).locator('#hc-defaults-cameras'), before = await cameras.boundingBox();
   await typeDefault(f, deviceDefault(f, 'RIO', 'lan'), '10.20.101.123%number%');
   await expect(deviceDefault(f, 'RIO', 'lan')).toHaveAttribute('data-hubble-cell-invalid', 'true');
@@ -197,6 +208,12 @@ test('the Defaults tab: + puts a wildcard where the caret is, a pattern that can
   await addModel(f, 'Burano');
   await typeDefault(f, modelCell(f, 'Burano', 'type'), 'BUR');
   await typeDefault(f, modelCell(f, 'Burano', 'password'), 'Burano2026');
+  // A model's Camera IP being typed in takes + %number% too, where its caret is.
+  await modelCell(f, 'Burano', 'ip').click();
+  await page.keyboard.type('10.9.8.1');
+  await chip.click();
+  await expect(cellEditor(f)).toHaveValue('10.9.8.1%number%');
+  await page.keyboard.press('Escape');
   await tab(f).getByLabel('A camera added to a RIO takes the RIO’s number').uncheck();
   // Priority for a new camera starts on Post, the post processor first (Dec 7, 2026).
   const priority = tab(f).getByRole('combobox', { name: 'Priority for a new camera' });
@@ -394,3 +411,62 @@ test('a USB camera model has a Defaults row that names its cameras, with no addr
   await expect(cameraCell(added, 'name').locator('[data-field]')).toHaveText('FX3 ' + number);
   await expect(cameraCell(added, 'sync')).not.toHaveText('Incomplete');
 });
+
+// The redesign (Dec 14, 2026): the tab is laid out as Configuration is. The owner's words: "The defaults page has some
+// really old zooming, and it has some problems. It's still stuttery. We should really make this look more like
+// everything else." Until then it was a form that scrolled as one, with each table's box growing as the table zoomed,
+// so a pinch slid the row from under the fingers and pushed everything under the table down the tab at each step.
+test('the Defaults tab is a toolbar and a part for each sheet, and its sheets have no zoom of their own', async ({ page, request }) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  const f = await open(page, request);
+  await showDefaults(f);
+  // One toolbar of Hubble's, with the wildcards and the page's text size at its end.
+  const bar = tab(f).locator(':scope > [data-hubble-strip="toolbar"]');
+  await expect(bar).toHaveCount(1);
+  await expect(bar.getByRole('button', { name: 'Insert %number%' })).toBeVisible();
+  await expect(bar.getByRole('button', { name: 'Insert %type%' })).toBeVisible();
+  await expect(bar.locator('[data-text-size]').getByLabel('Workbook text size value')).toHaveText('13');
+  // A line for each part, with its name as the strip's title. No sheet here has a zoom of its own (asked Dec 14, 2026:
+  // "really don't need zooms on these default pages for each sheet individually"); the page's text size sizes them.
+  for (const [part, name] of [['devices', 'Devices'], ['cameras', 'Cameras']]) {
+    const line = tab(f).locator('[data-part-head="defaults-' + part + '"]');
+    await expect(line).toHaveAttribute('data-hubble-strip', 'actions');
+    await expect(line.locator('[data-hubble-strip-title]')).toHaveText(name);
+  }
+  await expect(tab(f).locator('[data-sheet-zoom]')).toHaveCount(0);
+  await expect(tab(f).getByRole('button', { name: /^Zoom/ })).toHaveCount(0);
+  // What every new camera gets is on a strip of its own, over the camera models.
+  const fields = tab(f).locator('[data-role="defaults-camera-fields"]');
+  for (const name of ['Camera name', 'Camera IP', 'Username']) await expect(fields.getByRole('textbox', { name, exact: true })).toBeVisible();
+  await expect(fields.getByRole('combobox', { name: 'Priority for a new camera' })).toBeVisible();
+  // A table is as wide as its columns, not stretched across the window.
+  const devices = tab(f).locator('[data-defaults-table="devices"]'), devicesBox = tab(f).locator('[data-defaults-grid="devices"] .hc-scroll');
+  expect((await devices.boundingBox())!.width).toBeLessThan(800);
+
+  // The text size draws both sheets, and Device defaults' box follows its rows.
+  const height = (await devicesBox.boundingBox())!.height;
+  await bar.locator('[data-text-size]').getByRole('button', { name: 'Increase text size' }).click();
+  await expect(bar.locator('[data-text-size]').getByLabel('Workbook text size value')).toHaveText('14');
+  await expect.poll(() => deviceDefault(f, 'RCP', 'name').evaluate(element => getComputedStyle(element).fontSize)).toBe('14px');
+  await bar.locator('[data-text-size]').getByRole('button', { name: 'Decrease text size' }).click();
+  await expect.poll(() => deviceDefault(f, 'RCP', 'name').evaluate(element => getComputedStyle(element).fontSize)).toBe('13px');
+  await expect.poll(async () => (await devicesBox.boundingBox())!.height).toBe(height);
+
+  // A pinch over Device defaults (Control-scroll) zooms nothing and moves nothing: the cell under the pointer keeps
+  // its size, and the Cameras line under the sheet stays where it is.
+  const cell = deviceDefault(f, 'RIO', 'lan'), at = (await cell.boundingBox())!, x = at.x + 30, y = at.y + at.height / 2;
+  const line = tab(f).locator('#hc-defaults-cameras'), lineAt = await line.boundingBox();
+  await page.mouse.move(x, y);
+  await page.keyboard.down('Control');
+  for (let step = 0; step < 6; step += 1) { await page.mouse.wheel(0, -10); await page.waitForTimeout(30); }
+  await page.keyboard.up('Control');
+  expect(await cell.boundingBox()).toEqual(at);
+  expect(await line.boundingBox()).toEqual(lineAt);
+  await expect.poll(async () => (await devicesBox.boundingBox())?.height).toBe(height);
+  expect(errors).toEqual([]);
+});
+// A point of the page, as the module's frame counts it.
+async function framePoint(page: Page, x: number, y: number) {
+  const frame = (await page.locator('iframe').boundingBox())!;
+  return { x: x - frame.x, y: y - frame.y };
+}

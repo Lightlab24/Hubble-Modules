@@ -46,19 +46,22 @@
     }).join('');
     const choices = value.actions.map(action => '<option value="' + esc(action.actionType) + '"' + (feedbackAdding?.actionType === action.actionType ? ' selected' : '') + '>' + esc(action.label) + '</option>').join('');
     const adding = feedbackAdding
-      ? '<div class="hc-feedback-add" data-role="feedback-add"><select data-hubble-field data-hubble-key="feedback-add:action" data-feedback-add="action" aria-label="Action for the new default">' + choices + '</select>' +
+      ? '<div class="hc-feedback-add" data-hubble-strip="actions" data-role="feedback-add"><div data-hubble-group><select data-hubble-field data-hubble-key="feedback-add:action" data-feedback-add="action" aria-label="Action for the new default">' + choices + '</select>' +
         '<input data-hubble-field data-hubble-key="feedback-add:name" data-feedback-add="name" value="' + esc(feedbackAdding.name) + '" placeholder="Name, such as Studio" aria-label="Name of the new default" maxlength="40" spellcheck="false" autocomplete="off">' +
-        '<button data-hubble-button="quiet" data-hubble-key="confirm-feedback-default" type="button" class="hc-button" data-action="confirm-feedback-default">Add</button><button data-hubble-button="quiet" data-hubble-key="cancel-feedback-default" type="button" class="hc-button" data-action="cancel-feedback-default">Cancel</button>' +
-        '<span class="hc-muted">Letters, digits and _, starting with a letter. Keys use it as =Name.</span></div>'
+        '<button data-hubble-button="quiet" data-hubble-key="confirm-feedback-default" type="button" data-action="confirm-feedback-default">Add</button><button data-hubble-button="quiet" data-hubble-key="cancel-feedback-default" type="button" data-action="cancel-feedback-default">Cancel</button>' +
+        '</div><span data-hubble-strip-text>Letters, digits and _, starting with a letter. Keys use it as =Name.</span></div>'
       : '';
-    return '<section class="hc-defaults-section" data-role="feedback-defaults" aria-labelledby="hc-defaults-feedback"><div class="hc-defaults-heading"><h4 id="hc-defaults-feedback">Feedback</h4><span>How ' + esc(value.moduleLabel) + ' keys light, by action. A key that uses a default follows it, so changing a look here changes every key that uses it.</span></div>' +
+    // A part of the tab as Devices and Cameras are (defaultsPartHead, ui-defaults.js): its line with Add a default, then
+    // the list, which scrolls in its own box.
+    return '<section class="cv-defaults-part" data-defaults-part="feedback" data-role="feedback-defaults" aria-labelledby="hc-defaults-feedback">' +
+      defaultsPartHead('feedback', 'Feedback', '<div data-hubble-group data-strip="start">' + (feedbackAdding ? '' : '<button data-hubble-button="quiet" data-hubble-key="add-feedback-default" type="button" data-action="add-feedback-default" data-hubble-tip="Click a Looks cell to change it in the feedback editor. Actions with no row here use ' + feedbackOwn(value.moduleLabel) + ' looks.">' + icon('plus') + 'Add a default</button>') + '</div>' +
+        '<span data-hubble-strip-text>How ' + esc(value.moduleLabel) + ' keys light, by action. A key that uses a default follows it, so changing a look here changes every key that uses it.</span><span data-hubble-spacer></span>') +
+      adding +
       (rows
         ? '<div class="hc-feedback-scroll"><table class="hc-feedback-table" data-hubble-table data-defaults-table="feedback" aria-label="Feedback defaults"><colgroup><col style="width:200px"><col style="width:190px"><col style="width:62px"><col><col style="width:70px"><col style="width:92px"><col style="width:44px"></colgroup>' +
           '<thead><tr><th scope="col">Action</th><th scope="col">Default</th><th scope="col">Key</th><th scope="col">Looks</th><th scope="col" data-hubble-table-cell="number">Keys</th><th scope="col">New keys</th><th scope="col"><span class="hc-visually-hidden">Remove</span></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
         : '<p class="hc-muted hc-feedback-empty">No feedback defaults yet. Add one, or save a key’s look as a default from its Feedback Color cell in the Button Matrix.</p>') +
-      adding +
-      '<div class="hc-defaults-actions">' + (feedbackAdding ? '' : '<button data-hubble-button="quiet" data-hubble-key="add-feedback-default" type="button" class="hc-button" data-action="add-feedback-default">' + icon('plus') + 'Add a default</button>') +
-      '<span class="hc-muted">Click a Looks cell to change it in the feedback editor. Actions with no row here use ' + feedbackOwn(value.moduleLabel) + ' looks.</span></div></section>';
+      '</section>';
   }
   // Redraws the section alone. A box being typed in keeps its text, caret and focus, so a change
   // arriving from another window never takes the cell in use.

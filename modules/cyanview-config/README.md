@@ -1,6 +1,20 @@
 # Cyanview configuration module
 
-Version 0.9.1 · module ID `lightlab-cyanview-config` · workspace host module for Hubble 2.0.18 or later with the spreadsheet controls, column groups, layout, and extended editing features.
+Version 0.10.0 · module ID `lightlab-cyanview-config` · workspace host module for Hubble 2.0.18 or later with the spreadsheet controls, column groups, layout, and extended editing features.
+
+In 0.10.0 each tool is on the line of what it acts on (asked Dec 14, 2026: the bars were "way too convoluted and in
+the wrong spots"). The toolbar keeps only what reaches every controller (Refresh all, Not sent, Send all) and the page's
+text size. The **Cameras** line has the camera count, Layout, Columns, zoom, Delete camera and Clear workspace. The
+**Devices** line has the network, how to find devices, Discover, Saved devices and + LAN address, then View, Columns,
+zoom, and Clear RCPs and Gateways. **View** is Device list or By controller, and By controller shows each controller
+with the cameras on it; while it is open the all-cameras list is not shown. The Show list is gone: it filtered nothing,
+and + LAN address adds to the selected device's row. **Auto add** leaves a camera on its planned RIO and sets the
+master ahead for it, so it is added through REMI when the device connects; only a camera with no controller gets the
+master as its Device. Manual and Auto send switch with no toast. **Camera Priority** can be chosen before a camera is
+online: the choice is saved on the camera's row (`priority`), checked once when the camera reports in on a connected
+controller and corrected there if it differs, and a change made on the panel after that is left alone until the next
+connect. **Defaults** has the same toolbar and part lines as Configuration, with Devices, Cameras and Feedback each on
+a line of their own; its sheets follow the page's text size and have no zoom of their own.
 
 From 0.9.0 there is no **Prep mode** (asked Dec 11, 2026, going over how devices are added: "is prep mode even necessary?").
 It was a switch in the header that, while on, cleared every RCP and Gateway added to Devices by itself: state that
@@ -52,6 +66,20 @@ we name an RCP that name how do we add the camera to the RCP, also, which one st
   already has 1 camera on it** lists them with **Clear it** and **Keep it**. Kept, they stay on the box under Not set up
   by Hubble; the dialog says when one has the number of the camera going on, which the controller refuses twice. A
   found box says nothing of its cameras until it is added, so the question can't come before the add.
+
+Also in 0.10.0, Devices' groups are lanes of their own (asked Dec 14, 2026: "we need devides to ahve lanes now please, I
+want to be able to add lan IPs and static IPs", and "when a gateway comes up to reset default it so clearing the lan IPs
+isn't checked").
+- **Device, each LAN IP, WAN settings and State each stand apart**, with a 12px gap of bare sheet before every lane
+  after Device and their own rounded corners, as Configuration's camera sheet draws its lanes. Until then they were one
+  plane with a divider between. A LAN address is added in the spare LAN IP lane (or with LAN address on the toolbar),
+  and a static WAN in WAN settings (Mode Static, then WAN IP, Gateway and DNS), as before. The found rows and
+  the New device row keep the Device lane's columns, and their last cell lies across the other lanes after its gap.
+  Nothing new is saved.
+- **A review that lists a Gateway starts with Delete its LAN addresses unticked**, in Add and clear… and in Clear RCPs
+  and Gateways…, since a Gateway's LAN addresses are how the rig reaches it. A review of RCPs alone starts with it
+  ticked. The tick can still be changed, and nothing about it is saved.
+`e2e/devices-sheet.spec.ts` and `e2e/box-clear.spec.ts` check both.
 
 Also in 0.9.0, a change waiting for a controller that is offline says **Pending** (owner decision 61, Dec 13, 2026:
 "instead of waiting, I want to say pending"). Hubble's tag in its cells says Pending on a Hubble with that decision, and
@@ -186,20 +214,6 @@ camera").
 - The project's Master RCP, here or planned, has no column of circles in the lane: the Master RCP column already says
   it, and its column only held Master and Source. Choose another master and its column is back, and the new one's goes.
   A camera whose own master is another RCP can't be sent to the project's master from this lane while that is so.
-
-Also in 0.9.0, Devices' groups are lanes of their own (asked Dec 14, 2026: "we need devides to ahve lanes now please, I
-want to be able to add lan IPs and static IPs", and "when a gateway comes up to reset default it so clearing the lan IPs
-isn't checked").
-- **Device, each LAN IP, WAN settings and State each stand apart**, with a 12px gap of bare sheet before every lane
-  after Device and their own rounded corners, as Configuration's camera sheet draws its lanes. Until then they were one
-  plane with a divider between. A LAN address is added in the spare LAN IP lane (or with LAN address on the toolbar),
-  and a static WAN in WAN settings (Mode Static, then WAN IP, Gateway and DNS), as before. The found rows and
-  the New device row keep the Device lane's columns, and their last cell lies across the other lanes after its gap.
-  Nothing new is saved.
-- **A review that lists a Gateway starts with Delete its LAN addresses unticked**, in Add and clear… and in Clear RCPs
-  and Gateways…, since a Gateway's LAN addresses are how the rig reaches it. A review of RCPs alone starts with it
-  ticked. The tick can still be changed, and nothing about it is saved.
-`e2e/devices-sheet.spec.ts` and `e2e/box-clear.spec.ts` check both.
 
 Also in 0.9.0, what a lane keeps when collapsed can be set everywhere a lane folds, and Devices' columns drag to a
 width (asked Dec 14, 2026: "in the entire module i need to be able to set when collapsed and also on devices i can't set

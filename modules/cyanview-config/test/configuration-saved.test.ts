@@ -14,7 +14,9 @@ function configurationPlan(): Plan {
   const plan = emptyPlan();
   plan.devices.push({ id: 'CY-RCP-1-20', base: '10.192.1.20', serial: 'CY-RCP-1-20', name: 'Truck RCP', kind: 'RCP', number: 1 });
   plan.cameras.push(
-    { id: 'camera-1', device: 'CY-RCP-1-20', number: '1', name: 'Wide', model: 'Venice-IP', elementKey: 'k1', followMaster: true },
+    // Its Camera Priority was chosen on the page (Dec 14, 2026, ui-camera-priority.js): Post, which is not what a camera
+    // starts with. Chosen before the camera is online, it is put on it when it reports in (control/service.ts).
+    { id: 'camera-1', device: 'CY-RCP-1-20', number: '1', name: 'Wide', model: 'Venice-IP', elementKey: 'k1', followMaster: true, priority: 'post' },
     // Deleted from Hubble only, then read again on its device: listed under Not set up by Hubble, and it says why.
     { id: 'camera-2', device: 'CY-RCP-1-20', number: '2', name: 'Old', model: 'Venice-IP', elementKey: 'k2', foreign: true, removedHere: true },
   );
@@ -31,7 +33,7 @@ function configurationPlan(): Plan {
     // A found device said to be another production's is left out of what Discover finds, for this project.
     // Where the line between Cameras and Devices was left (Dec 14, 2026): the Devices part's height.
     remiView: { notOurs: ['CY-RIO-9-99'], devicesHeight: 312, unassigned: [
-      { id: 'new-camera-a', device: '', number: '3', name: 'Jib', model: 'Venice-IP', isNew: true, pending: true, blankDevice: 'blank-rio-3', dirty: ['number', 'name'] },
+      { id: 'new-camera-a', device: '', number: '3', name: 'Jib', model: 'Venice-IP', isNew: true, pending: true, blankDevice: 'blank-rio-3', priority: 'camera', dirty: ['number', 'name'] },
       { id: 'new-camera-b', device: '', number: '4', name: 'Crane', model: 'Choose model…', isNew: true, pending: true, wantedKind: 'RCP', dirty: ['number', 'name'] },
     ] },
   } };
@@ -174,4 +176,53 @@ test('the zoom an earlier version kept is held as it was until a page takes it: 
     await f.repository.write(saved.revision, read.plan, f.signal);
     assert.deepEqual(((await f.repository.read(f.signal)).plan.uiState as any).privateContent.remiView.devices, kept);
   } finally { await f.instance.dispose(); }
+});
+
+// The Camera Priority chosen for a camera (Dec 14, 2026: "We should be able to set up priority before the cameras are
+// online or not") is saved on its row as `priority`, 'camera' or 'post', and a camera with no choice has no such field.
+// It is in the plan, so it goes wherever the plan goes. A plan saved before the field existed reads as it was, with
+// nothing added to it.
+test('a camera’s chosen Camera Priority survives Hubble’s documents and a saved project, and a plan from before it reads with none', async () => {
+  const plan = configurationPlan();
+  const waiting = () => (plan.uiState as any).privateContent.remiView.unassigned;
+  assert.equal(plan.cameras[0]!.priority, 'post');
+  assert.equal(waiting()[0].priority, 'camera');
+  const priorities = (read: Plan) => [read.cameras.map(camera => camera.priority), (read.uiState as any).privateContent.remiView.unassigned.map((camera: any) => camera.priority)];
+  const expected = [['post', undefined], ['camera', undefined]];
+
+  const first = fixture(); await first.instance.start();
+  try {
+    // Export, import in a worker that starts again, and export again.
+    await first.repository.write(null, plan, first.signal);
+    const second = fixture({}, {}, new Map([...first.records].map(([id, record]) => [id, structuredClone(record)])));
+    try {
+      await second.instance.start();
+      const read = await second.repository.read(second.signal);
+      assert.deepEqual(priorities(read.plan), expected);
+      await second.repository.write(read.revision, read.plan, second.signal);
+      assert.deepEqual(priorities((await second.repository.read(second.signal)).plan), expected);
+    } finally { await second.instance.dispose(); }
+  } finally { await first.instance.dispose(); }
+
+  // A saved project, packed, unpacked and packed again.
+  const back = unpackProject(packProject({ plan, remi: { links: [], refreshes: [], creates: [] }, selection: { enabled: {}, singleSwitch: {} } }));
+  assert.deepEqual(priorities(back.plan), expected);
+  assert.deepEqual(priorities(unpackProject(packProject(back)).plan), expected);
+
+  // A plan from before the field: no camera gains one on the way through.
+  const older = configurationPlan();
+  delete older.cameras[0]!.priority;
+  delete (older.uiState as any).privateContent.remiView.unassigned[0].priority;
+  const third = fixture(); await third.instance.start();
+  try {
+    await third.repository.write(null, older, third.signal);
+    const fourth = fixture({}, {}, new Map([...third.records].map(([id, record]) => [id, structuredClone(record)])));
+    try {
+      await fourth.instance.start();
+      const read = await fourth.repository.read(fourth.signal);
+      assert.deepEqual(read.plan.cameras, older.cameras);
+      assert.ok(read.plan.cameras.every(camera => !('priority' in camera)));
+      assert.ok((read.plan.uiState as any).privateContent.remiView.unassigned.every((camera: any) => !('priority' in camera)));
+    } finally { await fourth.instance.dispose(); }
+  } finally { await third.instance.dispose(); }
 });

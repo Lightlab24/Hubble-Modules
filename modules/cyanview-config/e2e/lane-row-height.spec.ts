@@ -16,6 +16,8 @@ const cameraRow = (f: FrameLocator, number: string) => setup(f).locator('xpath=.
 const deviceRow = (f: FrameLocator, id: string) => f.locator('tr[data-device-row="' + id + '"]');
 const settled = (request: APIRequestContext) => expect.poll(async () => (await (await request.get('/__inspect')).json()).planSavePending).toBe(0);
 const strip = (f: FrameLocator) => f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"]').first();
+// The camera sheet's zoom is on the Cameras line (0.10.0); the page's text size stays in the toolbar.
+const camerasLine = (f: FrameLocator) => f.locator('.cv-part-head[data-part-head="cameras"]');
 const textSize = (f: FrameLocator) => strip(f).locator('[data-text-size]');
 const lanes = ['camera', 'controller', 'remi', 'control', 'lens', 'iris', 'zoom', 'focus', 'sync'];
 const DOWNSTREAM = 'CY-RCP-1-30';
@@ -98,7 +100,7 @@ async function sweep(f: FrameLocator, zooms: number[], label: string) {
   const folds: string[] = [];
   for (const lane of lanes) if (await box(f, lane).isEnabled()) folds.push(lane);
   for (const zoomPresses of zooms) {
-    const press = (back: boolean) => strip(f).getByRole('button', { name: (zoomPresses > 0) !== back ? 'Zoom in' : 'Zoom out', exact: true });
+    const press = (back: boolean) => camerasLine(f).getByRole('button', { name: (zoomPresses > 0) !== back ? 'Zoom in' : 'Zoom out', exact: true });
     for (let index = 0; index < Math.abs(zoomPresses); index++) await press(false).click();
     const zoom = await zoomOf(f);
     for (const size of [10, 13, 17, 18]) {

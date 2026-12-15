@@ -9,26 +9,32 @@
   const cameraPriorityDrafts = new Map();
   let cameraPriorityBusy = 0;
   // 'camera', 'post', or null while the camera reports none.
+  // What was chosen for the camera here comes before what it reports (asked Dec 14, 2026: "we should be able to set up
+  // priority before the cameras are online or not. That shouldn't wait for the RCP"): the choice is kept on the camera's
+  // row (`priority`), saved with the plan, and the camera is put that way when its controller connects (the control
+  // service's applyWantedPriority). A camera nothing was chosen for shows what it reports.
+  const cameraPriorityWanted = camera => camera.priority === 'camera' || camera.priority === 'post' ? camera.priority : null;
+  const cameraPriorityReported = camera => { const reported = cameraControlState.cameras?.[camera.id]?.priority; return reported === 'camera' || reported === 'post' ? reported : null; };
   function cameraPriorityShown(camera) {
     if (cameraPriorityDrafts.has(camera.id)) return cameraPriorityDrafts.get(camera.id);
-    const reported = cameraControlState.cameras?.[camera.id]?.priority;
-    return reported === 'camera' || reported === 'post' ? reported : null;
+    return cameraPriorityWanted(camera) ?? cameraPriorityReported(camera);
   }
-  const cameraPriorityOwn = camera => !importedCamera(camera) && !!camera.elementKey && !camera.deleting && !camera.foreign;
+  // A camera that is not on a controller yet has a priority to choose too: only a REMI copy, which follows its camera,
+  // and a camera Hubble did not set up have none.
+  const cameraPriorityOwn = camera => !importedCamera(camera) && !camera.deleting && !camera.foreign;
   function cameraPriorityRows(sheetId) {
-    return sheetCameras(sheetId).filter(camera => cameraPriorityOwn(camera) && cameraPriorityShown(camera) !== null);
+    return sheetCameras(sheetId).filter(cameraPriorityOwn);
   }
   // The cell holds Hubble's Camera | Post switch (a segmented cell of the page kit's sheet, cameraPrioritySheetCell).
   function cameraPriorityCell(camera) {
-    const shown = cameraPriorityOwn(camera) ? cameraPriorityShown(camera) : null;
-    if (shown === null) return '<span data-hubble-cell-empty data-hubble-tip="' + esc(importedCamera(camera) ? 'A REMI copy follows the camera it comes from' : 'This camera hasn’t reported a post processor priority') + '"></span>';
+    if (!cameraPriorityOwn(camera)) return '<span data-hubble-cell-empty data-hubble-tip="' + esc(importedCamera(camera) ? 'A REMI copy follows the camera it comes from' : 'Hubble did not set up this camera') + '"></span>';
     return '<span data-hubble-cell-control data-hubble-tip="Which has priority: the camera, or its post processor"></span>';
   }
   /** What Hubble draws in the cell: the switch, off while a change to it is on its way. */
   function cameraPrioritySheetCell(camera) {
-    const shown = cameraPriorityOwn(camera) ? cameraPriorityShown(camera) : null;
-    if (shown === null) return { value: '', readOnly: true };
-    const cell = { kind: 'segmented', value: shown, choices: [{ value: 'camera', label: 'Camera' }, { value: 'post', label: 'Post' }] };
+    if (!cameraPriorityOwn(camera)) return { value: '', readOnly: true };
+    // Neither chosen nor reported yet: the switch is there with neither side on, and a press chooses.
+    const cell = { kind: 'segmented', value: cameraPriorityShown(camera) ?? '', choices: [{ value: 'camera', label: 'Camera' }, { value: 'post', label: 'Post' }] };
     return cameraPriorityDrafts.has(camera.id) ? { ...cell, disabledReason: 'Priority is being changed on camera ' + camera.number } : cell;
   }
   // The column's heading carries Hubble's switch for every camera on the sheet: All Camera or All Post (a control the
@@ -40,7 +46,7 @@
     const rows = cameraPriorityRows(sheetId), states = rows.map(cameraPriorityShown);
     const all = value => states.length > 0 && states.every(state => state === value);
     return { value: all('camera') ? 'camera' : all('post') ? 'post' : '', options: [{ value: 'camera', label: 'Camera' }, { value: 'post', label: 'Post' }],
-      disabled: !rows.length || cameraPriorityBusy > 0, disabledReason: !rows.length ? 'No camera on this sheet reports its priority' : cameraPriorityBusy ? 'Priority is being changed' : undefined };
+      disabled: !rows.length || cameraPriorityBusy > 0, disabledReason: !rows.length ? 'No camera on this sheet has a priority to set' : cameraPriorityBusy ? 'Priority is being changed' : undefined };
   }, value => {
     void sendCameraPriority(cameraPriorityRows(sheetId).filter(camera => cameraPriorityShown(camera) !== value), value === 'camera');
   });
@@ -74,19 +80,33 @@
   async function sendCameraPriority(rows, cameraFirst) {
     rows = rows.filter(camera => cameraPriorityOwn(camera) && !cameraPriorityDrafts.has(camera.id));
     if (!rows.length) return;
-    if (!moduleBridge || moduleBridge.preview) { toast('Sample data does not send commands to equipment'); return; }
     const wanted = cameraFirst ? 'camera' : 'post';
+    // The choice is the camera's from now on, online or not, and saved. A camera that is reporting its priority is sent
+    // it at once; any other gets it when its controller connects, and its cell already shows it.
+    const before = new Map(rows.map(camera => [camera.id, camera.priority]));
+    // A camera that is here and would not take it keeps what was chosen for it before, so its switch goes back.
+    const putBack = ids => { for (const camera of cameras) if (ids.includes(camera.id) && camera.priority === wanted) { if (before.get(camera.id) === undefined) delete camera.priority; else camera.priority = before.get(camera.id); } remember(); };
+    for (const camera of rows) camera.priority = wanted;
+    remember();
+    // Whether a camera is reporting is the control service's to say (this page's reading of it can be a moment old), so
+    // every camera that is on a controller is asked for; one that is not here yet answers `later` and keeps the choice.
+    rows = rows.filter(camera => !!camera.elementKey);
+    if (!rows.length) { paintCameraPriority(); return; }
+    if (!moduleBridge || moduleBridge.preview) { paintCameraPriority(); toast('Sample data does not send commands to equipment'); return; }
     for (const camera of rows) cameraPriorityDrafts.set(camera.id, wanted);
     cameraPriorityBusy++;
     paintCameraPriority();
     try {
       const reply = await moduleBridge.cameraPriority(rows.map(camera => ({ cameraId: camera.id, cameraFirst })));
-      const results = Array.isArray(reply?.results) ? reply.results : [], failed = results.filter(result => !result.ok);
-      const done = rows.length - failed.length, what = cameraFirst ? 'Camera has priority' : 'Post has priority';
+      const results = Array.isArray(reply?.results) ? reply.results : [], failed = results.filter(result => !result.ok && !result.later), later = results.filter(result => !result.ok && result.later).length;
+      if (failed.length) putBack(failed.map(result => result.cameraId));
+      if (!failed.length && later === rows.length) return;
+      const done = rows.length - failed.length - later, what = cameraFirst ? 'Camera has priority' : 'Post has priority';
       const named = id => { const camera = cameras.find(row => row.id === id); return camera ? 'camera ' + camera.number : 'a camera'; };
-      (failed.length ? failureToast : toast)((done ? what + ' on ' + (rows.length === 1 ? named(rows[0].id) : done + (done === 1 ? ' camera' : ' cameras')) : 'Priority not changed') +
+      (failed.length ? failureToast : toast)((done ? what + ' on ' + (rows.length - later === 1 ? named(results.find(result => result.ok)?.cameraId ?? rows[0].id) : done + (done === 1 ? ' camera' : ' cameras')) : 'Priority not changed') +
         (failed.length ? ' · ' + (failed.length === 1 ? named(failed[0].cameraId) + ': ' + failed[0].message : failed.length + ' not set: ' + [...new Set(failed.map(result => result.message))].slice(0, 2).join(', ')) : ''));
     } catch (error) {
+      putBack(rows.map(camera => camera.id));
       failureToast(error.message || 'Priority could not be changed');
     } finally {
       cameraPriorityBusy--;

@@ -60,7 +60,7 @@ async function sendAll(f: FrameLocator) {
 // Wide, on the RIO, gets a REMI copy on Master RCP.
 async function copyWideToMaster(f: FrameLocator) {
   await f.locator('[data-tab="setup"]').click();
-  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'All cameras');
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'Device list');
   await named(matrix(f), 'Wide').locator('[data-column="remi:' + MASTER + '"] [role="checkbox"]').click();
   await sendAll(f);
   await showSetup(f);

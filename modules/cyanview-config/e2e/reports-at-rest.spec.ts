@@ -44,7 +44,7 @@ test("with nothing changing, a report from the controllers writes no cell of a c
   const mqtt = (topic: string, value: string) => request.post('/__simulate', { data: { mqtt: { topic, value } } });
 
   // Configuration, then By controller: two seconds at rest each, which is about six reports.
-  for (const view of ['All cameras', 'By controller']) {
+  for (const view of ['Device list', 'By controller']) {
     await pickChoice(panel, 'View', view);
     await expect(panel.locator('td[data-column="recording"]').first()).toHaveText('Stopped');
     await page.waitForTimeout(700);
@@ -74,7 +74,7 @@ test("with nothing changing, a report from the controllers writes no cell of a c
   expect(after.reads).toBeGreaterThan(0);
 
   // The Devices sheet the same: a RIO that loses power is written as Offline in its row, and Hubble reads the sheet.
-  await pickChoice(panel, 'View', 'All cameras');
+  await pickChoice(panel, 'View', 'Device list');
   const status = ui.locator('[data-role="device-sheet"] [data-device-status="CY-RIO-1-10"]');
   await expect(status).toHaveText('Online');
   await page.waitForTimeout(700);

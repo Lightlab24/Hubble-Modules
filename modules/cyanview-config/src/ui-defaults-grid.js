@@ -7,6 +7,9 @@
   // No default, the mask or address a row falls back on) in Hubble's quieter text. The boxes outside the tables are
   // Hubble's fields, each with its own text undo while typed in.
   const defaultsGrids = [];
+  // Each column's width at 100%, as the other sheets give theirs: a table is as wide as its columns, a lane on the sheet,
+  // not stretched across the window. Camera models ends with the page's own Remove column.
+  const defaultsColumnWidths = { devices: [120, 260, 260, 90], types: [220, 150, 220, 160, 160, 44] };
   // A camera model row has no ID of its own, and its place changes as rows are removed.
   const cameraTypeIds = new Map();
   let nextCameraTypeId = 1;
@@ -14,12 +17,12 @@
   const cameraTypeById = id => cameraTypes.find(row => cameraTypeId(row) === id);
   const defaultsGridSpecs = [
     {
-      table: 'devices', label: 'Device defaults', zoom: 'defaults-devices',
+      table: 'devices', label: 'Device defaults',
       columns: [{ id: 'type', label: 'Type' }, { id: 'name', label: 'Name' }, { id: 'lan', label: 'LAN IP' }, { id: 'mask', label: 'Mask' }],
       rows: () => deviceKinds.slice(), key: (rowId, columnId) => columnId === 'type' ? '' : 'device:' + rowId + ':' + columnId,
     },
     {
-      table: 'types', label: 'Camera models', zoom: 'defaults-camera-models',
+      table: 'types', label: 'Camera models',
       columns: [{ id: 'model', label: 'Camera model' }, { id: 'type', label: '%type%' }, { id: 'ip', label: 'Camera IP' }, { id: 'login', label: 'Username' }, { id: 'password', label: 'Password' }],
       rows: () => cameraTypes.map(cameraTypeId), key: (rowId, columnId) => { const index = cameraTypes.indexOf(cameraTypeById(rowId)); return index < 0 ? '' : 'type:' + index + ':' + columnId; },
     },
@@ -68,10 +71,9 @@
       grid.controls?.refresh();
     }
   }
-  // Each table sits in a host that outlives the panel's redraws, so the grid and its undo do too. The host is the sheet
-  // Hubble draws; the tab's work area is what it scrolls in, and its own box clips it sideways on a narrow window. The
-  // table and that box outlive the redraws as well, with only their rows and headings drawn again, so the table's zoom
-  // stays mounted on them; so does the place Hubble draws its zoom control in, under the table.
+  // Each table sits in a host that outlives the work area's redraws, so the grid and its undo do too. The host is the
+  // sheet Hubble draws, and the box in it (marked as the sheet's scroller) is what the table scrolls in, both
+  // ways. The table and that box outlive the redraws as well, with only their rows and headings drawn again.
   function placeDefaultsGrids() {
     for (const grid of defaultsGrids) {
       const table = defaultsPanel?.querySelector('[data-defaults-table="' + grid.spec.table + '"]');
@@ -83,45 +85,38 @@
         // As on the other sheets, each table is one lane of Hubble's (ui-camera-workbook.js).
         grid.host.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, '');
         if (grid.table.isConnected) markLaneCells(grid.table);
-        grid.view?.refresh?.();
+        sizeDefaultsSheets();
       }
-      const slot = defaultsPanel?.querySelector('[data-sheet-zoom="' + grid.spec.zoom + '"]');
-      if (slot && grid.zoomSlot && slot !== grid.zoomSlot) slot.replaceWith(grid.zoomSlot);
-      else if (slot && !grid.zoomSlot) grid.zoomSlot = slot;
-      if (grid.table && !grid.view) mountDefaultsZoom(grid);
+      // The rows change height with the page's text size, and the tab is laid out when it is first shown.
+      if (grid.table && !grid.sized) { grid.sized = true; new ResizeObserver(() => sizeDefaultsSheets()).observe(grid.table); }
     }
   }
-  // Each table zooms on its own, as every sheet does (ui-sheet-zoom.js): Hubble's control under it, and a pinch or
-  // Control-scroll over it, in the box that clips it sideways, marked as the sheet's scroller (ui-defaults.js). The tab
-  // is a form that scrolls as one: Hubble stops a pan at a table's box only in the ways the box scrolls in
-  // (data-hubble-sheet-scrolls, which the viewport writes), so a scroll down over a table goes on moving the tab.
-  function mountDefaultsZoom(grid) {
-    const table = grid.table, viewport = table.closest('.hc-scroll');
-    if (!viewport) return;
-    grid.view = { pending: true };
-    void mountSpreadsheetViewport({
-      root: table, viewport, sheet: sheetZoomName(grid.spec.zoom), zoomControl: grid.zoomSlot ?? undefined,
-      onZoom() { grid.controls?.refresh(); },
-    }).then(view => { grid.view = view; }, error => { grid.view = null; sheetProblem(error, sheetNotSetUp(grid.spec.label)); });
+  // These sheets do not zoom (asked Dec 14, 2026: "really don't need zooms on these default pages for each sheet
+  // individually"): they are drawn at the page's text size, which the toolbar sets, and each scrolls in its own box.
+  // Device defaults is three rows, so its box is as tall as they are; Camera models takes the rest of the tab.
+  function sizeDefaultsSheets() {
+    const grid = defaultsGrids.find(item => item.spec.table === 'devices'), table = grid?.table, scroller = table?.closest('.hc-scroll');
+    if (!scroller || !table.isConnected) return;
+    const box = table.getBoundingClientRect();
+    if (!box.height) return;
+    const style = getComputedStyle(table), room = (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
+    const height = Math.ceil(box.height + room + scroller.offsetHeight - scroller.clientHeight);
+    if (parseFloat(grid.host.style.height) !== height) grid.host.style.height = height + 'px';
   }
   // The cell an operator was last in, in Name or LAN IP of the device table: where + %number% writes.
   let lastDevicePatternCell = null;
   async function mountDefaultsGrid(spec) {
     const host = document.createElement('div');
-    host.className = 'hc-defaults-grid';
+    host.className = 'hc-defaults-grid cv-sheet-fill';
     host.dataset.defaultsGrid = spec.table;
     // The controls' root; the table in it carries the mark on its own tag too (ui-defaults.js, kit-sheet-not-marked).
     host.setAttribute('data-hubble-sheet', '');
     host.setAttribute('aria-label', spec.label);
-    // The tab is a form with two sheets in it: the tab scrolls as one, and each table's own box only clips it sideways.
-    // The tab is the controls' viewport but not marked as a sheet's scroller: no viewport of Hubble's is mounted on it to
-    // say which ways it scrolls, so Hubble would stop a pan there in neither way. The tab's own end (frame.css) stops it,
-    // as on every other tab.
-    const grid = { spec, host, controls: null, table: null, view: null, zoomSlot: null };
+    const grid = { spec, host, controls: null, table: null, sized: false };
     defaultsGrids.push(grid);
     placeDefaultsGrids();
     const options = {
-      root: host, viewport: defaultsPanel, extendedEditing: true, cellStates: true, cellEditor: true,
+      root: host, viewport: host.querySelector('.hc-scroll') ?? defaultsPanel, extendedEditing: true, cellStates: true, cellEditor: true,
       getRows: () => spec.rows(),
       getColumns: () => spec.columns.map(column => ({ ...column, fill: column.id === 'model' || column.id === 'mask' || column.id === 'type' && spec.table === 'devices' ? 'copy' : 'series' })),
       getCell({ rowId, columnId }) {
@@ -143,7 +138,7 @@
         renderDefaults();
       },
       onSelection(address) {
-        if (spec.table === 'devices' && address && devicePatternColumn(address)) lastDevicePatternCell = { ...address };
+        if (spec.table === 'devices' && address && devicePatternColumn(address)) { lastDevicePatternCell = { ...address }; lastPatternBox = null; }
       },
       onError: error => sheetProblem(error, sheetHitProblem(spec.label)),
     };
@@ -155,8 +150,17 @@
   const typesGrid = () => defaultsGrids.find(grid => grid.spec.table === 'types')?.controls;
   const devicesGrid = () => defaultsGrids.find(grid => grid.spec.table === 'devices')?.controls;
   const devicePatternColumn = address => address.columnId === 'name' || address.columnId === 'lan';
-  // + %number% under the device table puts the wildcard where the caret is in the Name or LAN IP cell being typed in, as
-  // the + beside a box does in its box: Hubble's editor keeps the keyboard (the button's press does not take it,
+  // A cell being typed in that takes a pattern (a device's Name or LAN IP, a model's Camera IP) gets the wildcard where
+  // its caret is. False when no such cell is being typed in.
+  function insertCellPattern(token) {
+    for (const grid of defaultsGrids) {
+      const open = grid.controls?.editing();
+      if (open && open.by === 'text' && (grid.spec.table === 'devices' ? devicePatternColumn(open) : open.columnId === 'ip')) return !!grid.controls.insertText(token);
+    }
+    return false;
+  }
+  // + %number% in the toolbar puts the wildcard where the caret is in the Name or LAN IP cell being typed in, as it does
+  // in a box: Hubble's editor keeps the keyboard (the button's press does not take it,
   // ui-defaults.js) and the typing goes on. With no such cell being typed in, Hubble's editor opens on the one last used,
   // on what it holds, and the wildcard goes in after it. Either way the editor's Cmd+Z takes the wildcard out, and the
   // cell changes when the typing is kept, as one edit.

@@ -136,16 +136,17 @@ test('a sheet that scrolls only sideways in a list or a form stops a pan sideway
   expect(await list.evaluate(element => [getComputedStyle(element).overscrollBehaviorX, getComputedStyle(element).overscrollBehaviorY])).toEqual(['auto', 'contain']);
   expect(await f.locator('#hc-cameras').evaluate(element => [getComputedStyle(element).overscrollBehaviorX, getComputedStyle(element).overscrollBehaviorY])).toEqual(['auto', 'auto']);
 
-  // Defaults: a form with two tables, each in a box marked as its scroller; the tab stops a pan at its own end.
+  // Defaults: two sheets, each in a box of its own marked as its scroller; the tab itself does not scroll, so it
+  // holds nothing. Until Dec 14, 2026 the tab was a form that scrolled as one.
   await f.locator('[data-tab="defaults"]').click();
   const tables = f.locator('#hc-defaults .hc-defaults-grid .hc-scroll');
   await expect(tables).toHaveCount(2);
   for (const box of await tables.all()) await expect(box).toHaveAttribute('data-hubble-sheet-scroll', '');
   const defaults = f.locator('#hc-defaults');
   await expect(defaults).not.toHaveAttribute('data-hubble-sheet-scroll');
-  await expect(defaults).toHaveAttribute('data-hubble-scrolls', 'y');
-  expect(await defaults.evaluate(element => [getComputedStyle(element).overscrollBehaviorX, getComputedStyle(element).overscrollBehaviorY])).toEqual(['auto', 'contain']);
-  expect(await scrollDownOver(page, tables.first(), defaults)).toBeGreaterThan(0);
+  expect(await defaults.evaluate(element => element.scrollHeight <= element.clientHeight)).toBe(true);
+  // Its sheets have no zoom of their own (Dec 14, 2026).
+  await expect(f.locator('#hc-defaults [data-sheet-zoom]')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
