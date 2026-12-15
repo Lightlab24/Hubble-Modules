@@ -73,9 +73,10 @@ test('Devices is one sheet with a row per controller, and its groups and sort ar
   await expect(f.locator('[data-role="device-discovery"]')).toHaveCount(0);
 
   // Each LAN address has a lane of its own, always open: one for each address of the device with the most, and
-  // one to add another in. A lane has nothing to fold away, so it has no collapse box.
+  // one to add another in. A lane has nothing to fold away, so Hubble draws its collapse box grayed out.
   await expect(sheet(f).locator('thead th[data-device-group-header^="lan"]')).toHaveCount(2);
-  await expect(group(f, 'lan1')).toHaveCount(0);
+  await expect(group(f, 'lan1')).toHaveCount(1);
+  await expect(group(f, 'lan1')).toBeDisabled();
   expect(await head()).not.toContain('LAN IP 3');
   expect(await head()).not.toContain('Gateway');
   await group(f, 'wan').click();
