@@ -12988,6 +12988,14 @@ prepareSpreadsheetRuntime();
     for (const tools of head.querySelectorAll('[data-list-only]')) if (tools.hidden !== byController) tools.hidden = byController;
     for (const tools of head.querySelectorAll('[data-controllers-only]')) if (tools.hidden === byController) tools.hidden = !byController;
   }
+  // The work area says while the Not sent panel is open over it, so each part's line can stop at the panel's edge
+  // (guide-layout.css).
+  const paintPendingBeforeConfiguration = paintPendingSends;
+  paintPendingSends = function(...args) {
+    const painted = paintPendingBeforeConfiguration(...args);
+    root.querySelector('#hc-setup .cv-work')?.toggleAttribute('data-cv-not-sent-open', pendingSendsOpen === true);
+    return painted;
+  };
   function buildConfigurationPage() {
     const tabButton = root.querySelector('#hc-tab-cameras'), panel = root.querySelector('#hc-setup'), strip = panel.querySelector('.cv-strip'), list = panel.querySelector('.hc-controller-list');
     tabButton.dataset.label = 'Configuration';
@@ -13000,7 +13008,7 @@ prepareSpreadsheetRuntime();
     // "Both of these are way too convoluted and in the wrong spots": the toolbar held the cameras' tools, finding
     // devices and the page's own together, in two rows. Each tool is now on the line of what it acts on.
     //   The toolbar: what reaches every controller (Refresh all, Not sent, Send) and the page's text size.
-    //   The Cameras line: how many cameras, beside the name; how their sheet looks (Layout, Columns, zoom); what deletes.
+    //   The Cameras line: how many cameras, how their sheet looks (Layout, Columns, zoom), then what deletes.
     //   The Devices line: finding and adding devices (network, method, Discover, Saved devices, LAN address), how they
     //   are shown (View, Show, Columns, zoom), then what clears.
     // Both lines read the same way: what the part holds at the left; adding, then looking, then removing at the right.
@@ -13017,9 +13025,8 @@ prepareSpreadsheetRuntime();
     const camerasSize = strip.querySelector(':scope > [data-strip="size"]'), destructive = look.querySelector(':scope > .cv-destructive-end');
     // The page has one text size (ui-text-size.js), so its control stays on the toolbar, at its end.
     strip.append(group('page-text-size', camerasSize.querySelector('[data-text-size]')));
-    // How many cameras there are is the part's own number, so its stepper is beside the name, which says what it counts.
-    camerasHead.querySelector('.cv-part-name').after(count);
-    camerasHead.append(...[look, camerasSize, destructive].filter(Boolean));
+    count.append(divider());
+    camerasHead.append(...[count, look, camerasSize, destructive].filter(Boolean));
     // What each fold button folds.
     $('setup-sheet').id = partBodyId.cameras;
     $('device-sheet').id = partBodyId.devices;

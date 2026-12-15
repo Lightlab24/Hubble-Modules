@@ -90,7 +90,7 @@ test('Devices, Camera Configuration and the REMI Matrix are one tab, with the ca
   await expect(toolbar.getByRole('button', { name: 'Increase text size' })).toBeVisible();
   for (const gone of ['[data-action="scan"]', '[data-role="scan-range"]', '[data-control="camera-count"]', '[data-action="delete-controller"]', '[data-action="clear-workspace"]', '[role="radiogroup"]'])
     await expect(toolbar.locator(gone), gone).toHaveCount(0);
-  // The Cameras line: how many, beside the name; how their sheet looks; what deletes.
+  // The Cameras line: how many, how their sheet looks, what deletes.
   const camerasTools = f.locator('[data-part-head="cameras"]');
   await expect(camerasTools.getByRole('button', { name: 'Increase Cameras', exact: true })).toBeVisible();
   await expect(camerasTools.getByRole('radiogroup', { name: 'Layout', exact: true })).toBeVisible();
