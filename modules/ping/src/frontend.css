@@ -123,7 +123,7 @@ body{color:var(--hubble-text);font:var(--hubble-text-size) var(--hubble-font)}
 :root[data-lost-words=plain] .device-grid [data-hubble-own][data-own=offline-foot]::before{content:"";display:inline-block;width:var(--hubble-sheet-dot-size);height:var(--hubble-sheet-dot-size);margin-right:var(--hubble-space-3);border-radius:50%;background:var(--ping-lost);vertical-align:middle;translate:0 -1px}
 /* the grip a device is dragged by, at the left edge of its name, shown while the pointer is over the name; */
 .device-grid td[data-column-id=name]:not([data-hubble-frozen]){position:relative}
-.device-grid [data-hubble-own].device-grip{position:absolute;left:0;top:0;bottom:0;width:10px;cursor:grab;opacity:0;transition:opacity var(--hubble-motion-quick,90ms);background:radial-gradient(circle,var(--hubble-text-field-name) 1px,transparent 1.5px) center/4px 5px repeat-y}
+.device-grid [data-hubble-own].device-grip{position:absolute;left:0;top:0;bottom:0;width:10px;cursor:grab;opacity:0;transition:opacity var(--hubble-motion-quick);background:radial-gradient(circle,var(--hubble-text-field-name) 1px,transparent 1.5px) center/4px 5px repeat-y}
 .device-grid td:hover>[data-hubble-own].device-grip,.device-grid [data-hubble-own].device-grip:active{opacity:1}
 /* a device switched off: its words dimmed; */
 .device-grid [data-hubble-own][data-own=off]{color:var(--hubble-text-disabled)}

@@ -640,7 +640,7 @@ export async function createDeviceGrid(options: GridOptions) {
         names.push(gap("th"));
         strips.push(gap("td"));
         const track = document.createElement("col");
-        track.style.width = "var(--hubble-lane-gap, 12px)";
+        track.style.width = "var(--hubble-lane-gap)";
         cols.push(track);
       }
       parts.head.colSpan = parts.foot.colSpan = shown.length;
