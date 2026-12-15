@@ -1268,10 +1268,11 @@ try {
       setAttribute(pane.parts.table, "aria-label", panes.length > 1 ? `${name} devices` : "Ping devices");
     }
     el<HTMLButtonElement>("add-device").disabled = devices.length >= MAX_DEVICES;
-    // Each is dimmed when there is nothing for it to do: every lane already collapsed, or already open.
-    const shownLanes = activePane()?.shown.lanes() ?? [];
-    el<HTMLButtonElement>("collapse-lanes").disabled = shownLanes.every((lane) => lane.collapsed === true);
-    el<HTMLButtonElement>("expand-lanes").disabled = shownLanes.every((lane) => lane.collapsed !== true);
+    // One button for both: Collapse all while any lane is open, Expand all once every lane is collapsed.
+    const foldButton = el<HTMLButtonElement>("fold-lanes");
+    const allFolded = everyLaneFolded();
+    setText(foldButton, allFolded ? "Expand all" : "Collapse all");
+    setAttribute(foldButton, "data-hubble-tip", allFolded ? "Open every lane on this sheet" : "Collapse every lane on this sheet to the columns it keeps");
     // Match lanes names the lane the others will follow, and is dimmed while they already match.
     const matchButton = el<HTMLButtonElement>("match-lanes");
     const follow = followedLane();
@@ -1285,9 +1286,12 @@ try {
   el("add-device").addEventListener("click", () => insert(activePane(), undefined, null));
   el("add-lane").addEventListener("click", () => void addLaneTo(activePane()));
   // Collapse all and Expand all: every lane of the sheet worked in, as one step.
+  function everyLaneFolded() {
+    const lanes = activePane()?.shown.lanes() ?? [];
+    return lanes.length > 0 && lanes.every((lane) => lane.collapsed === true);
+  }
   const foldAll = (collapsed: boolean) => tryChange(() => foldLanes(store.document, (activePane()?.shown.lanes() ?? []).map((lane) => lane.id), collapsed));
-  el("collapse-lanes").addEventListener("click", () => foldAll(true));
-  el("expand-lanes").addEventListener("click", () => foldAll(false));
+  el("fold-lanes").addEventListener("click", () => foldAll(!everyLaneFolded()));
 
   // The Devices box sets how many rows there are: new blank ones at the end, or the last ones taken off.
   const countInput = el<HTMLInputElement>("device-count");

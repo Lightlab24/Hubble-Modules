@@ -88,7 +88,7 @@ until one is added. It needs `module-spreadsheet-column-groups-v1`.
   in a lane's menu does the same from that lane.
 - **One lane's own kept columns** are also in its menu, under **When collapsed, keep**, on every
   lane, one with nothing to fold just now included.
-- **Collapse all** and **Expand all**, in the toolbar, fold and open every lane of the sheet as one
+- **Collapse all**, one button in the toolbar that reads **Expand all** once every lane is collapsed, folds and opens every lane of the sheet as one
   undo step.
 - **Drag a lane by its name** to another place among the sheet's lanes: hold it, then move it
   sideways, as a column group moves on the Button Matrix.

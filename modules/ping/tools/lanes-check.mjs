@@ -249,13 +249,19 @@ const keptColumns = (await drawn())[1].columns;
 check("Collapsed, Cameras shows Device, Status and the column added", keptColumns.length === 3 && keptColumns[0] === "Device" && keptColumns.includes("Status"), JSON.stringify(keptColumns));
 await page.screenshot({ path: `${shots}/lanes-matched.png` });
 
+// The one fold button reads Collapse all while any lane is open and Expand all once all are collapsed.
+const foldButton = frame.locator("#fold-lanes");
+async function foldTo(label) {
+  for (let i = 0; i < 2 && (await foldButton.innerText()).trim() !== label; i += 1) await foldButton.click().then(() => page.waitForTimeout(400));
+  await foldButton.click();
+}
 // 7b2. Expand all and Collapse all, in the toolbar, open and fold every lane of the sheet as one step.
-await frame.locator("#expand-lanes").click();
+await foldTo("Expand all");
 await page.waitForTimeout(600);
-check("Expand all opens every lane", saved(await doc()).every((lane) => !lane.collapsed) && (await frame.locator("#expand-lanes").isDisabled()), JSON.stringify(saved(await doc()).map((lane) => lane.collapsed)));
-await frame.locator("#collapse-lanes").click();
+check("Expand all opens every lane", saved(await doc()).every((lane) => !lane.collapsed) && (await foldButton.innerText()).trim() === "Collapse all", JSON.stringify(saved(await doc()).map((lane) => lane.collapsed)));
+await foldButton.click();
 await page.waitForTimeout(600);
-check("Collapse all folds every lane", saved(await doc()).every((lane) => lane.collapsed) && (await drawn()).every((lane) => JSON.stringify(lane.columns) === JSON.stringify(keptColumns)), JSON.stringify((await drawn()).map((lane) => lane.columns)));
+check("Collapse all folds every lane", saved(await doc()).every((lane) => lane.collapsed) && (await drawn()).every((lane) => JSON.stringify(lane.columns) === JSON.stringify(keptColumns)) && (await foldButton.innerText()).trim() === "Expand all", JSON.stringify((await drawn()).map((lane) => lane.columns)));
 await nameCell("Camera A").click();
 await page.keyboard.press("Meta+z");
 await page.waitForTimeout(500);
@@ -264,7 +270,7 @@ await frame.locator("#device-grid th.lane-head", { hasText: "Cameras" }).getByRo
 await page.waitForTimeout(600);
 
 // 7b3. A column hidden in one lane only, then Match lanes, beside the Columns button, gives every lane that lane's columns.
-await frame.locator("#expand-lanes").click();
+await foldTo("Expand all");
 await page.waitForTimeout(500);
 await frame.locator('#device-grid tr.names th[data-column-id=worst]').first().click({ button: "right" });
 await frame.getByRole("menuitem", { name: "Hide column" }).click();
