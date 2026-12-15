@@ -59,7 +59,7 @@ From 0.4.1 the page follows the rest of Hubble's design rules:
   REC red, the tints for a chosen preset and a refused value, and shadows.
 - The page command that stops a send is called Stop sending camera settings.
 
-Also in 0.5.1, a group of columns minimized to nothing on the Cameras sheet is as wide as
+In 0.5.2, a group of columns minimized to nothing on the Cameras sheet is as wide as
 Hubble's header for it, and never wider than the group open. Until then it was a blank column of
 the page's own width, 180px or more, whatever the group held. The page asks Hubble for the
 header's width and tells it how wide the group's + would make it (`emptyWidth(openWidth)`,

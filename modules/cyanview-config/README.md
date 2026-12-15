@@ -1,6 +1,6 @@
 # Cyanview configuration module
 
-Version 0.9.0 · module ID `lightlab-cyanview-config` · workspace host module for Hubble 2.0.18 or later with the spreadsheet controls, column groups, layout, and extended editing features.
+Version 0.9.1 · module ID `lightlab-cyanview-config` · workspace host module for Hubble 2.0.18 or later with the spreadsheet controls, column groups, layout, and extended editing features.
 
 From 0.9.0 there is no **Prep mode** (asked Dec 11, 2026, going over how devices are added: "is prep mode even necessary?").
 It was a switch in the header that, while on, cleared every RCP and Gateway added to Devices by itself: state that
@@ -240,7 +240,7 @@ named by the lane's name inside it. The grip beside each controller's name in **
 screen reader its keys, Alt+Up and Alt+Down, which move the device as before. The bar between Cameras and Devices
 keeps its title, which says the double-click that puts it back.
 
-Also in 0.9.0, minimizing or opening a lane never changes a row's height, and a minimized lane is never wider than the
+In 0.9.1, minimizing or opening a lane never changes a row's height, and a minimized lane is never wider than the
 lane open (asked Dec 15, 2026). Two things in a cell made a row's line taller than the row whenever their column
 showed: a REMI receiver's name in the column names' row (set to the middle of the line), and the quiet note after a
 camera's Device, "planned" or "moving to RCP 3" (smaller text on the row's own line height). The names' row was up to
