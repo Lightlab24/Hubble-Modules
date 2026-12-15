@@ -213,7 +213,7 @@ test('the open tab and column layout are shared, as chosen: a tab opened in one 
   const second = await openCopy(h);
   t.after(() => second.close());
   await delay(50);
-  const master = sheetList(first.store.document).find(sheet => sheet.kind === 'master')!.id;
+  const master = sheetList(first.store.document).find(sheet => sheet.kind === 'channels')!.id;
   first.store.submit({ kind: 'select-sheet', sheetId: master }, false);
   await until(() => activeSheetId(second.store.document) === master, 'the second window opens the same tab');
   second.store.submit(viewChange(second.store.document, { ...clone(second.store.document.view), textSize: 15 }));
@@ -243,31 +243,31 @@ test('each tab is a part HubDash’s sidebar opens, and the list follows tabs ad
   assert.deepEqual('parts' in section && section.parts, { value: 'windowParts' });
   const parts = () => (h.latest()?.values as { windowParts?: { view: string; title: string }[] } | undefined)?.windowParts;
   const titles = () => parts()?.map(part => part.title).join(', ');
-  await until(() => titles() === 'Setup, Master, HDR', 'the worker lists the three tabs');
-  assert.deepEqual(parts()!.map(part => part.view), ['setup', 'master', 'hdr']);
+  await until(() => titles() === 'Setup, HDR', 'the worker lists the two tabs');
+  assert.deepEqual(parts()!.map(part => part.view), ['setup', 'hdr']);
   // Hubble checks the list against its own schema, and offers none if it fails.
   ModuleWindowPartsSchema.parse(parts());
 
   first.store.submit(addSheet(first.store.document, 'sizing-tab', 'Sizing'));
   await first.saved();
-  await until(() => titles() === 'Setup, Master, HDR, Sizing', 'a tab the operator adds is listed');
+  await until(() => titles() === 'Setup, HDR, Sizing', 'a tab the operator adds is listed');
   first.store.submit(renameSheet(first.store.document, 'sizing-tab', 'Sizes')!);
   await first.saved();
-  await until(() => titles() === 'Setup, Master, HDR, Sizes', 'a renamed tab is listed by its new name');
+  await until(() => titles() === 'Setup, HDR, Sizes', 'a renamed tab is listed by its new name');
   assert.equal(parts()!.at(-1)!.view, 'sizing-tab', 'its window keeps its view: the tab’s ID');
   first.store.submit(removeSheet(first.store.document, 'sizing-tab')!);
   await first.saved();
-  await until(() => titles() === 'Setup, Master, HDR', 'a removed tab is no longer listed');
+  await until(() => titles() === 'Setup, HDR', 'a removed tab is no longer listed');
   assert.deepEqual(first.errors, []);
 });
 
 test('the sidebar lists at most 24 tabs, each by its ID and its name on one line', () => {
   const plan = defaultDocument();
-  for (let index = 0; index < 29; index++) plan.sheets.push({ id: 'tab-' + index, name: 'Tab ' + index, kind: 'channels', orientation: 'rows', view: clone(plan.sheets[2]!.view!) });
-  plan.sheets[3]!.name = 'Two\nlines';
+  for (let index = 0; index < 29; index++) plan.sheets.push({ id: 'tab-' + index, name: 'Tab ' + index, kind: 'channels', orientation: 'rows', view: clone(plan.sheets[1]!.view!) });
+  plan.sheets[2]!.name = 'Two\nlines';
   const parts = windowParts(plan);
   assert.equal(parts.length, 24);
-  assert.deepEqual(parts[3], { view: 'tab-0', title: 'Two lines' });
+  assert.deepEqual(parts[2], { view: 'tab-0', title: 'Two lines' });
   ModuleWindowPartsSchema.parse(parts);
 });
 
@@ -278,36 +278,36 @@ test('a tab’s own window keeps to its tab while the page changes tabs, and nev
   assert.equal(activeSheetId(hdr.store.shown), 'hdr');
   assert.equal(activeSheetId(h.plan()), 'setup');
 
-  // The whole page opens Master. The HDR window hears it and stays on HDR.
-  first.store.submit({ kind: 'select-sheet', sheetId: 'master' }, false);
+  // The whole page opens another sheet. The HDR window hears it and stays on HDR.
+  first.store.submit(addSheet(first.store.document, 'other', 'Other'));
   await first.saved();
-  await until(() => activeSheetId(hdr.store.document) === 'master', 'the HDR window follows the saved plan');
+  await until(() => activeSheetId(hdr.store.document) === 'other', 'the HDR window follows the saved plan');
   assert.equal(activeSheetId(hdr.store.shown), 'hdr');
 
-  // A layout change in the HDR window changes HDR where it is: the page keeps Master open, and shows the change on HDR.
+  // A layout change in the HDR window changes HDR where it is: the page keeps the other sheet open, and shows the change on HDR.
   const before = clone(hdr.store.shown.view);
   hdr.store.submit(viewChange(hdr.store.shown, { ...clone(before), textSize: 16 }, true));
   await hdr.saved();
-  assert.equal(activeSheetId(h.plan()), 'master');
+  assert.equal(activeSheetId(h.plan()), 'other');
   assert.equal(sheetOf(h.plan(), 'hdr')!.view.textSize, 16);
   await until(() => sheetOf(first.store.document, 'hdr')?.view.textSize === 16, 'the page has HDR’s new layout');
-  assert.equal(activeSheetId(first.store.document), 'master');
+  assert.equal(activeSheetId(first.store.document), 'other');
   // Undo in the HDR window puts it back, still without opening HDR anywhere else.
   hdr.store.history(false);
   await hdr.saved();
-  assert.equal(activeSheetId(h.plan()), 'master');
+  assert.equal(activeSheetId(h.plan()), 'other');
   assert.equal(sheetOf(h.plan(), 'hdr')!.view.textSize, before.textSize);
 
-  // Channels on their side, from the HDR window: HDR turns, Master stays open.
+  // Channels on their side, from the HDR window: HDR turns, the other sheet stays open.
   const turn = setOrientation(hdr.store.shown, 'hdr', 'columns');
   delete turn.activeSheetId;
   hdr.store.submit(turn);
   await hdr.saved();
-  assert.equal(activeSheetId(h.plan()), 'master');
+  assert.equal(activeSheetId(h.plan()), 'other');
   assert.equal(h.plan().sheets.find(sheet => sheet.id === 'hdr')!.orientation, 'columns');
   hdr.store.history(false);
   await hdr.saved();
-  assert.equal(activeSheetId(h.plan()), 'master');
+  assert.equal(activeSheetId(h.plan()), 'other');
   assert.equal(h.plan().sheets.find(sheet => sheet.id === 'hdr')!.orientation, 'rows');
 
   // With HDR open on the page too, a change from either window is the same layout.

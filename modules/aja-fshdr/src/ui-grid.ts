@@ -7,7 +7,7 @@ import {
 } from '@hubble/module-sdk/spreadsheet-controls';
 import { mountSlider, type SliderControls, type SliderState } from '@hubble/module-sdk/slider-controls';
 import { CONTROL_ATTRIBUTES } from '@hubble/module-sdk/page-kit';
-import { activeKind, activeSheetId, anotherUnitEdits, blankLabel, blankName, clearedFrom, clone, fieldById, followFrom, groupById, groupsOf, isBlank, isFlipped, isSimulated, labelFieldIds, masterRowId, masterSelection, modeLabel, modes, nameField, plannedMode, scopeOf, valueOf, viewChange, visibleFields, withNoColumns, withSectionVisibility, withShownWhenCollapsed, type CellEdit, type Field, type SheetKind, type View } from './model.js';
+import { activeKind, activeSheetId, anotherUnitEdits, blankLabel, blankName, clearedFrom, clone, fieldById, followFrom, groupById, groupsOf, isBlank, isFlipped, isSimulated, labelFieldIds, masterChange, masterRowId, masterSelection, modeLabel, modes, nameField, plannedMode, scopeOf, valueOf, viewChange, visibleFields, withMasterGroup, withNoColumns, withSectionVisibility, withShownWhenCollapsed, type CellEdit, type Field, type SheetKind, type View } from './model.js';
 import { choicesOf, clearedName, clearPending, displayValue, hostOf, isLive, labelFieldOf, labelTitle, masterRows, normalize, rowObservation, rowsFor, shownLabel, shownName, stagedFields, unitObservation, unitTitle, waitingLabel, type Row } from './rows.js';
 import { DraftStore } from './draft-store.js';
 import type { Observed } from './backend.js';
@@ -39,8 +39,8 @@ const metaByKind: Record<SheetKind, Meta[]> = {
     { id: 'unit-name', label: 'FS-HDR name', width: 160, fill: 'series', resizable: true }, { id: 'unit-host', label: 'Host / IP', width: 140, fill: 'series', resizable: true },
     { id: 'unit-simulated', label: 'Simulated', width: 104, fill: 'copy', resizable: false }, { id: 'connection-status', label: 'Connection', width: 110, fill: 'copy', resizable: false }, { id: 'unit-mode', label: 'Mode', width: 126, fill: 'copy', resizable: false }, { id: 'unit-allow', label: 'Allow sends', width: 112, fill: 'copy', resizable: false },
   ],
-  master: [{ id: 'master-tick', label: 'Edit', width: 60, fill: 'copy', resizable: false }, ...channelMeta],
-  channels: channelMeta,
+  // The Master selection's ticks: a column only while a lane of the sheet has a Master row (see `meta` in createGrid).
+  channels: [{ id: 'master-tick', label: 'Master', width: 72, fill: 'copy', resizable: false }, ...channelMeta],
 };
 const connectionLabels: Record<string, string> = { live: 'Live', connecting: 'Connecting', offline: 'Offline', duplicate: 'Duplicate address', disabled: 'Switched off', unset: '' };
 // The operating mode a unit that isn't live is planned in. A live unit's own mode can't be changed from here.
@@ -64,7 +64,11 @@ const ownHeight = (saved: number | undefined) => saved === undefined ? '' : save
 // Every address the grid keeps or hands out is {rowId: unit or channel, columnId: setting}.
 // Only the shared controls and the cell attributes see the flipped positions.
 export async function createGrid(options: GridOptions) {
-  const { table, viewport, store, kind } = options, scope = scopeOf(kind), meta = metaByKind[kind], groups = groupsOf(scope);
+  const { table, viewport, store, kind } = options, scope = scopeOf(kind), allMeta = metaByKind[kind], groups = groupsOf(scope);
+  // The columns that name each row. The Master selection's ticks are among them only while the sheet shows a Master row:
+  // render() says so before it lays the sheet out, and everything drawn between renders reads what it left here.
+  let meta = allMeta.filter(m => m.id !== 'master-tick'), masterShown = false;
+  const masterRow: Row = { id: masterRowId, channel: null, kind: 'master' };
   const tracks = table.createTHead().parentElement!.querySelector('colgroup')!;
   const head = table.tHead!, groupRow = head.insertRow(), fieldRow = head.insertRow(), body = table.createTBody();
   const cells = new Map<string, HTMLTableCellElement>(), rowNodes = new Map<string, HTMLTableRowElement>(), fieldHeaders = new Map<string, HTMLTableCellElement>(), trackMap = new Map<string, HTMLTableColElement>();
@@ -82,7 +86,9 @@ export async function createGrid(options: GridOptions) {
   const foot = table.createTFoot(), footRow = foot.insertRow(), footCorner = document.createElement('td'); footCorner.setAttribute(SHEET.rowNumber, ''); freeze(footCorner, 0); foot.hidden = true;
   const footCells = new Map<string, { cell: HTMLTableCellElement; slot: HTMLElement }>();
   const footOf = (id: string) => { let made = footCells.get(id); if (!made) { const cell = document.createElement('td'), slot = document.createElement('div'); cell.append(slot); footCells.set(id, made = { cell, slot }); } return made; };
-  const gapTrack = document.createElement('col'), gapCells = new Map<string, HTMLElement>(); gapTrack.style.width = laneGap + 'px';
+  // Each section is a lane of its own, with a gap of bare sheet before it (owner, December 14, 2026).
+  const gapTracks = new Map<string, HTMLTableColElement>(), gapCells = new Map<string, HTMLElement>();
+  const gapTrack = (id: string) => { let col = gapTracks.get(id); if (!col) { col = document.createElement('col'); col.style.width = laneGap + 'px'; gapTracks.set(id, col); } return col; };
   const gapCell = (key: string, tag: 'td' | 'th' = 'td') => { let cell = gapCells.get(key); if (!cell) { cell = document.createElement(tag); cell.setAttribute(LANE.gap, ''); cell.setAttribute('aria-hidden', 'true'); gapCells.set(key, cell); } return cell; };
   interface UnitHeading { row: HTMLTableRowElement; cell: HTMLTableCellElement; unit: NonNullable<Row['unit']>; controls?: { refresh(): void; dispose(): void }; gone?: boolean }
   const unitHeadings = new Map<string, UnitHeading>();
@@ -131,6 +137,10 @@ export async function createGrid(options: GridOptions) {
   const shownRows = () => searchRows ? rows.filter(row => row.kind === 'master' || searchRows!.has(row.id)) : rows;
   /** Each channel's number, which it keeps while Rows hides others. */
   const rowNumbers = () => { let number = 0; return new Map(rows.filter(row => row.kind !== 'master').map(row => [row.id, ++number])); };
+  /** The sections whose lane has a Master row on the open sheet. With channels in columns there are no lanes, so none. */
+  const mastered = (): readonly string[] => kind === 'channels' && !flipped() ? view().master ?? [] : [];
+  /** Whether the Master row edits a setting: its section's lane has its Master switch on. */
+  const masterEdits = (field: Field | undefined): field is Field => !!field && field.scope === scope && mastered().includes(field.group);
   const ticked = () => new Set(masterSelection(store.shown));
   const editedRows = () => masterRows(store.shown, observed());
   const tickable = () => rows.filter(row => row.kind === 'channel');
@@ -178,7 +188,8 @@ export async function createGrid(options: GridOptions) {
       if (id === 'master-tick') return { value: String(tickable().length > 0 && tickable().every(item => ticked().has(item.id))).toUpperCase(), kind: 'boolean', readOnly: !tickable().length };
       if (id === 'row-unit') return { value: 'Master', readOnly: true };
       if (id === 'row-label') return { value: editedRows().length + ' of ' + tickable().length, readOnly: true };
-      return field && field.scope === scope ? masterCell(field) : { value: '', readOnly: true };
+      // A lane whose Master switch is off shows nothing in the Master row.
+      return masterEdits(field) ? masterCell(field) : { value: '', readOnly: true };
     }
     const unit = row.unit!, about = unitObservation(observed(), unit);
     // A name cleared here shows nothing, not Hubble's dash (decision 38); so does a channel's, and the unit's beside it.
@@ -211,7 +222,7 @@ export async function createGrid(options: GridOptions) {
     if (invalid) return { ...cell, value: invalid.edit.value, invalid: invalid.message };
     if (id === 'row-label' || (id === 'row-unit' && row.kind === 'master')) return { ...cell, identifies: true };
     const definition = id === 'unit-name' ? nameField : fieldById.get(id);
-    if (row.kind === 'master') return definition && id !== 'unit-name' && editedRows().some(target => waitingValue(target, definition.id)) ? { ...cell, notSent: true } : cell;
+    if (row.kind === 'master') return masterEdits(definition) && editedRows().some(target => waitingValue(target, definition.id)) ? { ...cell, notSent: true } : cell;
     const unit = row.unit; if (!unit) return cell;
     const state = unitState(unit), name = unitCalled(unit);
     if (id === 'row-signal' || id === 'connection-status') {
@@ -385,11 +396,11 @@ export async function createGrid(options: GridOptions) {
   function layout(next: View) { store.submit(viewChange(store.shown, next, store.sheet !== null)); }
   function groupDescriptor(id: string): SpreadsheetColumnGroup {
     const group = groupById.get(id)!;
-    // The first settings section stands apart from the columns that name the row; the rest join it. Its footer counts what waits.
-    const first = shownGroups()[0] === id;
+    // Every section stands apart as a lane of its own. Its footer counts what it holds and what waits, and on a settings
+    // sheet its header has the switch for its Master row (Hubble's lane toggle).
     // A section whose every column is hidden shows none, open or not: Hubble draws it as its header alone (module-spreadsheet-empty-lanes-v1).
     const empty = !shownFields().some(f => f.group === id);
-    return { id, label: group.label, columns: fieldsOfGroup(id).map(f => ({ id: f.id, label: f.label, fill: 'copy' })), expanded: !!view().expanded[id], collapsedColumnIds: view().collapsed[id] ?? group.collapsed, ...(laned() ? { separate: first, ...(empty ? { empty } : {}), ...(first ? { footer: waitingFooter() } : {}) } : {}) };
+    return { id, label: group.label, columns: fieldsOfGroup(id).map(f => ({ id: f.id, label: f.label, fill: 'copy' })), expanded: !!view().expanded[id], collapsedColumnIds: view().collapsed[id] ?? group.collapsed, ...(laned() ? { separate: true, ...(empty ? { empty } : {}), footer: waitingFooter(id), ...(kind === 'channels' ? { toggle: { checked: mastered().includes(id), label: 'Master row for ' + group.label } } : {}) } : {}) };
   }
   /** The lane over the columns that name each row. It has nothing to hide, so Hubble gives it no collapse box. */
   function identityDescriptor(): SpreadsheetColumnGroup {
@@ -398,17 +409,17 @@ export async function createGrid(options: GridOptions) {
     // No offline count here: each unit's own lane heading and Connection cell say it, as in the installed module (owner decision 15).
     return { id: identityLaneId, label: kind === 'setup' ? 'FS-HDR' : 'Channel', ...(kind === 'setup' ? {} : { subLabel: count + ' on ' + plural(units, 'unit') }), columns: meta.map(m => ({ id: m.id, label: m.label })), expanded: true, collapsedColumnIds: meta.map(m => m.id), footer: { text: count } };
   }
-  /** What this tab has changed that its units do not have yet, and how much of it waits for a unit to connect. */
-  function waitingFooter(): { text: string; warning?: string } {
+  /** What a section's lane shows, or what it has changed that its units do not have yet and how much of that waits for a unit to connect. */
+  function waitingFooter(groupId: string): { text: string; warning?: string } {
     let count = 0, held = 0; const names = new Set<string>();
     for (const row of rows) {
       if (row.kind === 'master' || !row.unit) continue;
       for (const field of stagedFields(store.shown, row.id)) {
-        if (field.scope !== scope || !waitingValue(row, field.id)) continue;
+        if (field.scope !== scope || field.group !== groupId || !waitingValue(row, field.id)) continue;
         count++; if (!live(row)) { held++; names.add(unitCalled(row.unit)); }
       }
     }
-    return { text: count ? plural(count, 'change') + ' not sent' : 'Nothing waiting to send', ...(held ? { warning: held + ' waiting for ' + (names.size === 1 ? [...names][0] : names.size + ' units') } : {}) };
+    return { text: count ? plural(count, 'change') + ' not sent' : plural(shownFields().filter(f => f.group === groupId).length, 'setting') + (mastered().includes(groupId) ? ' · Master row' : ''), ...(held ? { warning: held + ' waiting for ' + (names.size === 1 ? [...names][0] : names.size + ' units') } : {}) };
   }
   /** The line over a unit's rows: its name, its address, and its state in words. */
   function unitHeading(unit: NonNullable<Row['unit']>): SpreadsheetLaneHeading {
@@ -454,7 +465,8 @@ export async function createGrid(options: GridOptions) {
   function orderNodes(parent: HTMLElement, nodes: HTMLElement[]) { for (let i = 0; i < nodes.length; i++) if (parent.children[i] !== nodes[i]) parent.insertBefore(nodes[i]!, parent.children[i] ?? null); }
   function place(parent: HTMLElement, nodes: HTMLElement[]) { orderNodes(parent, nodes); while (parent.children.length > nodes.length) parent.lastElementChild!.remove(); }
   const corner = document.createElement('th'); corner.rowSpan = 2; corner.setAttribute(SHEET.corner, ''); pin(corner, 0); freeze(corner, 0); corner.setAttribute('aria-label', 'Rows'); groupRow.append(corner);
-  const metaHeads = meta.map(m => { const th = document.createElement('th'); th.textContent = m.label; th.rowSpan = 2; th.scope = 'col'; th.dataset.columnId = m.id; th.setAttribute(SHEET.columnHeading, ''); th.dataset.hubbleColumn = m.id; groupRow.append(th); return th; });
+  const metaHeads = allMeta.map(m => { const th = document.createElement('th'); th.textContent = m.label; th.rowSpan = 2; th.scope = 'col'; th.dataset.columnId = m.id; th.setAttribute(SHEET.columnHeading, ''); th.dataset.hubbleColumn = m.id; groupRow.append(th); return th; });
+  const metaHeadById = new Map(allMeta.map((m, index) => [m.id, metaHeads[index]!])), metaHead = (id: string) => metaHeadById.get(id)!;
   const gutter = document.createElement('col'); gutter.style.width = numberWidth + 'px'; tracks.prepend(gutter);
   // Columns, headers and cells for a setting are only made once that setting is shown, so hundreds of unused ones cost nothing.
   const trackFor = (id: string) => { let col = trackMap.get(id); if (!col) trackMap.set(id, col = document.createElement('col')); return col; };
@@ -471,7 +483,7 @@ export async function createGrid(options: GridOptions) {
     placeholders.set(group.id, { track, header, cells: new Map() });
     const row = document.createElement('tr'), filler = document.createElement('td'); filler.setAttribute('aria-hidden', 'true'); sectionRows.set(group.id, { row, filler });
   }
-  for (const m of meta) { const row = document.createElement('tr'); row.dataset.settingId = m.id; identityRows.set(m.id, row); }
+  for (const m of allMeta) { const row = document.createElement('tr'); row.dataset.settingId = m.id; identityRows.set(m.id, row); }
   function settingRow(id: string) { let row = settingRows.get(id); if (!row) { row = document.createElement('tr'); row.dataset.settingId = id; settingRows.set(id, row); } return row; }
 
   /** Turns what the shared controls hand over into plan edits: the Master row fans out, a name is also staged for the unit, numbers are checked. */
@@ -520,7 +532,7 @@ export async function createGrid(options: GridOptions) {
         const on = edit.value === 'TRUE';
         for (const target of row.kind === 'master' ? tickable() : [row]) if (on) selection.add(target.id); else selection.delete(target.id);
       } else if (row.kind === 'master') {
-        if (field) for (const target of editedRows()) if (!fieldCell(target, field).readOnly) stage(target, field, edit.value);
+        if (masterEdits(field)) for (const target of editedRows()) if (!fieldCell(target, field).readOnly) stage(target, field, edit.value);
       } else if (edit.columnId === 'unit-simulated' && row.unit) {
         const on = edit.value === 'TRUE', unit = row.unit;
         add(row.id, 'unit-simulated', on ? 'TRUE' : 'FALSE');
@@ -543,7 +555,7 @@ export async function createGrid(options: GridOptions) {
       } else if (field) stage(row, field, edit.value, expected);
       else add(row.id, edit.columnId, edit.value, expected);
     }
-    if (selection) { const before = masterSelection(store.shown), next = [...selection]; if (next.length !== before.length || next.some(id => !before.includes(id))) store.submit({ kind: 'master', selected: next, expected: before }, false); }
+    if (selection) { const before = masterSelection(store.shown), next = [...selection]; if (next.length !== before.length || next.some(id => !before.includes(id))) store.submit(masterChange(store.shown, next), false); }
     if (!changes.length) return !refused;
     // A new address or the Simulated tick puts another unit on a row: its blank names give way to that unit's (decision 45).
     const accepted = store.submit({ kind: 'edit', edits: anotherUnitEdits(store.shown, changes) });
@@ -596,7 +608,12 @@ export async function createGrid(options: GridOptions) {
       root: groupHeaders.get(group.id)!.firstElementChild as HTMLElement,
       footer: footOf(group.id).slot,
       getGroup: () => groupDescriptor(group.id),
-      onChange(next) { const v = clone(view()); v.expanded[group.id] = next.expanded; v.collapsed[group.id] = [...next.collapsedColumnIds]; v.fields[group.id] = next.columns.map(c => c.id); layout(v); },
+      onChange(next) {
+        const v = clone(view()); v.expanded[group.id] = next.expanded; v.collapsed[group.id] = [...next.collapsedColumnIds]; v.fields[group.id] = next.columns.map(c => c.id);
+        // The switch in the lane's header: this section's Master row, on or off, saved with the sheet's layout.
+        const on = next.toggle?.checked;
+        layout(kind === 'channels' && on !== undefined && on !== mastered().includes(group.id) ? withMasterGroup(v, group.id, on) : v);
+      },
       onError: error => options.onError(error.message),
     }); groupControls.set(group.id, header); controlsToDispose.push(header);
   }
@@ -678,9 +695,9 @@ export async function createGrid(options: GridOptions) {
   // The host draws these handles on a layer above the sheet and knows nothing of frozen cells,
   // so one whose edge has scrolled underneath them has to drop out.
   function handleIsExposed({ axis, header }: { axis: 'row' | 'column'; header: HTMLElement }) {
-    if (header === numberCorner || metaHeads.includes(header as HTMLTableCellElement) || meta.some(m => labelHeads.get(m.id) === header)) return true;
+    if (header === numberCorner || metaHeads.includes(header as HTMLTableCellElement) || allMeta.some(m => labelHeads.get(m.id) === header)) return true;
     const box = header.getBoundingClientRect(), lastMeta = meta[meta.length - 1]!;
-    if (axis === 'column') return box.right > (flipped() ? numberCorner : metaHeads[meta.length - 1]!).getBoundingClientRect().right + 1;
+    if (axis === 'column') return box.right > (flipped() ? numberCorner : metaHead(lastMeta.id)).getBoundingClientRect().right + 1;
     return box.bottom > (flipped() ? labelHead(lastMeta.id) : corner).getBoundingClientRect().bottom + 1;
   }
   resize = await mountSpreadsheetResize({
@@ -692,7 +709,7 @@ export async function createGrid(options: GridOptions) {
       ...rows.map(row => ({ id: row.id, label: rowName(row), axis: 'column' as const, header: numberHeads.get(row.id)!, size: view().cameraWidths?.[row.id] ?? defaultChannelWidth, min: 96, max: 800 })),
       ...columnsNow().map(c => ({ id: c.id, label: c.label, axis: 'row' as const, header: labelHead(c.id), size: Math.max(rowHeight, view().settingHeights?.[c.id] ?? rowHeight), min: rowHeight, max: 200 })),
     ] : [
-      ...meta.filter(m => m.resizable).map(m => ({ id: m.id, label: m.label, axis: 'column' as const, header: metaHeads[meta.indexOf(m)]!, size: view().widths[m.id] ?? m.width, min: 96, max: 800 })),
+      ...meta.filter(m => m.resizable).map(m => ({ id: m.id, label: m.label, axis: 'column' as const, header: metaHead(m.id), size: view().widths[m.id] ?? m.width, min: 96, max: 800 })),
       ...shownFields().map(f => ({ id: f.id, label: f.label, axis: 'column' as const, header: fieldHeader(f), size: view().widths[f.id] ?? f.width, min: 96, max: 800 })),
       ...rows.filter(row => row.kind !== 'master').map(row => ({ id: row.id, label: rowName(row), axis: 'row' as const, header: rowNodes.get(row.id)!.cells[0] as HTMLElement, size: Math.max(rowHeight, view().rowHeights[row.id] ?? rowHeight), min: rowHeight, max: 200 })),
     ])(controls.metrics().rowHeight).filter(handleIsExposed),
@@ -739,28 +756,27 @@ export async function createGrid(options: GridOptions) {
   }
   /** Channels in rows: lanes. A lane over the columns that name each row, a gap of bare sheet, then a lane for each section. */
   function layoutRows() {
-    const visible = shownFields(), groupOrder = shownGroups(), gap = groupOrder.length > 0;
+    const visible = shownFields(), groupOrder = shownGroups();
     const inGroup = (id: string) => visible.filter(f => f.group === id), isEmpty = (id: string) => !inGroup(id).length;
-    place(tracks, [gutter, ...meta.map(m => trackFor(m.id)), ...(gap ? [gapTrack] : []), ...groupOrder.flatMap(id => isEmpty(id) ? [placeholders.get(id)!.track] : inGroup(id).map(f => trackFor(f.id)))]);
+    place(tracks, [gutter, ...meta.map(m => trackFor(m.id)), ...groupOrder.flatMap(id => [gapTrack(id), ...(isEmpty(id) ? [placeholders.get(id)!.track] : inGroup(id).map(f => trackFor(f.id)))])]);
     place(head, [groupRow, fieldRow]);
-    const fieldHeads = groupOrder.flatMap(id => isEmpty(id) ? [placeholders.get(id)!.header] : inGroup(id).map(f => fieldHeader(f)));
     // The names of the row's own columns sit beside the setting names, under a lane header of their own.
-    place(groupRow, [corner, identityHead, ...(gap ? [gapCell('head', 'th')] : []), ...groupOrder.map(id => groupHeaders.get(id)!)]);
-    place(fieldRow, [...metaHeads, ...(gap ? [gapCell('names', 'th')] : []), ...fieldHeads]);
+    place(groupRow, [corner, identityHead, ...groupOrder.flatMap(id => [gapCell('head:' + id, 'th'), groupHeaders.get(id)!])]);
+    place(fieldRow, [...meta.map(m => metaHead(m.id)), ...groupOrder.flatMap(id => [gapCell('names:' + id, 'th'), ...(isEmpty(id) ? [placeholders.get(id)!.header] : inGroup(id).map(f => fieldHeader(f)))])]);
     identityHead.colSpan = meta.length;
-    // Where each cell is in its lane, for Hubble to draw the planes, the corners and the divider between joined sections.
+    // Where each cell is in its lane, for Hubble to draw the planes and the corners.
     const mark = (cell: HTMLElement, words: string) => cell.setAttribute(LANE.cell, words);
     const words = new Map<string, string>();
     mark(identityHead, spreadsheetLaneCell({ column: 0, columns: 1, top: true }));
-    for (const [i, m] of meta.entries()) { words.set(m.id, spreadsheetLaneCell({ column: i, columns: meta.length })); mark(metaHeads[i]!, words.get(m.id)!); }
-    for (const [g, id] of groupOrder.entries()) {
-      const list = inGroup(id), joined = g > 0, joinedAfter = g < groupOrder.length - 1;
-      mark(groupHeaders.get(id)!, spreadsheetLaneCell({ column: 0, columns: 1, top: true, joined, joinedAfter }));
-      words.set('group:' + id, spreadsheetLaneCell({ column: 0, columns: 1, joined, joinedAfter }));
+    for (const [i, m] of meta.entries()) { words.set(m.id, spreadsheetLaneCell({ column: i, columns: meta.length })); mark(metaHead(m.id), words.get(m.id)!); }
+    for (const id of groupOrder) {
+      const list = inGroup(id);
+      mark(groupHeaders.get(id)!, spreadsheetLaneCell({ column: 0, columns: 1, top: true }));
+      words.set('group:' + id, spreadsheetLaneCell({ column: 0, columns: 1 }));
       if (isEmpty(id)) mark(placeholders.get(id)!.header, words.get('group:' + id)!);
-      for (const [i, f] of list.entries()) { words.set(f.id, spreadsheetLaneCell({ column: i, columns: list.length, joined, joinedAfter })); mark(fieldHeader(f), words.get(f.id)!); }
+      for (const [i, f] of list.entries()) { words.set(f.id, spreadsheetLaneCell({ column: i, columns: list.length })); mark(fieldHeader(f), words.get(f.id)!); }
     }
-    let width = numberWidth + (gap ? laneGap : 0), offset = numberWidth;
+    let width = numberWidth + groupOrder.length * laneGap, offset = numberWidth;
     const lefts = new Map<string, number>();
     for (const m of meta) {
       const w = view().widths[m.id] ?? m.width;
@@ -768,6 +784,16 @@ export async function createGrid(options: GridOptions) {
       lefts.set(m.id, offset); offset += w; width += w;
     }
     for (const field of visible) { const w = view().widths[field.id] ?? field.width; trackFor(field.id).style.width = w + 'px'; width += w; }
+    // A lane is never narrower than its header needs for the collapse box, the section's name, "+N columns" and, on a
+    // settings sheet, the Master switch: its last column takes up the difference, on screen only. A one-column lane cut
+    // its name to a letter ("I…" for Input) once the switch stood beside it.
+    for (const id of groupOrder) {
+      const list = inGroup(id); if (!list.length) continue;
+      const total = list.reduce((sum, f) => sum + (view().widths[f.id] ?? f.width), 0), hidden = fieldsOfGroup(id).length - list.length;
+      const needed = 56 + Math.ceil(groupById.get(id)!.label.length * 7.5) + (kind === 'channels' ? 40 : 0) + (hidden ? 96 : 0);
+      if (total >= needed) continue;
+      const last = list[list.length - 1]!; trackFor(last.id).style.width = (view().widths[last.id] ?? last.width) + needed - total + 'px'; width += needed - total;
+    }
     for (const id of groupOrder) {
       const th = groupHeaders.get(id)!, placeholder = placeholders.get(id)!, group = groupById.get(id)!;
       th.scope = 'colgroup'; th.hidden = false; th.colSpan = Math.max(1, inGroup(id).length);
@@ -783,10 +809,10 @@ export async function createGrid(options: GridOptions) {
     freeze(identityHead, numberWidth, true);
     const namesTop = groupRow.offsetHeight;
     for (const cell of fieldRow.cells) pin(cell, namesTop);
-    for (const [i, m] of meta.entries()) frozenAt(m.id, metaHeads[i]!);
+    for (const m of meta) frozenAt(m.id, metaHead(m.id));
     const onScreen = shownRows(), numbers = rowNumbers();
     // A line of bare sheet over each unit's rows says which unit they are and how it is.
-    const span = meta.length + (gap ? 1 : 0) + groupOrder.reduce((total, id) => total + Math.max(1, inGroup(id).length), 0);
+    const span = meta.length + groupOrder.reduce((total, id) => total + 1 + Math.max(1, inGroup(id).length), 0);
     const bodyRows: HTMLElement[] = [], headed = new Set<string>();
     for (const row of onScreen) {
       if (kind !== 'setup' && row.unit && !headed.has(row.unit.id)) { headed.add(row.unit.id); bodyRows.push(headingRow(row.unit, span)); }
@@ -799,7 +825,7 @@ export async function createGrid(options: GridOptions) {
       const tr = rowNodes.get(row.id)!, first = tr.cells[0] as HTMLTableCellElement;
       tr.style.height = ownHeight(view().rowHeights[row.id]); first.textContent = row.kind === 'master' ? 'All' : String(numbers.get(row.id));
       first.setAttribute('aria-label', rowName(row));
-      place(tr, [first, ...meta.map(m => cellFor(row.id, m.id)), ...(gap ? [gapCell(row.id)] : []), ...groupOrder.flatMap(id => isEmpty(id) ? [placeholders.get(id)!.cells.get(row.id)!] : inGroup(id).map(f => cellFor(row.id, f.id)))]);
+      place(tr, [first, ...meta.map(m => cellFor(row.id, m.id)), ...groupOrder.flatMap(id => [gapCell(row.id + '/gap/' + id), ...(isEmpty(id) ? [placeholders.get(id)!.cells.get(row.id)!] : inGroup(id).map(f => cellFor(row.id, f.id)))])]);
       for (const m of meta) { const cell = cellFor(row.id, m.id); frozenAt(m.id, cell); mark(cell, words.get(m.id)!); }
       for (const id of groupOrder) { if (isEmpty(id)) mark(placeholders.get(id)!.cells.get(row.id)!, words.get('group:' + id)!); else for (const f of inGroup(id)) { const cell = cellFor(row.id, f.id); unfreeze(cell); mark(cell, words.get(f.id)!); } }
       // The Master row stays under the headings while the channels scroll beneath it.
@@ -809,8 +835,8 @@ export async function createGrid(options: GridOptions) {
     foot.hidden = false;
     const identityFoot = footOf(identityLaneId).cell; identityFoot.colSpan = meta.length; freeze(identityFoot, numberWidth, true);
     mark(identityFoot, spreadsheetLaneCell({ column: 0, columns: 1, bottom: true }));
-    place(footRow, [footCorner, identityFoot, ...(gap ? [gapCell('foot')] : []), ...groupOrder.map(id => footOf(id).cell)]);
-    for (const [g, id] of groupOrder.entries()) { const cell = footOf(id).cell; cell.colSpan = Math.max(1, inGroup(id).length); mark(cell, spreadsheetLaneCell({ column: 0, columns: 1, bottom: true, joined: g > 0, joinedAfter: g < groupOrder.length - 1 })); }
+    place(footRow, [footCorner, identityFoot, ...groupOrder.flatMap(id => [gapCell('foot:' + id), footOf(id).cell])]);
+    for (const id of groupOrder) { const cell = footOf(id).cell; cell.colSpan = Math.max(1, inGroup(id).length); mark(cell, spreadsheetLaneCell({ column: 0, columns: 1, bottom: true })); }
     groupControls.get(identityLaneId)?.refresh();
   }
   /** Channels in columns: one table with the setting names down the left, and no lanes. */
@@ -873,11 +899,15 @@ export async function createGrid(options: GridOptions) {
     const flip = flipped();
     table.dataset.orientation = flip ? 'columns' : 'rows';
     table.toggleAttribute(LANE.grid, laned());
-    rows = rowsFor(store.shown, observed(), kind); rowById = new Map(rows.map(row => [row.id, row]));
+    // The Master row and its ticks show while a lane on screen has its Master switch on.
+    masterShown = shownGroups().some(id => mastered().includes(id));
+    meta = allMeta.filter(m => m.id !== 'master-tick' || masterShown);
+    rows = [...(masterShown ? [masterRow] : []), ...rowsFor(store.shown, observed(), kind)]; rowById = new Map(rows.map(row => [row.id, row]));
     for (const [id, element] of rowNodes) if (!rowById.has(id)) {
       element.remove(); rowNodes.delete(id);
       for (const [key, cell] of cells) if (cell.dataset.rowId === id) { dropSlider(key); cell.remove(); cells.delete(key); }
       for (const placeholder of placeholders.values()) placeholder.cells.delete(id);
+      for (const [key, gap] of gapCells) if (key.startsWith(id + '/gap/')) { gap.remove(); gapCells.delete(key); }
       channelTracks.get(id)?.remove(); channelTracks.delete(id); numberHeads.get(id)?.remove(); numberHeads.delete(id);
     }
     for (const row of rows) ensureRow(row);
@@ -885,7 +915,7 @@ export async function createGrid(options: GridOptions) {
     const visible = shownFields(), columnIds = [...meta.map(m => m.id), ...visible.map(f => f.id)], selection = ticked();
     for (const row of shownRows()) {
       const current = seen(row), online = live(row);
-      rowNodes.get(row.id)!.dataset.selected = String(row.kind === 'channel' && selection.has(row.id));
+      rowNodes.get(row.id)!.dataset.selected = String(masterShown && row.kind === 'channel' && selection.has(row.id));
       for (const id of columnIds) {
         const cell = cellFor(row.id, id), address = { rowId: row.id, columnId: id };
         cell.dataset.hubbleRow = flip ? id : row.id; cell.dataset.hubbleColumn = flip ? row.id : id;
@@ -896,7 +926,7 @@ export async function createGrid(options: GridOptions) {
         // `data-pending` says to the browser checks (tools/qa-*.mjs) which cells wait; Hubble draws the state from getCell.
         let pending = false;
         const known = online || !!current?.planned;
-        if (row.kind === 'master') pending = !!definition && id !== 'unit-name' && editedRows().some(target => { const value = staged(target, definition.id); return !!value && value !== seen(target)?.values[definition.id]; });
+        if (row.kind === 'master') pending = masterEdits(definition) && editedRows().some(target => { const value = staged(target, definition.id); return !!value && value !== seen(target)?.values[definition.id]; });
         else if (definition) { const value = staged(row, definition.id); pending = known && !!value && value !== current?.values[definition.id]; }
         cell.dataset.pending = String(pending);
         if (field?.kind === 'boolean' && !invalid) { if (!cell.firstElementChild?.hasAttribute('data-hubble-boolean')) { const slot = document.createElement('span'); slot.setAttribute('data-hubble-boolean', ''); cell.replaceChildren(slot); } continue; }

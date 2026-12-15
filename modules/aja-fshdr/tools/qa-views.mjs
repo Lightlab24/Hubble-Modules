@@ -1,5 +1,6 @@
-// Owner decisions 28, 38, 39, 43 and 45, through real clicks and keys on the real page: Setup and Master are view pills in the tab
-// row under the header and the settings sheets are worksheet tabs under the sheet; an FS-HDR's name and a channel's name can be
+// The page's tabs, lanes and Master rows (owner, December 14, 2026) and owner decisions 38, 39, 43 and 45, through real clicks and
+// keys on the real page: Setup and the settings sheets are worksheet tabs under the sheet, each section is a lane with its own
+// Master switch, each sheet keeps its own Master selection, and a new sheet is blank; an FS-HDR's name and a channel's name can be
 // cleared to blank and stay blank, wait for a unit that is not live, and give way to the names of another unit put on the row.
 // Runs against tools/preview.ts with two simulated units; nothing reaches a real unit.
 //   PREVIEW_SIMULATED=2 PREVIEW_STATE_MS=300 node --import tsx tools/preview.ts
@@ -19,8 +20,7 @@ const liveUnits = async () => (await state()).published.values.units;
 const check = text => console.log('ok - ' + text);
 const f = page.frameLocator('iframe');
 const frame = async () => (await page.$('iframe')).contentFrame();
-const views = f.getByRole('tablist', { name: 'FS-HDR views' }), worksheets = f.getByRole('tablist', { name: 'Worksheets' });
-const pill = name => views.getByRole('tab', { name: new RegExp('^' + name) });
+const worksheets = f.getByRole('tablist', { name: 'Worksheets' });
 const sheetTab = name => worksheets.getByRole('tab', { name: new RegExp('^' + name) });
 const cell = (row, column) => f.locator(`.sheet-scroll:not([hidden]) td[data-hubble-row="${row}"][data-hubble-column="${column}"]`);
 const failureToast = f.locator('[data-hubble-toast=card][data-tone=failure]');
@@ -55,99 +55,80 @@ try {
   await loaded();
 
   if (only !== 'names') {
-    // The tab row under the header holds Setup and Master as one pill group; the plan opens on Setup.
-    await expect(views.getByRole('tab')).toHaveCount(2);
-    await expect(pill('Setup')).toHaveAttribute('aria-selected', 'true'); await expect(pill('Master')).toHaveAttribute('aria-selected', 'false');
-    await expect(pill('Setup')).toHaveAttribute('aria-label', 'Setup, 2'); await expect(pill('Master')).toHaveAttribute('aria-label', 'Master, 8');
-    const rows = await (await frame()).evaluate(() => ['[data-hubble-page-header]', '#view-tabs', '#toolbar'].map(selector => Math.round(document.querySelector(selector).getBoundingClientRect().top)));
-    assert.ok(rows[0] < rows[1] && rows[1] < rows[2], 'the pills sit between the header and the toolbar: ' + rows);
-    check('Setup and Master are pills in the tab row under the header, with Setup open and their counts');
-    // Each pill controls its view's panel, which its pill names, as the skill's view tabs have it.
-    for (const name of ['Setup', 'Master']) {
-      const id = await pill(name).getAttribute('id'), panel = f.locator('#viewport-' + name.toLowerCase());
-      assert.ok(id, name + '’s pill has an id');
-      await expect(pill(name)).toHaveAttribute('aria-controls', 'viewport-' + name.toLowerCase());
-      await expect(panel).toHaveAttribute('role', 'tabpanel'); await expect(panel).toHaveAttribute('aria-labelledby', id);
-    }
-    await expect(f.getByRole('tabpanel', { name: /^Setup/ })).toBeVisible();
-    check('each pill controls its view’s tab panel, which the pill names');
-    // The bar under the sheet keeps + and the settings sheets, none chosen while Setup is open.
-    await expect(worksheets.getByRole('tab')).toHaveCount(1);
-    await expect(sheetTab('HDR')).toHaveAttribute('aria-selected', 'false');
-    await expect(worksheets.getByRole('tab', { name: /^(Setup|Master)/ })).toHaveCount(0);
-    await expect(f.getByRole('button', { name: 'Add sheet' })).toBeVisible();
-    check('the worksheet bar holds + and HDR only, with no worksheet chosen while Setup is open');
+    // Setup and the settings sheets are all worksheet tabs under the sheet, Setup first. There are no pills and no Master tab.
+    await expect(f.locator('#view-tabs')).toHaveCount(0);
+    await expect(worksheets.getByRole('tab')).toHaveCount(2);
+    await expect(sheetTab('Setup')).toHaveAttribute('aria-selected', 'true'); await expect(f.locator('#viewport-setup')).toBeVisible();
+    assert.equal((await state()).document.sheets.map(sheet => sheet.name).join(), 'Setup,HDR');
+    check('Setup is the first worksheet tab, open, beside the settings sheet');
     await shot('views-setup');
 
-    // A press on Master opens Master, lit in the frame after the press.
-    const toMaster = await framesTo('click', () => document.querySelector('[data-hubble-key="view-master"]')?.getAttribute('aria-selected') === 'true' && !document.getElementById('viewport-master').hidden && getComputedStyle(document.querySelector('[data-hubble-key="view-master"]')).backgroundColor !== getComputedStyle(document.querySelector('[data-hubble-key="view-setup"]')).backgroundColor, () => pill('Master').click());
-    await expect(pill('Master')).toHaveAttribute('aria-selected', 'true'); await expect(pill('Setup')).toHaveAttribute('aria-selected', 'false');
-    await expect(f.locator('#viewport-master')).toBeVisible(); await expect(f.locator('#master-summary')).toBeVisible();
-    await expect(f.getByRole('tabpanel', { name: /^Master/ })).toBeVisible();
-    await expect.poll(async () => (await state()).document.activeSheetId).toBe('master');
-    check(`a press on Master opens the Master sheet and lights its pill (${toMaster.ms} ms, ${toMaster.frames} frame(s) from the click), and the plan saves it`);
+    // A press on HDR opens it, drawn in the frame after the press, and the plan saves it.
+    const toHdr = await framesTo('click', () => !document.getElementById('viewport-channels').hidden && document.getElementById('viewport-setup').hidden, () => sheetTab('HDR').click());
+    await expect.poll(async () => (await state()).document.activeSheetId).toBe('hdr');
+    check(`a press on HDR opens the sheet (${toHdr.ms} ms, ${toHdr.frames} frame(s) from the click), and the plan saves it`);
 
-    // A press on HDR opens it: HDR is chosen in the bar and neither pill is.
-    await sheetTab('HDR').click();
-    await expect(sheetTab('HDR')).toHaveAttribute('aria-selected', 'true');
-    await expect(pill('Setup')).toHaveAttribute('aria-selected', 'false'); await expect(pill('Master')).toHaveAttribute('aria-selected', 'false');
-    await expect(f.locator('#viewport-channels')).toBeVisible();
-    const lit = await (await frame()).evaluate(() => [...document.querySelectorAll('#view-tabs [role=tab]')].map(tab => getComputedStyle(tab).backgroundColor));
-    assert.equal(lit[0], lit[1], 'no pill is lit while a settings sheet is open');
-    check('with HDR open no pill is chosen or lit');
-    await shot('views-hdr');
+    // Each section is a lane of its own, with a gap of bare sheet before it. No lane has a Master row yet.
+    const grid = f.locator('#grid-channels'), lanes = grid.locator('thead th.setting-group'), masterRow = grid.locator('tr.master-row');
+    await expect(lanes).toHaveCount(3);
+    await expect(grid.locator('tbody tr[data-row-id="sim-1#1"] [data-hubble-lane-gap]')).toHaveCount(3);
+    await expect(masterRow).toHaveCount(0); await expect(f.locator('#master-tools')).toBeHidden();
+    await expect(grid.locator('thead th[data-column-id="master-tick"]')).toHaveCount(0);
+    check('HDR, Input and Format are three lanes with a gap before each, and no Master row or selection column shows');
 
-    // The keys: Hubble makes the pills one Tab stop; Left and Right move and open, as a click would.
-    await pill('Setup').focus();
-    await page.keyboard.press('ArrowRight');
-    await expect(pill('Master')).toHaveAttribute('aria-selected', 'true'); await expect(pill('Master')).toBeFocused();
-    await page.keyboard.press('ArrowLeft');
-    await expect(pill('Setup')).toHaveAttribute('aria-selected', 'true'); await expect(f.locator('#viewport-setup')).toBeVisible();
-    await expect(pill('Setup')).toHaveAttribute('tabindex', '0'); await expect(pill('Master')).toHaveAttribute('tabindex', '-1');
-    check('Right and Left move between the pills and open them, and the open one is the Tab stop');
+    // The switch in a lane's header: that section's Master row. The row, the selection column and the toolbar's tools appear.
+    const transform = 'Vid#ColorHDRTransform', inputId = await grid.locator('thead th[data-column-id]', { hasText: /^Input$/ }).getAttribute('data-column-id');
+    await f.getByRole('switch', { name: 'Master row for HDR' }).click();
+    await expect(masterRow).toHaveCount(1); await expect(f.locator('#master-tools')).toBeVisible();
+    await expect(f.locator('#master-summary')).toHaveText('Master: 0 of 8 channels');
+    await expect.poll(async () => (await state()).document.view.master).toEqual(['hdr']);
+    await expect(cell('master', transform)).toHaveAttribute('aria-readonly', 'true');
+    for (const row of ['sim-1#1', 'sim-2#3']) await cell(row, 'master-tick').locator('[role=checkbox]').click();
+    await expect(f.locator('#master-summary')).toHaveText('Master: 2 of 8 channels'); await expect(cell('master', 'row-label')).toHaveText('2 of 8');
+    await expect.poll(async () => (await state()).document.masters).toEqual({ hdr: ['sim-1#1', 'sim-2#3'] });
+    // One edit in the lane's Master row is staged on the selected channels and no other.
+    await cell('master', transform).click(); await page.keyboard.press('Enter'); await f.getByRole('option', { name: 'Colorfront Engine-TV', exact: true }).click();
+    for (const row of ['sim-1#1', 'sim-2#3']) { await expect(cell(row, transform)).toHaveText('Colorfront Engine-TV'); await expect(cell(row, transform)).toHaveAttribute('data-pending', 'true'); }
+    await expect(cell('sim-1#2', transform)).toHaveAttribute('data-pending', 'false');
+    await expect(f.locator('#pending-count')).toHaveText('2');
+    // A lane whose switch is off shows nothing in the Master row and takes nothing.
+    await expect(cell('master', inputId)).toHaveAttribute('aria-readonly', 'true'); await expect(cell('master', inputId)).toHaveText('');
+    check('HDR’s switch gives its lane a Master row: two channels are selected, one Master edit is staged on those two, and Input’s lane has no Master cell');
+    await shot('views-master-row');
+    await page.keyboard.press('Meta+z');
+    await expect(cell('sim-1#1', transform)).toHaveAttribute('data-pending', 'false'); await expect(f.locator('#pending-count')).toBeHidden();
 
-    // The open view is saved with the plan, so the page opens on it again.
-    await pill('Master').click();
-    await expect.poll(async () => (await state()).document.activeSheetId).toBe('master');
-    await page.reload(); await loaded();
-    await expect(pill('Master')).toHaveAttribute('aria-selected', 'true'); await expect(f.locator('#viewport-master')).toBeVisible();
-    check('the page opens again on the view the plan has open');
-
-    // + still adds a settings sheet, which opens in the bar. Setup's and Master's names are kept off it by Hubble's sheet name
-    // dialog (the page hands them over as reservedNames): refused under the field, in any case, with the typed name kept and
-    // the dialog open, and no toast.
-    await f.getByRole('button', { name: 'Add sheet' }).click(); await nameField.fill('setup'); await nameField.press('Enter');
-    await expect(refused).toHaveText('This name is reserved on this page.');
-    await expect(nameField).toHaveValue('setup'); await expect(f.getByRole('dialog', { name: 'New sheet' })).toBeVisible();
-    await expect(failureToast).toHaveCount(0);
-    assert.equal((await state()).document.sheets.map(sheet => sheet.name).join(), 'Setup,Master,HDR', 'nothing is added');
-    await nameField.fill('Levels'); await expect(refused).toHaveCount(0); await nameField.press('Enter');
+    // + adds a blank sheet: no column, no Master row, and its own Master selection, which is empty.
+    await f.getByRole('button', { name: 'Add sheet' }).click(); await nameField.fill('Levels'); await nameField.press('Enter');
     await expect(sheetTab('Levels')).toHaveAttribute('aria-selected', 'true');
-    await expect(pill('Master')).toHaveAttribute('aria-selected', 'false');
-    await expect.poll(async () => (await state()).document.sheets.map(sheet => sheet.name).join()).toBe('Setup,Master,HDR,Levels');
-    check('+ adds a settings sheet that opens in the bar; Hubble’s dialog refuses Setup’s name in it with the name kept, and no toast');
-    // Rename, move and remove, from the tab's own menu.
-    await f.getByRole('button', { name: 'Levels options' }).click(); await f.getByRole('menuitem', { name: 'Rename sheet…' }).click();
-    await nameField.fill(' MASTER '); await nameField.press('Enter');
-    await expect(refused).toHaveText('This name is reserved on this page.');
-    await expect(nameField).toHaveValue(' MASTER '); await expect(f.getByRole('dialog', { name: 'Rename sheet' })).toBeVisible();
-    await expect(failureToast).toHaveCount(0);
-    await nameField.fill('Crop'); await nameField.press('Enter');
-    await expect(sheetTab('Crop')).toBeVisible();
-    await f.getByRole('button', { name: 'HDR options' }).click(); await f.getByRole('menuitem', { name: 'Move sheet to end' }).click();
-    await expect.poll(async () => (await state()).document.sheets.map(sheet => sheet.name).join()).toBe('Setup,Master,Crop,HDR');
-    await expect(worksheets.getByRole('tab')).toHaveText([/^Crop/, /^HDR/]);
-    await f.getByRole('button', { name: 'Crop options' }).click(); await f.getByRole('menuitem', { name: 'Remove sheet' }).click();
-    await expect.poll(async () => (await state()).document.sheets.map(sheet => sheet.name).join()).toBe('Setup,Master,HDR');
-    await expect(sheetTab('HDR')).toHaveAttribute('aria-selected', 'true');
-    // The settings sheets are optional beside Setup and Master (minSheets 0): the last one's Remove is on, with no "Keep at
-    // least one sheet". It is removed at the end, once the names half has used HDR.
-    await f.getByRole('button', { name: 'HDR options' }).click();
-    await expect(f.getByRole('menuitem', { name: 'Remove sheet' })).not.toHaveAttribute('aria-disabled', 'true');
-    await expect(f.getByText('Keep at least one sheet')).toHaveCount(0);
-    await page.keyboard.press('Escape');
-    check('a settings sheet renames (Master refused in the dialog), moves to the end and is removed from its tab’s menu; the last one can go too');
-    await pill('Setup').click(); await expect(f.locator('#viewport-setup')).toBeVisible();
+    await expect(lanes).toHaveCount(0); await expect(masterRow).toHaveCount(0); await expect(f.locator('#master-tools')).toBeHidden();
+    await expect.poll(async () => (await state()).document.sheets.map(sheet => sheet.name).join()).toBe('Setup,HDR,Levels');
+    check('a new sheet is blank, with no Master row');
+    await shot('views-blank-sheet');
+
+    // Sync Master selection: on, every sheet takes the open sheet's selection; off, each keeps it as its own.
+    await sheetTab('HDR').click(); await expect(f.locator('#master-summary')).toHaveText('Master: 2 of 8 channels');
+    const sync = f.locator('#master-sync [role=switch]');
+    await sync.click();
+    await expect(f.locator('#master-summary')).toHaveText('Master: 2 of 8 channels · all sheets');
+    await expect.poll(async () => { const plan = (await state()).document; return [plan.masterSync, plan.master]; }).toEqual([true, ['sim-1#1', 'sim-2#3']]);
+    await sync.click();
+    await expect.poll(async () => { const plan = (await state()).document; return [plan.masterSync, Object.values(plan.masters ?? {})]; }).toEqual([false, [['sim-1#1', 'sim-2#3'], ['sim-1#1', 'sim-2#3']]]);
+    check('Sync Master selection shares the open sheet’s selection with every sheet, and off leaves each sheet with it as its own');
+
+    // With channels in columns there are no lanes, so no Master row.
+    await f.locator('#sheet-layout [role=radio]', { hasText: 'In columns' }).click();
+    await expect(grid).toHaveAttribute('data-orientation', 'columns'); await expect(f.locator('#master-tools')).toBeHidden(); await expect(grid.locator('[data-row-id="master"]')).toHaveCount(0);
+    await f.locator('#sheet-layout [role=radio]', { hasText: 'In rows' }).click();
+    await expect(masterRow).toHaveCount(1);
+    check('channels in columns show no Master row, and it is back with channels in rows');
+
+    // A settings sheet is removed from its tab's menu, and Setup opens from the bar.
+    await f.getByRole('button', { name: 'Levels options' }).click(); await f.getByRole('menuitem', { name: 'Remove sheet' }).click();
+    await expect.poll(async () => (await state()).document.sheets.map(sheet => sheet.name).join()).toBe('Setup,HDR');
+    await f.getByRole('switch', { name: 'Master row for HDR' }).click(); await expect(masterRow).toHaveCount(0);
+    await sheetTab('Setup').click(); await expect(f.locator('#viewport-setup')).toBeVisible();
+    check('a settings sheet is removed, HDR’s Master row switches off, and Setup opens from the bar');
   }
 
   if (only !== 'views') {
@@ -428,21 +409,6 @@ try {
     assert.equal((await liveUnits())['sim-2'].name, 'Simulated 2');
     await expect(failureToast).toHaveCount(0); await expect(f.locator('#save-status')).toHaveText('Workspace saved');
     check('Cmd+Z of the Simulated tick brings back the blank name and Ch 1 with the names kept beside them, and they stay blank');
-  }
-
-  if (only !== 'names') {
-    // The last settings sheet goes: the bar keeps only +, a view opens, and + brings a settings sheet back.
-    await f.getByRole('tab', { name: /^HDR/ }).click();
-    await f.getByRole('button', { name: 'HDR options' }).click(); await f.getByRole('menuitem', { name: 'Remove sheet' }).click();
-    await expect.poll(async () => (await state()).document.sheets.map(sheet => sheet.name).join()).toBe('Setup,Master');
-    await expect(worksheets.getByRole('tab')).toHaveCount(0);
-    await expect(f.getByRole('button', { name: 'Add sheet' })).toBeVisible();
-    await expect(pill('Master')).toHaveAttribute('aria-selected', 'true'); await expect(f.locator('#viewport-master')).toBeVisible();
-    await shot('views-no-sheets');
-    await f.getByRole('button', { name: 'Add sheet' }).click(); await nameField.fill('Levels'); await nameField.press('Enter');
-    await expect(sheetTab('Levels')).toHaveAttribute('aria-selected', 'true');
-    await expect.poll(async () => (await state()).document.sheets.map(sheet => sheet.name).join()).toBe('Setup,Master,Levels');
-    check('the last settings sheet is removed, Master opens with only + in the bar, and + adds one again');
   }
 
   await expect(failureToast).toHaveCount(0, { timeout: 8000 });

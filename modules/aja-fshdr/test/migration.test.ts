@@ -11,12 +11,14 @@ const anotherUnitEdits: typeof model.anotherUnitEdits = (...input) => model.anot
 /** A plan as version 1 (the installed module, before the page kit) saved it: each tab's text size and sizes in pixels as drawn. */
 function saved(open: Partial<View>, master: Partial<View> = {}, hdr: Partial<View> = {}): FsDocument {
   const doc = defaultDocument();
+  // Until plan 3 the second tab was Master, a tab of its own kind.
+  doc.sheets.splice(1, 0, { id: 'master', name: 'Master', kind: 'master' as 'channels', orientation: 'rows', view: clone(doc.sheets[1]!.view!) });
   doc.units = [newUnit('unit-1', 'Stage', '10.0.0.21'), newUnit('unit-2', '', '')];
   const v1 = (view: View) => ({ ...view, textSize: 13 });
   doc.view = { ...v1(doc.view), ...open };
   doc.sheets[1]!.view = { ...v1(doc.sheets[1]!.view!), ...master };
   doc.sheets[2]!.view = { ...v1(doc.sheets[2]!.view!), ...hdr };
-  return validateDocument(doc);
+  return doc;
 }
 const migrate = (value: unknown) => migratePlan({ id: 'fshdr-plan', fromVersion: 1, toVersion: PLAN_VERSION, value });
 const sizeOf = (view: View | undefined) => view?.textSize;
@@ -66,7 +68,7 @@ test('every unit, tab and setting keeps its identity, values and order, and the 
   const next = migrate(before);
   assert.deepEqual(before, copy);
   assert.deepEqual(next.units, copy.units);
-  assert.deepEqual(next.sheets.map(sheet => [sheet.id, sheet.name, sheet.kind, sheet.orientation]), copy.sheets.map(sheet => [sheet.id, sheet.name, sheet.kind, sheet.orientation]));
+  assert.deepEqual(next.sheets.map(sheet => [sheet.id, sheet.name, sheet.kind, sheet.orientation]), [['setup', 'Setup', 'setup', 'rows'], ['master', 'Sheet 1', 'channels', 'rows'], ['hdr', 'HDR', 'channels', 'rows']]);
   assert.equal(next.activeSheetId, copy.activeSheetId);
   assert.deepEqual(next.sheets[2]!.view!.hiddenGroups, ['input']);
   assert.equal(next.version, 1);
@@ -75,13 +77,14 @@ test('every unit, tab and setting keeps its identity, values and order, and the 
 
 test('the plan declares the migration, the module runs it, and it refuses a version or a document it does not know', async () => {
   const plan = manifest.documents!.find(document => document.id === 'fshdr-plan')!;
-  assert.deepEqual([plan.version, plan.migrate], [2, true]);
+  assert.deepEqual([plan.version, plan.migrate], [3, true]);
   assert.ok(('requiredFeatures' in manifest.host ? manifest.host.requiredFeatures ?? [] : []).includes('module-document-migrations-v1'));
   const value = ModuleDocumentValueSchema.parse(saved({ textSize: 16 }));
-  assert.deepEqual(await module.migrateDocument!({ id: 'fshdr-plan', fromVersion: 1, toVersion: 2, value }), migrate(saved({ textSize: 16 })));
-  assert.throws(() => migratePlan({ id: 'fshdr-plan', fromVersion: 2, toVersion: 2, value }));
-  assert.throws(() => migratePlan({ id: 'fshdr-plan', fromVersion: 0, toVersion: 2, value }));
-  assert.throws(() => migratePlan({ id: 'setup', fromVersion: 1, toVersion: 2, value }));
+  assert.deepEqual(await module.migrateDocument!({ id: 'fshdr-plan', fromVersion: 1, toVersion: 3, value }), migrate(saved({ textSize: 16 })));
+  assert.throws(() => migratePlan({ id: 'fshdr-plan', fromVersion: 3, toVersion: 3, value }));
+  assert.throws(() => migratePlan({ id: 'fshdr-plan', fromVersion: 1, toVersion: 2, value }));
+  assert.throws(() => migratePlan({ id: 'fshdr-plan', fromVersion: 0, toVersion: 3, value }));
+  assert.throws(() => migratePlan({ id: 'setup', fromVersion: 1, toVersion: 3, value }));
   assert.throws(() => migrate({ version: 1, units: [] }), /can’t be read/);
 });
 
@@ -137,8 +140,8 @@ test('names kept beside blanks export, import and export again unchanged, a plan
   assert.deepEqual(imported, doc);
   assert.deepEqual(imported.units[0]!.cleared, { 'unit-name': 'Stage', ChannelName2: 'Video 2' });
   assert.equal(JSON.stringify(ModuleDocumentValueSchema.parse(imported)), exported);
-  // The plan's version stays 2: an older plan is read as it is, its blank with nothing kept.
-  assert.equal(PLAN_VERSION, 2);
+  // Kept names did not change the plan's version: an older plan is read as it is, its blank with nothing kept.
+  assert.equal(PLAN_VERSION, 3);
   assert.deepEqual(imported.units[1], { id: 'unit-2', values: { 'unit-name': 'Truck', 'unit-host': '', 'unit-allow': 'TRUE', ChannelName1: '' } });
   // A plan moved from version 1 keeps them, and exports the same way.
   const v1 = clone(doc); v1.view = { ...v1.view, textSize: 13 };
@@ -229,7 +232,7 @@ test('blanks marked to follow a new unit’s first name export, import and expor
   const imported = validateDocument(JSON.parse(exported));
   assert.deepEqual(imported, moved);
   assert.equal(JSON.stringify(ModuleDocumentValueSchema.parse(imported)), exported);
-  assert.equal(PLAN_VERSION, 2);
+  assert.equal(PLAN_VERSION, 3);
   // A plan moved from version 1 keeps it, and exports the same way.
   const v1 = clone(moved); v1.view = { ...v1.view, textSize: 13 };
   assert.deepEqual(migrate(v1).units, moved.units);
@@ -252,4 +255,32 @@ test('blanks marked to follow a new unit’s first name export, import and expor
   assert.deepEqual(read.units[0], { id: 'unit-1', values: { 'unit-name': 'Bench', 'unit-host': '10.0.0.31', 'unit-allow': 'TRUE', ChannelName2: '' }, cleared: { ChannelName2: 'CAM 9' } });
   assert.equal(JSON.stringify(earlier), untouched);
   assert.equal(JSON.stringify(ModuleDocumentValueSchema.parse(validateDocument(JSON.parse(JSON.stringify(ModuleDocumentValueSchema.parse(read)))))), JSON.stringify(ModuleDocumentValueSchema.parse(read)));
+});
+
+test('plan 2 to 3: the Master tab becomes Sheet 1 with a Master row over every section and the selection as its own', () => {
+  const before = saved({}, { hiddenGroups: ['format'] }) as FsDocument & { master?: string[] };
+  before.master = ['unit-1#1', 'unit-1#3'];
+  const copy = clone(before);
+  const next = migratePlan({ id: 'fshdr-plan', fromVersion: 2, toVersion: PLAN_VERSION, value: before });
+  assert.deepEqual(before, copy, 'the plan it was read from is not changed');
+  assert.deepEqual(next.sheets.map(sheet => [sheet.id, sheet.name, sheet.kind]), [['setup', 'Setup', 'setup'], ['master', 'Sheet 1', 'channels'], ['hdr', 'HDR', 'channels']]);
+  const sheet1 = next.sheets[1]!.view!;
+  assert.deepEqual(sheet1.master, model.groupsOf('channel').map(group => group.id), 'every section keeps the Master row the tab had');
+  assert.deepEqual(sheet1.hiddenGroups, ['format'], 'its columns are as they were');
+  assert.equal(sheet1.textSize, 13, 'a plan 2 size is not moved again');
+  assert.equal(next.sheets[2]!.view!.master, undefined, 'the other sheets start with no Master row');
+  assert.deepEqual([next.master, next.masters, next.masterSync], [undefined, { master: ['unit-1#1', 'unit-1#3'] }, undefined]);
+  assert.deepEqual(model.masterSelection(applyMutation(next, { kind: 'select-sheet', sheetId: 'master' })), ['unit-1#1', 'unit-1#3']);
+  assert.deepEqual(next.units, copy.units);
+  // Open on Master: the open layout is the one that takes the Master rows.
+  const open = migratePlan({ id: 'fshdr-plan', fromVersion: 2, toVersion: PLAN_VERSION, value: { ...clone(before), activeSheetId: 'master', view: before.sheets[1]!.view!, sheets: before.sheets.map((sheet, index) => index === 1 ? { ...sheet, view: undefined } : index === 0 ? { ...sheet, view: before.view } : sheet) } });
+  assert.equal(open.activeSheetId, 'master'); assert.equal(open.view.master?.length, model.groupsOf('channel').length);
+  // A sheet already named Sheet 1 keeps its name; the old Master tab takes the next free number.
+  const taken = clone(before); taken.sheets[2]!.name = 'sheet 1';
+  assert.equal(migratePlan({ id: 'fshdr-plan', fromVersion: 2, toVersion: PLAN_VERSION, value: taken }).sheets[1]!.name, 'Sheet 2');
+  // From version 1 both moves are made at once.
+  const both = migrate(saved({}, { textSize: 18 }));
+  assert.deepEqual([both.sheets[1]!.name, both.sheets[1]!.view!.textSize, both.sheets[1]!.view!.master?.length], ['Sheet 1', 18, model.groupsOf('channel').length]);
+  // A plan 3 is read as it is.
+  assert.deepEqual(validateDocument(JSON.parse(JSON.stringify(next))), next);
 });

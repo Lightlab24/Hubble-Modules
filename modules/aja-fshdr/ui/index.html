@@ -8,28 +8,30 @@
     <span data-hubble-page-header-icon><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2.5" y="7" width="19" height="10" rx="2"/><path d="M6 12h.01M9.5 12h.01M13 10.5h5M13 13.5h5"/></svg></span>
     <div data-hubble-page-header-words><h1 data-hubble-page-header-title>FS-HDR</h1><span data-hubble-page-header-version id="app-version"></span><span data-hubble-page-header-note>AJA FS-HDR</span></div>
     <span data-hubble-spacer></span>
-    <div class="header-search"><div id="search-setup" data-for="setup"></div><div id="search-master" data-for="master"></div><div id="search-channels" data-for="channels"></div></div>
+    <div class="header-search"><div id="search-setup" data-for="setup"></div><div id="search-channels" data-for="channels"></div></div>
     <span data-hubble-page-header-status><span data-hubble-status id="fleet-status" data-busy>Connecting to workspace</span></span>
     <span data-hubble-page-header-actions id="header-actions"><span id="send-mode" data-hubble-tip="Manual: edits wait in Not sent until you press Send all. Auto send: Enter, Tab or leaving a cell sends that edit to its FS-HDR."></span></span>
   </header>
-  <!-- Setup and Master, the page's views, as Hubble's view tabs (owner decision 28). The settings sheets are worksheet tabs under the sheet. frontend.ts puts the tabs in. -->
-  <nav data-hubble-tabs id="view-tabs" role="tablist" aria-label="FS-HDR views"></nav>
+  <!-- Setup and the settings sheets are all worksheet tabs under the sheet, Setup first (owner, December 14, 2026). -->
   <div data-hubble-strip="toolbar" id="toolbar" role="toolbar" aria-label="FS-HDR controls">
     <div data-hubble-group>
       <button type="button" id="send-all-bar" data-hubble-button="main" data-hubble-key="send-all-bar" data-busy-verb="Sending" disabled><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 12h13M12 6l6 6-6 6"/></svg>Send all</button>
       <button type="button" id="pending-toggle" data-hubble-button="quiet" data-hubble-key="pending-toggle">Not sent <span data-hubble-badge data-tone="not-sent" id="pending-count" hidden>0</span></button>
       <button type="button" id="refresh-units" data-hubble-button="quiet" data-hubble-key="refresh-units" data-busy-verb="Refreshing" disabled><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 3M4 16l2 3a8 8 0 0 0 13-3"/></svg>Refresh all</button>
     </div>
-    <span data-hubble-divider data-for="setup master"></span>
+    <span data-hubble-divider data-for="setup"></span>
     <div data-hubble-group data-for="setup">
       <button type="button" id="add-unit" data-hubble-button="other" data-hubble-key="add-unit">Add FS-HDR</button>
       <label data-hubble-label for="unit-count">FS-HDRs</label>
       <input data-hubble-field data-hubble-key="unit-count" id="unit-count" type="number" min="0" max="40" step="1" autocomplete="off" aria-label="Number of FS-HDRs">
     </div>
-    <div data-hubble-group data-for="master">
+    <!-- The Master selection of the open sheet, shown while one of its lanes has a Master row. -->
+    <span data-hubble-divider id="master-divider" hidden></span>
+    <div data-hubble-group id="master-tools" hidden>
       <span data-hubble-strip-text id="master-summary"></span>
       <button type="button" id="master-all" data-hubble-button="quiet" data-hubble-key="master-all">Select all</button>
       <button type="button" id="master-none" data-hubble-button="quiet" data-hubble-key="master-none">Select none</button>
+      <span id="master-sync" data-hubble-tip="On: every sheet's Master rows edit the same channels. Off: each sheet keeps its own Master selection."></span>
     </div>
     <span data-hubble-spacer></span>
     <div data-hubble-group>
@@ -38,18 +40,17 @@
     </div>
     <!-- Hubble's zoom control for the open tab's sheet: −, the percentage (back to 100%) and +. Each grid has its own. A group
          of its own, so a narrow toolbar wraps it whole. -->
-    <div data-hubble-group><span id="zoom-setup" data-for="setup"></span><span id="zoom-master" data-for="master"></span><span id="zoom-channels" data-for="channels"></span></div>
+    <div data-hubble-group><span id="zoom-setup" data-for="setup"></span><span id="zoom-channels" data-for="channels"></span></div>
     <div data-hubble-group>
       <button type="button" id="expand-all" data-hubble-button="quiet" data-hubble-key="expand-all">Expand all</button>
       <button type="button" id="collapse-all" data-hubble-button="quiet" data-hubble-key="collapse-all">Collapse all</button>
-      <div id="columns-setup" data-for="setup"></div><div id="columns-master" data-for="master"></div><div id="columns-channels" data-for="channels"></div>
+      <div id="columns-setup" data-for="setup"></div><div id="columns-channels" data-for="channels"></div>
       <button type="button" id="details-toggle" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="details-toggle" aria-label="Setting details">ⓘ</button>
     </div>
   </div>
   <main class="work-area" id="work-area" data-hubble-region>
     <div class="sheets" id="sheets" data-hubble-region-content>
-      <div class="sheet-scroll" id="viewport-setup" role="tabpanel" aria-labelledby="view-tab-setup" data-hubble-sheet-scroll><table id="grid-setup" data-hubble-sheet role="grid" aria-label="FS-HDR setup"><colgroup></colgroup></table></div>
-      <div class="sheet-scroll" id="viewport-master" role="tabpanel" aria-labelledby="view-tab-master" data-hubble-sheet-scroll hidden><table id="grid-master" data-hubble-sheet role="grid" aria-label="FS-HDR master control"><colgroup></colgroup></table></div>
+      <div class="sheet-scroll" id="viewport-setup" data-hubble-sheet-scroll><table id="grid-setup" data-hubble-sheet role="grid" aria-label="FS-HDR setup"><colgroup></colgroup></table></div>
       <div class="sheet-scroll" id="viewport-channels" data-hubble-sheet-scroll hidden><table id="grid-channels" data-hubble-sheet role="grid" aria-label="FS-HDR settings"><colgroup></colgroup></table></div>
     </div>
     <div id="loading" data-hubble-state="loading" role="status"><span data-hubble-spinner></span>Connecting to workspace</div>
