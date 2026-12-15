@@ -18,7 +18,7 @@ async function open(page: Page, request: APIRequestContext, reset = true) {
   if (reset) await request.post('/__reset', { data: { sample: true } });
   await page.goto('/');
   const f = ui(page);
-  await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  await expect(f.locator('[data-role="saved-label"]')).toContainText('Sample data');
   await settled(request);
   await expect(setup(f).locator('table[role="grid"]')).toBeVisible();
   return f;
