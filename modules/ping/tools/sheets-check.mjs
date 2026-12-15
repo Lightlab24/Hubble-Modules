@@ -33,7 +33,7 @@ const f = page.frames().find((item) => item !== page.mainFrame());
 await page.waitForTimeout(1200);
 
 const tabs = async () => (await f.evaluate(() => [...document.querySelectorAll("#sheet-tabs [role=tab]")].map((tab) => tab.textContent.trim())));
-const gridNames = async () => f.evaluate(() => [...document.querySelectorAll("#device-grid tbody td[data-column-id=name]")].map((cell) => cell.textContent.trim()));
+const gridNames = async () => f.evaluate(() => [...document.querySelectorAll("#device-grid tbody td[data-column-id=name]:not([data-free])")].map((cell) => cell.textContent.trim()));
 const timelineTop = async () => Math.round((await frame.locator("section.timeline").boundingBox()).y);
 const tab = (name) => frame.getByRole("tab", { name: new RegExp(`^${name}`) });
 async function newSheet(name) {

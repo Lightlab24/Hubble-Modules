@@ -96,11 +96,19 @@ body{color:var(--hubble-text);font:var(--hubble-text-size) var(--hubble-font)}
 .device-grid :is(.lane-head,.lane-foot){padding:0;overflow:clip}
 /* Each lane's name and its strip stay in the window while the list scrolls sideways (ui-grid.ts writes each
    line's width: the part of its lane the window shows), each with the offline count after its words. */
-.device-grid .lane-line{position:sticky;left:34px;display:flex;align-items:center;width:100%;max-width:100%}
+.device-grid .lane-line{position:sticky;left:12px;display:flex;align-items:center;width:100%;max-width:100%}
 .device-grid .lane-slot{flex:1 1 0;min-width:0}
 /* A lane's own menu button, at the end of its name: Ping's commands for the lane (rename, add, move, match, remove). */
 .device-grid .lane-more{flex:none;margin-right:var(--hubble-space-3)}
 .device-grid .lane-more svg{display:block;width:14px;height:14px;fill:currentColor}
+/* Past a lane's last device the sheet is bare (ui-grid.ts); the first such cell holds the lane's strip, on a plane of
+   Ping's own that ends the lane: Hubble's lane colour, its footer's height and its corners. */
+.device-grid td.lane-under{padding:0;vertical-align:top}
+/* + Device, at the end of a lane's strip, at the strip's own small size. */
+.device-grid .lane-add-device{flex:none;margin-right:var(--hubble-space-3);font-size:var(--hubble-sheet-field-name-size)}
+/* + Lane, after the last lane, in line with the lanes' names. */
+.device-grid th.lane-add{padding:0 0 0 var(--hubble-space-3);text-align:left;vertical-align:middle}
+.device-grid [data-hubble-own].lane-foot{height:var(--hubble-lane-footer-height);background:var(--hubble-lane);border-radius:0 0 var(--hubble-radius-surface) var(--hubble-radius-surface)}
 /* Bare sheet under the row numbers, beside the lane's strip, which slides under it. */
 .device-grid .foot-corner{padding:0;background-color:var(--hubble-sheet)}
 /* The strip in each row: Ping's own picture of the device's answers, a canvas in the cell Hubble draws. */

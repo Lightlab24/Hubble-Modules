@@ -17,6 +17,8 @@ import {
   formatMs,
   formatRate,
   insertRows,
+  normalizeValue,
+  validateValue,
   INTERVALS_MS,
   MAX_DEVICES,
   rulesOf,
@@ -33,6 +35,11 @@ import {
   removeRows,
   addSheet,
   addLane,
+  allLanes,
+  keptOf,
+  moveLaneBefore,
+  setLaneCollapsed,
+  setLaneKept,
   laneRows,
   lanesMatch,
   lanesOf,
@@ -497,6 +504,34 @@ try {
     }
   }
 
+  /**
+   * A device typed into the free row under a lane's last device, as a row is typed into the Button
+   * Matrix: it goes at the lane's end with what was typed. Typing an address alone names it "Device N".
+   */
+  function create(pane: Pane, laneId: string, typed: Record<string, string>) {
+    if (store.document.devices.length >= MAX_DEVICES) {
+      report(`Use up to ${MAX_DEVICES} devices.`);
+      return;
+    }
+    const row = pane.shown.newDevice(crypto.randomUUID(), laneId);
+    if (!row) return;
+    const values = { ...row.values };
+    for (const [columnId, text] of Object.entries(typed)) {
+      const value = normalizeValue(columnId, text);
+      const problem = validateValue(columnId, value);
+      // What was typed can't be a device's value: nothing is added, and the reason is said.
+      if (problem) {
+        report(problem);
+        return;
+      }
+      values[columnId] = value;
+    }
+    if (store.submit(insertRows(store.document, [{ ...row, values }], null))) {
+      pane.grid.setActiveLane(laneId);
+      refreshTarget();
+    }
+  }
+
   // Lanes: each sheet's devices in named lanes side by side, each with its own list. Hubble's lane
   // header folds a lane and chooses the columns it keeps; these are the lane's other commands.
   /** Asks for a lane's name in Hubble's dialog; null when cancelled. */
@@ -793,6 +828,8 @@ try {
       // A sheet's own window has no pane bar: its one list's zoom sits in the toolbar.
       zoomSlot: own ? el("own-zoom") : parts.zoom,
       onInsert: (laneId, beforeId) => insert(pane, laneId, beforeId),
+      onCreate: (laneId, values) => create(pane, laneId, values),
+      onAddLane: () => void addLaneTo(pane),
       onRemove: (rowIds) => void removeDevices(rowIds),
       onSelect(rowId) {
         setActive(pane);
@@ -901,18 +938,71 @@ try {
     grip.refresh();
   }
 
+  /**
+   * The Columns list: one section for each lane of the sheet worked in, as on the Button Matrix.
+   * Show is one tick for every lane (a column shows in all of them or none); When collapsed is each
+   * lane's own, the columns it keeps beside Device while it is collapsed; and a section's Expanded
+   * or Collapsed word folds its lane. Device is left out: a device has to stay recognisable, so it
+   * can't be hidden or moved.
+   */
+  const COLUMN_OF_LANE = "|";
+  const laneColumnId = (laneId: string, columnId: string) => `${laneId}${COLUMN_OF_LANE}${columnId}`;
+  const columnOfItem = (id: string) => id.slice(id.lastIndexOf(COLUMN_OF_LANE) + 1);
+  const laneOfItem = (id: string) => id.slice(0, id.lastIndexOf(COLUMN_OF_LANE));
+  const isLaneItem = (id: string) => !id.includes(COLUMN_OF_LANE);
   const columnEditor = await mountSpreadsheetColumnEditor({
     root: el("columns"),
-    // Device is left out: a row has to stay recognisable, so it can't be hidden or moved.
     getItems: () =>
-      view()
-        .order.filter((id) => id !== "name")
-        .map((id) => ({ id, label: id === "strip" ? spanOf(place.now.span).heading : columnOf(id)!.label, visible: !view().hidden.includes(id) })),
+      (activePane()?.shown.lanes() ?? []).map((lane) => ({
+        id: lane.id,
+        label: lane.name,
+        expanded: !lane.collapsed,
+        fields: view()
+          .order.filter((id) => id !== "name")
+          .map((id) => ({
+            id: laneColumnId(lane.id, id),
+            label: id === "strip" ? spanOf(place.now.span).heading : columnOf(id)!.label,
+            visible: !view().hidden.includes(id),
+            shownWhenCollapsed: keptOf(lane).includes(id),
+          })),
+      })),
     onVisibilityChange(id, visible) {
-      if (!visible) for (const pane of panes) pane.grid.leaveColumn(id);
-      store.submit(columnVisibilityChange(store.document, id, visible));
+      const columnId = columnOfItem(id);
+      if (!visible) for (const pane of panes) pane.grid.leaveColumn(columnId);
+      store.submit(columnVisibilityChange(store.document, columnId, visible));
     },
-    onMove: (id, beforeId) => store.submit(columnMoveChange(store.document, id, beforeId)),
+    // A section's tick-all, or a drag down the Show ticks: one step.
+    onVisibilityChanges(changes) {
+      const hidden = new Set(view().hidden);
+      for (const change of changes) {
+        const columnId = columnOfItem(change.id);
+        if (change.visible) hidden.delete(columnId);
+        else {
+          hidden.add(columnId);
+          for (const pane of panes) pane.grid.leaveColumn(columnId);
+        }
+      }
+      setView({ hidden: view().order.filter((id) => hidden.has(id)) });
+    },
+    onMove(id, beforeId) {
+      // A section is a lane, moved among the sheet's lanes; a column moves in every lane.
+      if (isLaneItem(id)) tryChange(() => moveLaneBefore(store.document, id, beforeId));
+      else store.submit(columnMoveChange(store.document, columnOfItem(id), beforeId === null ? null : columnOfItem(beforeId)));
+    },
+    onExpandedChange: (laneId, expanded) => void tryChange(() => setLaneCollapsed(store.document, laneId, !expanded)),
+    onShownWhenCollapsedChanges(changes) {
+      // The ticks of one lane's section: the columns that lane keeps while collapsed, as one step.
+      const laneId = changes[0] ? laneOfItem(changes[0].id) : undefined;
+      const lane = allLanes(store.document).find((item) => item.id === laneId);
+      if (!lane) return;
+      const kept = new Set(keptOf(lane));
+      for (const change of changes) {
+        if (laneOfItem(change.id) !== lane.id) continue;
+        if (change.shownWhenCollapsed) kept.add(columnOfItem(change.id));
+        else kept.delete(columnOfItem(change.id));
+      }
+      tryChange(() => setLaneKept(store.document, lane.id, [...kept]));
+    },
   });
 
   // The timeline's size in this window: its grip drags it and a click hides the graph. A short

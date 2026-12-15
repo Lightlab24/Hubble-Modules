@@ -31,6 +31,9 @@ export default defineModuleManifest({
       "module-spreadsheet-lanes-v1",
       // Each lane folds to the columns it keeps: Hubble's collapse box and Shown when collapsed.
       "module-spreadsheet-column-groups-v1",
+      // The Columns list has a section for each lane, with Show and When collapsed.
+      "module-spreadsheet-column-sections-v1",
+      "module-spreadsheet-column-paint-v1",
       "module-spreadsheet-cell-states-v1",
       // Removing a device shows Undo in Hubble's toast.
       "module-page-toast-undo-v1",

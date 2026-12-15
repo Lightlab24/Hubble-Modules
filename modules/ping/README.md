@@ -68,12 +68,20 @@ of the sheet holds the third device of every lane, and a lane with fewer devices
 last. A list from before lanes opens as one lane called Devices, and nothing is saved for lanes
 until one is added. It needs `module-spreadsheet-column-groups-v1`.
 
-- **Add lane**, in the toolbar or a lane's own menu, asks for a name and adds an empty lane after
-  the sheet's others, up to 12 on a sheet.
+- **A lane is only as tall as its devices.** Under its last device is a free row, then its strip
+  (its count of devices, what is slow or offline, and **+ Device**), and bare sheet under that.
+- **The free row** takes a new device as a row of the Button Matrix does: type a name or an
+  address in it and the device is added at the lane's end; Enter goes on to the next free row. An
+  address alone names the device "Device N". **+ Device** in the strip adds one too.
+- **+ Lane**, after the last lane (and **Add lane** in the toolbar and a lane's own menu), asks for a
+  name and adds an empty lane after the sheet's others, up to 12 on a sheet.
 - **The box before a lane's name** (−, or + while collapsed) folds the lane to Device and the
-  columns it keeps, Status to begin with. Right-click the lane's name for Hubble's **Shown when
-  collapsed** list to choose them. The fold and the kept columns are saved with the lane, and each
-  is an undo step.
+  columns it keeps, Status to begin with. The fold and the kept columns are saved with the lane,
+  and each is an undo step.
+- **The Columns list** has a section for each lane of the sheet worked in, with **Show** and **When
+  collapsed**. Show is one tick for every lane; When collapsed is each lane's own, and a section's
+  Expanded or Collapsed word folds its lane. Right-click a lane's name for the same choice in
+  Hubble's **Shown when collapsed** list. It needs `module-spreadsheet-column-sections-v1`.
 - **Drag a lane by its name** to another place among the sheet's lanes: hold it, then move it
   sideways, as a column group moves on the Button Matrix.
 - **A lane's own menu** (the button at the end of its name): Add device, Add lane, Rename lane…,
@@ -86,12 +94,11 @@ until one is added. It needs `module-spreadsheet-column-groups-v1`.
   sheet, for one device or for every device with a selected cell.
 - With several lanes, **Add device** and the **Devices** box work on the lane last clicked in, and
   "in Cameras" beside the box says which.
-- Columns, their order and their widths are the same in every lane, from the Columns list.
+- Columns, their order and their widths are the same in every lane.
 
-With lanes, a row of the sheet is no longer one device, so two things from 0.5.1 are gone: picking
-whole rows by their numbers, and dragging a row number to move a device (drag its grip instead).
-A row made taller is now that row of the sheet, whichever devices are in it; heights saved before
-0.6.0 are not carried over. `tools/lanes-check.mjs` checks lanes with real input.
+With lanes, a row of the sheet is no longer one device, so the list has no row numbers, and three
+things from 0.5.1 are gone: picking whole rows by their numbers, dragging a row number to move a
+device (drag its grip instead), and making a row taller. `tools/lanes-check.mjs` checks lanes with real input.
 
 **Add device** adds one row. The **Devices** box beside it sets how many rows there are: type a
 number to add blank rows at the end or take the last ones off. Blank rows go without asking; a row

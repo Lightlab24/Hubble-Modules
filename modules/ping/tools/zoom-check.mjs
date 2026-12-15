@@ -85,7 +85,7 @@ async function open({ reducedMotion = "no-preference", window: view } = {}) {
 async function load(page) {
   await page.goto(`${base}/`);
   const frame = await (await page.waitForSelector("iframe")).contentFrame();
-  await frame.waitForSelector("#device-grid tbody tr", { timeout: 15_000 });
+  await frame.waitForSelector("#device-grid tbody tr.device-row", { timeout: 15_000 });
   await wait(600);
   return frame;
 }

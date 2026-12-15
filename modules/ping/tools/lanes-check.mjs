@@ -67,9 +67,9 @@ async function answer(name, button) {
 const first = await drawn();
 check("A list from before lanes is one lane, Devices, with the six devices", first.length === 1 && first[0].devices.length === 6 && /^Devices/u.test(first[0].head), JSON.stringify(first.map((lane) => [lane.head, lane.devices.length])));
 
-// 1. Add lane from the toolbar asks for a name; the lane shows at once while its save is held.
+// 1. + Lane, after the last lane, asks for a name; the lane shows at once while its save is held.
 await simulate({ holdSaves: true });
-await frame.locator("#add-lane").click();
+await frame.locator("#device-grid .lane-add button").click();
 await answer("Cameras", "Add lane");
 const held = await drawn();
 check("Add lane shows the named lane beside the first before its save lands", held.length === 2 && /^Cameras/u.test(held[1].head) && (await doc()).lanes === undefined, JSON.stringify(held.map((lane) => lane.head)));
@@ -119,6 +119,56 @@ check("The lanes draw side by side, each with its own devices", side[0].devices.
   await page.waitForTimeout(300);
   const picked = await f.evaluate(() => document.querySelectorAll('#device-grid td[data-hubble-spreadsheet-selected="true"], #device-grid td[data-hubble-spreadsheet-active="true"]').length);
   check("A quick drag from a name selects cells and moves no device", picked === 3 && JSON.stringify(saved(await doc())[0].devices) === '["Router","RIO 1","Core switch","Spare"]', `${picked} cells selected`);
+}
+
+// 2b. Each lane ends under its own devices: its free row, then its strip, and bare sheet under that.
+{
+  const ends = await f.evaluate(() =>
+    [...document.querySelectorAll("#device-grid thead th.lane-head")].map((head) => {
+      const id = head.dataset.laneId;
+      const devices = [...document.querySelectorAll(`#device-grid tbody td[data-lane-id="${id}"][data-column-id=name]:not([data-free])`)];
+      const free = document.querySelector(`#device-grid tbody td[data-lane-id="${id}"][data-free=true]`);
+      const foot = document.querySelector(`#device-grid tbody td.lane-under[data-lane-id="${id}"] .lane-foot`);
+      return { devices: devices.length, lastBottom: Math.round(devices.at(-1).getBoundingClientRect().bottom), freeTop: Math.round(free.getBoundingClientRect().top), freeBottom: Math.round(free.getBoundingClientRect().bottom), footTop: Math.round(foot.getBoundingClientRect().top), words: foot.textContent.replace(/\s+/gu, " ").trim() };
+    }),
+  );
+  check(
+    "Each lane has a free row under its last device and its strip right under that, so a shorter lane ends higher",
+    ends.length === 2 && ends.every((lane) => lane.freeTop === lane.lastBottom && lane.footTop === lane.freeBottom) && ends[1].footTop < ends[0].footTop,
+    JSON.stringify(ends),
+  );
+  // Typing a name into a lane's free row makes a device at that lane's end; Enter goes on to the next free row.
+  await frame.locator('#device-grid tbody td[data-free=true][data-column-id=name][data-lane-id]').first().click();
+  await page.keyboard.type("Camera C");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(400);
+  await page.keyboard.type("Camera D");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(500);
+  const mine = saved(await doc()).find((lane) => lane.devices.includes("Camera C"));
+  check("Typing into a lane's free row adds devices to that lane, one after another", !!mine && JSON.stringify(mine.devices.slice(-2)) === '["Camera C","Camera D"]' && mine.name === "Cameras", JSON.stringify(saved(await doc()).map((lane) => lane.devices)));
+  // + Device in a lane's strip adds one there; take the three back off so the rest of the check counts as before.
+  await frame.locator("#device-grid .lane-foot", { hasText: /^5 devices/u }).locator(".lane-add-device").click();
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+  check("+ Device in a lane's strip adds a device to that lane", saved(await doc())[1].devices.length === 6, JSON.stringify(saved(await doc()).map((lane) => lane.devices.length)));
+  for (const name of ["Camera C", "Camera D"]) {
+    await nameCell(name).click({ button: "right" });
+    await frame.getByRole("menuitem", { name: "Remove device" }).click();
+    await page.waitForTimeout(300);
+  }
+  await frame.locator('#device-grid tbody td[data-column-id=name]:not([data-free])', { hasText: /^Device \d+$/u }).last().click({ button: "right" });
+  await frame.getByRole("menuitem", { name: "Remove device" }).click();
+  await page.waitForTimeout(400);
+  check("Back to three devices in Cameras", saved(await doc())[1].devices.length === 3, JSON.stringify(saved(await doc()).map((lane) => lane.devices)));
+  // The Columns list has a section for each lane, with Show and When collapsed.
+  await frame.locator("#columns button").first().click();
+  await page.waitForTimeout(300);
+  const columnsText = await page.evaluate(() => document.body.innerText).catch(() => "");
+  const inFrame = await f.evaluate(() => document.body.innerText);
+  check("The Columns list has When collapsed, and a section for each lane", /when collapsed/iu.test(inFrame + columnsText) && /Cameras/u.test(inFrame), (inFrame.match(/when collapsed/iu) ?? ["no When collapsed"])[0]);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(200);
 }
 
 // 3. Rename a lane from its own menu.

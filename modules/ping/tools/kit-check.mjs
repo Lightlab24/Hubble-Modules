@@ -57,7 +57,7 @@ async function open(reducedMotion) {
     frame = page.frames().find((item) => item.url().includes("/ui/index.html"));
     if (!frame) await wait(50);
   }
-  await frame.waitForSelector("#device-grid tbody tr", { timeout: 15_000 });
+  await frame.waitForSelector("#device-grid tbody tr.device-row", { timeout: 15_000 });
   // Long enough for Gone to miss its 3 s and go Offline.
   await frame.waitForFunction(() => document.querySelector("#device-grid [data-own=offline]")?.textContent === "Offline", null, { timeout: 15_000 });
   // A sheet is hidden while it opens, and takes no press, until HubDash says which zoom it opens at, or for 400 ms with no
@@ -161,9 +161,9 @@ try {
       const style = getComputedStyle(item);
       return Number.parseFloat(style[`border${side}Width`]) > 0 && style[`border${side}Style`] !== "none" && !style[`border${side}Color`].endsWith(", 0)");
     }));
-    return { sheet: table.hasAttribute("data-hubble-sheet"), scroll: table.parentElement.hasAttribute("data-hubble-sheet-scroll"), rowNumbers: table.querySelectorAll("[data-hubble-row-number]").length, rows: table.tBodies[0].rows.length, lined: lines.length, classes: [...document.querySelectorAll("[class*=hubble-]")].filter((item) => item.closest("#device-grid") && !item.closest(".lane-slot") && !item.closest("[data-hubble-sheet] [data-hubble-cell-control]")).length };
+    return { sheet: table.hasAttribute("data-hubble-sheet"), scroll: table.parentElement.hasAttribute("data-hubble-sheet-scroll"), rowNumbers: table.querySelectorAll("[data-hubble-row-number]").length, rows: table.tBodies[0].querySelectorAll("tr.device-row").length, lined: lines.length, classes: [...document.querySelectorAll("[class*=hubble-]")].filter((item) => item.closest("#device-grid") && !item.closest(".lane-slot") && !item.closest("[data-hubble-sheet] [data-hubble-cell-control]")).length };
   });
-  check("The list is one of Hubble's sheets, with its row numbers", marks.sheet && marks.scroll && marks.rowNumbers === marks.rows, JSON.stringify(marks));
+  check("The list is one of Hubble's sheets, with no row numbers (a row is not one device)", marks.sheet && marks.scroll && marks.rowNumbers === 0 && marks.rows > 0, JSON.stringify(marks));
   check("No cell of the list draws a line", marks.lined === 0, `${marks.lined} cells with a border`);
   {
     const ip = await cell(frame, "seed-3", "host").boundingBox();
@@ -177,7 +177,7 @@ try {
   }
 
   // Text size: Hubble's tool draws the list at the size in the frame of the press, rows 38 px.
-  const readSize = `(() => { const t = document.getElementById("device-grid"); const td = t.querySelector("td[data-column-id=name]"); return { text: getComputedStyle(td).fontSize, heading: getComputedStyle(t.querySelector("th[data-column-id=host]")).fontSize, rows: [...t.tBodies[0].rows].map((row) => Math.round(row.getBoundingClientRect().height)), value: document.querySelector("[aria-label='Workbook text size value']")?.textContent }; })()`;
+  const readSize = `(() => { const t = document.getElementById("device-grid"); const td = t.querySelector("td[data-column-id=name]"); return { text: getComputedStyle(td).fontSize, heading: getComputedStyle(t.querySelector("th[data-column-id=host]")).fontSize, rows: [...t.tBodies[0].rows].filter((row) => row.querySelector("td[data-hubble-row]")).map((row) => Math.round(row.getBoundingClientRect().height)), value: document.querySelector("[aria-label='Workbook text size value']")?.textContent }; })()`;
   const startSize = Number(await frame.getByLabel("Workbook text size value").textContent());
   const metrics = await frame.evaluate(() => getComputedStyle(document.getElementById("device-grid")).getPropertyValue("--hubble-sheet-text-size"));
   check("A list with no size of its own is at Hubble's", startSize === 12 && (await saved()).view.textSize === undefined, `${startSize}, ${metrics}`);

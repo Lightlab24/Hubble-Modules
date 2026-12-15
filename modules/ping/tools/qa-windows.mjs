@@ -99,13 +99,13 @@ try {
   await expect.poll(async () => (await deviceIn("seed-2")).values.host).toBe("192.0.2.55");
   await expect(cell(two, "seed-2", "host")).toHaveText("192.0.2.55");
   // Now the first copy draws what waited: the new row above, the hidden column, the text size.
-  await expect(one.locator("#device-grid tbody tr")).toHaveCount(3);
+  await expect(one.locator("#device-grid tbody tr.device-row")).toHaveCount(3);
   await expect(one.locator('#device-grid th[data-column-id="average"]')).toHaveCount(0);
   await expect(one.getByLabel("Workbook text size value")).toHaveText(String(startSize + 1));
   // Hubble draws the list at that size, in its 38 px rows.
   const drawn = await pages[0].frames()[1].evaluate(() => {
     const table = document.getElementById("device-grid");
-    return { text: getComputedStyle(table.querySelector("td[data-column-id=name]")).fontSize, rows: [...table.querySelectorAll("tbody tr")].map((row) => row.getBoundingClientRect().height) };
+    return { text: getComputedStyle(table.querySelector("td[data-column-id=name]")).fontSize, rows: [...table.querySelectorAll("tbody tr.device-row")].map((row) => row.getBoundingClientRect().height) };
   });
   assert.ok(drawn.text === `${startSize + 1}px` && drawn.rows.every((height) => height === 38), JSON.stringify(drawn));
   check("the typed address saved, and the first copy then shows the second's devices, columns and text size");
@@ -137,14 +137,14 @@ try {
   await expect(two.getByRole("tab", { name: /Sheet 1/ })).toHaveAttribute("aria-selected", "true");
   await expect(one.getByRole("tab", { name: /Sheet 1/ })).toHaveAttribute("aria-selected", "false");
   await expect(one.getByRole("tab", { name: /Devices/ })).toHaveAttribute("aria-selected", "true");
-  await expect(one.locator("#device-grid tbody tr")).toHaveCount(3);
+  await expect(one.locator("#device-grid tbody tr.device-row")).toHaveCount(3);
   check("a sheet added in the second copy opens there, and the first copy stays on Devices with the new tab beside it");
   await one.getByRole("tab", { name: /Sheet 1/ }).click();
   await two.getByRole("tab", { name: /Devices/ }).click();
   await expect(one.getByRole("tab", { name: /Sheet 1/ })).toHaveAttribute("aria-selected", "true");
   await expect(two.getByRole("tab", { name: /Devices/ })).toHaveAttribute("aria-selected", "true");
   await expect(one.locator("#empty")).toBeVisible();
-  await expect(two.locator("#device-grid tbody tr")).toHaveCount(3);
+  await expect(two.locator("#device-grid tbody tr.device-row")).toHaveCount(3);
   check("each copy switches sheets without moving the other");
 
   // The timeline scale is each copy's own too.
