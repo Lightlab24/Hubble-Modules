@@ -1,7 +1,7 @@
 import { connectModuleFrontend, ModuleFrontendValueSchema } from "@hubble/module-sdk/frontend";
 import { confirm, mountSegmented, mountStepper, mountSwitch, showToast, type ToastHandle } from "@hubble/module-sdk/controls";
 import { attachPage, promptForm } from "@hubble/module-sdk/page-kit";
-import { createSpreadsheetContextMenu, type SpreadsheetMenuItem, mountSpreadsheetColumnEditor, mountSpreadsheetSheets, mountSpreadsheetToolbar, prepareSpreadsheetRuntime } from "@hubble/module-sdk/spreadsheet-controls";
+import { createSpreadsheetContextMenu, type SpreadsheetMenuItem, mountSpreadsheetColumnEditor, spreadsheetColumnActionsSupported, mountSpreadsheetSheets, mountSpreadsheetToolbar, prepareSpreadsheetRuntime } from "@hubble/module-sdk/spreadsheet-controls";
 import type { LiveReply, LiveRequest } from "./backend.js";
 import { bandsChange, columnMoveChange, columnVisibilityChange, settingsChange, viewChange } from "./changes.js";
 import { createColorsEditor } from "./colors-editor.js";
@@ -986,8 +986,37 @@ try {
     }
     tryChange(() => setLanesHidden(store.document, new Map([...hidden].map(([laneId, set]) => [laneId, [...set]]))));
   }
+  /** The lane Match lanes makes the others follow: the one last worked in, on the sheet worked in. */
+  const followedLane = () => {
+    const lanes = activePane()?.shown.lanes() ?? [];
+    return lanes.find((lane) => lane.id === activePane()?.grid?.activeLane()) ?? lanes[0];
+  };
+  /** Match lanes: every lane, on every sheet, shows the columns the lane worked in shows, open and collapsed. */
+  const matchFromActive = () => {
+    const lane = followedLane();
+    if (lane) tryChange(() => matchLanes(store.document, lane.id));
+  };
+  // A Hubble whose Columns menu takes a page's own commands (module-spreadsheet-column-actions-v1) has
+  // Match lanes in the menu itself; an older one keeps it as a button beside the menu's own.
+  const matchInMenu = await spreadsheetColumnActionsSupported().catch(() => false);
+  el("match-lanes").hidden = matchInMenu;
   const columnEditor = await mountSpreadsheetColumnEditor({
     root: el("columns"),
+    getActions: () => {
+      const lane = followedLane();
+      const same = lanesMatch(store.document);
+      return [
+        {
+          id: "match-lanes",
+          label: "Match lanes",
+          disabled: same || !lane,
+          title: same ? "Every lane already shows the same columns" : `Gives every lane the columns ${lane?.name ?? "this lane"} shows, open and collapsed`,
+        },
+      ];
+    },
+    onAction(id) {
+      if (id === "match-lanes") matchFromActive();
+    },
     getItems: () =>
       (activePane()?.shown.lanes() ?? []).map((lane) => ({
         id: lane.id,
@@ -1025,11 +1054,7 @@ try {
     },
   });
   // Match lanes: every lane, on every sheet, shows the columns the lane worked in shows, open and collapsed.
-  el("match-lanes").addEventListener("click", () => {
-    const pane = activePane();
-    const id = pane?.grid.activeLane();
-    if (id) tryChange(() => matchLanes(store.document, id));
-  });
+  el("match-lanes").addEventListener("click", matchFromActive);
 
   // The timeline's size in this window: its grip drags it and a click hides the graph. A short
   // window shows a smaller graph and keeps rows of the device list (graph-fit.ts).
@@ -1248,7 +1273,7 @@ try {
     el<HTMLButtonElement>("expand-lanes").disabled = shownLanes.every((lane) => lane.collapsed !== true);
     // Match lanes names the lane the others will follow, and is dimmed while they already match.
     const matchButton = el<HTMLButtonElement>("match-lanes");
-    const follow = shownLanes.find((lane) => lane.id === activePane()?.grid?.activeLane()) ?? shownLanes[0];
+    const follow = followedLane();
     matchButton.disabled = lanesMatch(store.document);
     setAttribute(matchButton, "data-hubble-tip", follow ? `Give every lane the columns ${follow.name} shows, open and collapsed` : "");
     refreshTabs();

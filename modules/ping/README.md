@@ -82,8 +82,9 @@ until one is added. It needs `module-spreadsheet-column-groups-v1`.
   collapsed**, each lane's own: the columns it shows, and the ones it keeps beside Device while
   collapsed. A section's Expanded or Collapsed word folds its lane. Hide column, on a column's
   name, hides it in that lane. It needs `module-spreadsheet-column-sections-v1`.
-- **Match lanes**, beside the Columns button, gives every lane on every sheet the columns the lane
-  worked in shows, open and collapsed; it is dimmed while they already match. **Match all lanes**
+- **Match lanes**, in the Columns list's top row, gives every lane on every sheet the columns the
+  lane worked in shows, open and collapsed; it is dimmed while they already match. On a Hubble
+  without `module-spreadsheet-column-actions-v1` it is a button beside the Columns button. **Match all lanes**
   in a lane's menu does the same from that lane.
 - **One lane's own kept columns** are also in its menu, under **When collapsed, keep**, on every
   lane, one with nothing to fold just now included.
