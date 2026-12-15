@@ -30,6 +30,7 @@ import {
   laneOf,
   moveLaneBefore,
   moveRowInLane,
+  moveRows,
   moveRowsToLane,
   rulesOf,
   ruleText,
@@ -210,6 +211,21 @@ function placeOffline(line: HTMLElement, slot: HTMLElement, note: HTMLElement, w
   }
   const at = `${Math.round((end + gap) * 2) / 2}px`;
   if (note.style.left !== at) note.style.left = at;
+}
+/**
+ * The grip at the left edge of a device's name, which the device is dragged by. It is put back when
+ * the name's words are written again. A press anywhere else in the cell selects it, as in any cell.
+ */
+function ensureGrip(cell: HTMLElement): HTMLElement {
+  const last = cell.lastElementChild;
+  if (last instanceof HTMLElement && last.classList.contains("device-grip")) return last;
+  const grip = document.createElement("span");
+  grip.className = "device-grip";
+  grip.setAttribute("aria-hidden", "true");
+  grip.setAttribute("data-hubble-own", "A grip at the left edge of a device's name, to drag the device to another place in its lane: the kit's sheet has a row's number to drag a row by, and a lane's device is no whole row");
+  grip.setAttribute("data-hubble-tip", "Hold and drag to move this device in its lane");
+  cell.append(grip);
+  return grip;
 }
 /** Marks a cell that stays put as the list scrolls sideways, `left` px from the left. The last frozen column is the `edge`. */
 function freeze(cell: HTMLElement, left: number, edge = false) {
@@ -875,24 +891,46 @@ export async function createDeviceGrid(options: GridOptions) {
   disposables.push(resize);
 
   // A lane is dragged by its name to another place among the sheet's lanes: hold it, then move it sideways.
+  // A device is dragged by the grip at the left edge of its name to another place in its lane: hold it, then move it up or down.
   const reorder = await mountSpreadsheetReorder({
     root: table,
-    getItems: () =>
-      lanes.length < 2
+    getItems: () => [
+      ...(lanes.length < 2
         ? []
         : lanes.flatMap((lane) => {
             const parts = laneParts.get(lane.id);
             if (!parts) return [];
             const own = [...table.querySelectorAll<HTMLElement>(`tr.names > th[data-lane-id="${CSS.escape(lane.id)}"], tbody td[data-lane-id="${CSS.escape(lane.id)}"]`)];
             return [{ id: lane.id, label: lane.name, axis: "column" as const, handle: parts.head, elements: [parts.head, ...own, parts.foot] }];
-          }),
+          })),
+      // Each lane's devices move among themselves only (scope): Move to, in a device's menu, changes its lane.
+      ...lanes.flatMap((lane) => {
+        const shown = shownOf.get(lane.id)!;
+        const devices = devicesOf.get(lane.id)!;
+        if (devices.length < 2) return [];
+        return devices.flatMap((row, index) => {
+          const own = shown.map((column) => cells.get(`${slotId(index)}/${columnKey(lane.id, column.id)}`)).filter((cell): cell is HTMLTableCellElement => !!cell);
+          const name = cells.get(`${slotId(index)}/${columnKey(lane.id, "name")}`);
+          const handle = name ? ensureGrip(name) : undefined;
+          return handle ? [{ id: row.id, label: valueOf(row, "name"), axis: "row" as const, scope: lane.id, handle, elements: own }] : [];
+        });
+      }),
+    ],
     getSelectedRows: () => [],
-    onSelect() {
-      // A press on a lane's name selects nothing.
+    onSelect(item, extend) {
+      // A press on a lane's name selects nothing. A press on a device's grip selects its name, and
+      // with Shift the range from the active cell to it, as a press on the cell does.
+      if (item.axis !== "row") return;
+      const address = addressOf(item.id, "name");
+      if (!address) return;
+      if (extend && active) controls.select(active, address);
+      else controls.select(address);
     },
     onMove(move) {
       const id = move.ids[0];
-      const operation = id ? moveLaneBefore(store.document, id, move.beforeId) : null;
+      if (!id) return;
+      // A device dropped last in its lane goes after every device: its lane's order is the list's order.
+      const operation = move.axis === "row" ? moveRows(store.document, move.ids, move.beforeId) : moveLaneBefore(store.document, id, move.beforeId);
       if (operation) store.submit(operation);
     },
     onError: (error) => options.onError(error.message),
@@ -1041,6 +1079,8 @@ export async function createDeviceGrid(options: GridOptions) {
             if (!(cell.firstElementChild instanceof HTMLCanvasElement)) cell.replaceChildren(document.createElement("canvas"));
           }
           paint(row, column, cell);
+          // The grip a device is dragged by, while its lane has another device to move it among.
+          if (column.id === "name" && devices.length > 1) ensureGrip(cell);
         }
       }
     }
@@ -1058,7 +1098,10 @@ export async function createDeviceGrid(options: GridOptions) {
       for (const [index, row] of devicesOf.get(lane.id)!.entries())
         for (const column of shown) {
           const cell = cells.get(`${slotId(index)}/${columnKey(lane.id, column.id)}`);
-          if (cell && cell.dataset.deviceId === row.id) paint(row, column, cell);
+          if (cell && cell.dataset.deviceId === row.id) {
+            paint(row, column, cell);
+            if (column.id === "name" && devicesOf.get(lane.id)!.length > 1) ensureGrip(cell);
+          }
         }
     }
     renderLive(true);

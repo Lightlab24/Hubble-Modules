@@ -80,6 +80,8 @@ until one is added. It needs `module-spreadsheet-column-groups-v1`.
   Move lane left and right, **Match all lanes**, which gives every lane on every sheet the columns
   this one keeps while collapsed, and Remove lane, which takes the lane's devices with it after
   naming any filled-in ones (Undo brings them back). A sheet's last lane stays.
+- **Drag a device by the grip at the left edge of its name** (it shows under the pointer) to
+  another place in its lane: hold it, then move it up or down.
 - **A device's menu** has Move up and Move down within its lane and **Move to** another lane of the
   sheet, for one device or for every device with a selected cell.
 - With several lanes, **Add device** and the **Devices** box work on the lane last clicked in, and
@@ -87,7 +89,7 @@ until one is added. It needs `module-spreadsheet-column-groups-v1`.
 - Columns, their order and their widths are the same in every lane, from the Columns list.
 
 With lanes, a row of the sheet is no longer one device, so two things from 0.5.1 are gone: picking
-whole rows by their numbers, and dragging a row number to move a device (use Move up and Move down).
+whole rows by their numbers, and dragging a row number to move a device (drag its grip instead).
 A row made taller is now that row of the sheet, whichever devices are in it; heights saved before
 0.6.0 are not carried over. `tools/lanes-check.mjs` checks lanes with real input.
 

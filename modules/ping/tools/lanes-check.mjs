@@ -95,6 +95,32 @@ check("Move to puts both cameras at the end of Cameras", JSON.stringify(moved[1]
 const side = await drawn();
 check("The lanes draw side by side, each with its own devices", side[0].devices.length === 4 && side[1].devices.length === 3, JSON.stringify(side.map((lane) => lane.devices)));
 
+// 2a. A device is dragged by the grip at the left edge of its name to another place in its lane: hold it, then move it down.
+{
+  const from = await nameCell("Core switch").boundingBox();
+  const to = await nameCell("RIO 1").boundingBox();
+  await page.mouse.move(from.x + 5, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(450);
+  for (let step = 1; step <= 12; step++) await page.mouse.move(from.x + 5, from.y + from.height / 2 + ((to.y + to.height * 0.8 - from.y - from.height / 2) * step) / 12, { steps: 2 });
+  await page.waitForTimeout(150);
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+  const after = saved(await doc());
+  check("Dragging Core switch by its grip puts it after RIO 1, in its own lane", JSON.stringify(after[0].devices) === '["Router","RIO 1","Core switch","Spare"]' && after[1].devices.length === 3, JSON.stringify(after.map((lane) => lane.devices)));
+  check("The list draws the new order", JSON.stringify((await drawn())[0].devices) === '["Router","RIO 1","Core switch","Spare"]', JSON.stringify((await drawn())[0].devices));
+  // A quick drag from a name still selects a range of cells and moves nothing.
+  const start = await nameCell("Router").boundingBox();
+  const end = await nameCell("Core switch").boundingBox();
+  await page.mouse.move(start.x + 40, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(end.x + 40, end.y + end.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  const picked = await f.evaluate(() => document.querySelectorAll('#device-grid td[data-hubble-spreadsheet-selected="true"], #device-grid td[data-hubble-spreadsheet-active="true"]').length);
+  check("A quick drag from a name selects cells and moves no device", picked === 3 && JSON.stringify(saved(await doc())[0].devices) === '["Router","RIO 1","Core switch","Spare"]', `${picked} cells selected`);
+}
+
 // 3. Rename a lane from its own menu.
 await laneMenu("Devices", "Rename lane…");
 await answer("Network", "Rename");
