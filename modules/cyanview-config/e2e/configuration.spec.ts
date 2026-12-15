@@ -79,7 +79,7 @@ test('Devices, Camera Configuration and the REMI Matrix are one tab, with the ca
   await expect(camerasLine(f)).toHaveText('');
   // Each part's line is a heading, a fold button that says what it folds, and the part's own tools.
   await expect(f.locator('[data-part-head="cameras"]').getByRole('heading', { name: /^Cameras/ })).toBeVisible();
-  await expect(f.locator('[data-action="toggle-part"][data-part="devices"]')).toHaveAttribute('aria-controls', 'hc-part-devices');
+  await expect(f.locator('[data-action="toggle-part"][data-part="devices"]')).toHaveAttribute('aria-controls', 'hc-part-devices hc-part-controllers');
   await expect(f.locator('#hc-part-devices')).toHaveAttribute('data-role', 'device-sheet');
   // Each tool is on the line of what it acts on (Dec 14, 2026). The toolbar: what reaches every controller, and the
   // page's text size.
@@ -108,16 +108,22 @@ test('Devices, Camera Configuration and the REMI Matrix are one tab, with the ca
   await expect(line.locator('[data-action="review-setup-clear"]')).toBeVisible();
   // The Show list filtered nothing on this sheet, so it is not on the line.
   await expect(line.getByRole('combobox', { name: 'Filter the sheet by device', exact: true })).toBeHidden();
-  // By controller is Devices' other view: each controller with the cameras on it. The line goes with it, the list's own
-  // tools are put away and Expand all takes their place; Device list brings the cameras and the list back.
+  // By controller is Devices' other view: each controller's sheet with the cameras on it, in the Devices part in place
+  // of the devices' sheet, under the Cameras sheet. The list's own tools are put away and Expand all takes their place;
+  // Device list brings the list back.
   await pickChoice(line, 'View', 'By controller');
-  await expect(f.locator('#hc-cameras')).toBeVisible();
-  await expect(f.locator('#hc-cameras [data-part-head="devices"]')).toBeVisible();
+  await expect(f.locator('#hc-cameras')).toBeHidden();
+  await expect(f.locator('#hc-setup [data-part-head="devices"]')).toBeVisible();
+  await expect(setup(f)).toBeVisible();
+  await expect(devices(f)).toBeHidden();
+  await expect(f.locator('#hc-part-controllers')).toBeVisible();
+  expect(await top(setup(f))).toBeLessThan(await top(f.locator('#hc-part-controllers')));
   await expect(line.locator('[data-action="scan"]')).toBeVisible();
   await expect(line.locator('[data-action="toggle-all-controllers"]')).toBeVisible();
   await expect(line.locator('[data-action="add-lan"]')).toBeHidden();
-  await expect(f.locator('[data-controller="' + MASTER + '"]')).toBeVisible();
+  await expect(f.locator('#hc-part-controllers [data-controller="' + MASTER + '"]')).toBeVisible();
   await pickChoice(line, 'View', 'Device list');
+  await expect(f.locator('#hc-part-controllers')).toBeHidden();
   await expect(f.locator('#hc-setup [data-part-head="devices"]')).toBeVisible();
   await expect(line.locator('[data-action="toggle-all-controllers"]')).toBeHidden();
   await expect(line.locator('[data-action="add-lan"]')).toBeVisible();
@@ -233,10 +239,11 @@ test('a place saved on Devices or the REMI Matrix opens Configuration, and one s
     await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
     await expect(f.locator('[data-tab="setup"]')).toHaveAttribute('aria-selected', 'true');
     if (byController) {
-      await expect(f.locator('[data-controller="' + MASTER + '"]')).toBeVisible();
+      // The Cameras sheet stays, and the Devices part shows each controller's sheet in place of the devices' sheet.
+      await expect(f.locator('#hc-part-controllers [data-controller="' + MASTER + '"]')).toBeVisible();
+      await expect(named(f, 'Wide')).toBeVisible();
       await expect(devices(f)).toBeHidden();
-      // The tab itself comes back to all the cameras over the devices.
-      await f.locator('[data-tab="setup"]').click();
+      await pickChoice(f.locator('[data-part-head="devices"]'), 'View', 'Device list');
     }
     await expect(named(f, 'Wide')).toBeVisible();
     await expect(deviceRow(f, RIO)).toBeVisible();
@@ -257,6 +264,8 @@ test('a layout saved before Configuration opens with its REMI Matrix widths and 
   expect((await rpc(request)('save-plan', { revision, plan })).revision).toBeTruthy();
   await page.reload();
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  // The page is drawn once its saved place has been read; measure it then.
+  await expect(setup(f)).toBeVisible();
   const width = async (field: string) => Math.round((await setup(f).locator('thead th[data-field-header="' + field + '"]').boundingBox())!.width);
   expect(await width('name')).toBe(201);
   expect(await width('remiMaster')).toBe(222);

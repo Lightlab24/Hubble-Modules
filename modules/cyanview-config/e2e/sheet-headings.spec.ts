@@ -115,26 +115,26 @@ test('a sheet that scrolls only sideways in a list or a form stops a pan sideway
   const f = ui(page);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
 
-  // REMI by controller: a list of sheets, each in its own box marked as its scroller.
+  // By controller: a list of sheets in Configuration's Devices part, each in its own box marked as its scroller.
   await f.locator('[data-tab="setup"]').click().then(() => pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
   const expandAll = f.getByRole('button', { name: 'Expand all device spreadsheets', exact: true });
   if (await expandAll.isVisible()) await expandAll.click();
-  const boxes = f.locator('#hc-cameras .hc-controller .hc-scroll');
+  const boxes = f.locator('#hc-part-controllers .hc-controller .hc-scroll');
   await expect(boxes.first()).toHaveAttribute('data-hubble-sheet-scroll', '');
   const wide = boxes.filter({ has: f.locator('table') }).nth(0);
   await expect.poll(() => wide.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
   await expect(wide).toHaveAttribute('data-hubble-sheet-scrolls', 'x');
   expect(await wide.evaluate(element => [getComputedStyle(element).overscrollBehaviorX, getComputedStyle(element).overscrollBehaviorY])).toEqual(['contain', 'auto']);
-  expect(await scrollDownOver(page, wide, f.locator('#hc-cameras > .cv-work'))).toBeGreaterThan(0);
+  expect(await scrollDownOver(page, wide, f.locator('#hc-part-controllers'))).toBeGreaterThan(0);
   // Where a pan stops is Hubble's to say (owner decision 36): the list of sheets is a region of the page, held only
   // the way it scrolls, and a tab that does not scroll holds nothing. Until Dec 13, 2026 the page held every tab both
   // ways with a rule of its own.
-  const list = f.locator('#hc-cameras > .cv-work');
+  const list = f.locator('#hc-part-controllers');
   await expect(list).toHaveAttribute('data-hubble-region', '');
   await expect.poll(() => list.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
   await expect(list).toHaveAttribute('data-hubble-scrolls', 'y');
   expect(await list.evaluate(element => [getComputedStyle(element).overscrollBehaviorX, getComputedStyle(element).overscrollBehaviorY])).toEqual(['auto', 'contain']);
-  expect(await f.locator('#hc-cameras').evaluate(element => [getComputedStyle(element).overscrollBehaviorX, getComputedStyle(element).overscrollBehaviorY])).toEqual(['auto', 'auto']);
+  expect(await f.locator('#hc-setup').evaluate(element => [getComputedStyle(element).overscrollBehaviorX, getComputedStyle(element).overscrollBehaviorY])).toEqual(['auto', 'auto']);
 
   // Defaults: two sheets, each in a box of its own marked as its scroller; the tab itself does not scroll, so it
   // holds nothing. Until Dec 14, 2026 the tab was a form that scrolled as one.

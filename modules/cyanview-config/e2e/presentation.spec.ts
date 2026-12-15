@@ -136,7 +136,12 @@ test('a rejected paint rolls back a dependent row size while an unrelated later 
   await popup.getByRole('searchbox').press('Escape');
   // A row made taller after it is a change that depends on it.
   const row = group.locator('tr[data-id="cam1"]'), height = await row.evaluate(element => (element as HTMLElement).offsetHeight);
-  await f.getByRole('separator', { name: 'Resize camera 1 row', exact: true }).press('ArrowDown');
+  // Hubble draws a sheet's handles over the page, and the Cameras sheet above has one for camera 1 too: this is rcp1's.
+  const box = (await group.boundingBox())!, handles = f.getByRole('separator', { name: 'Resize camera 1 row', exact: true });
+  let own = -1;
+  for (let i = 0; i < await handles.count(); i++) { const at = await handles.nth(i).boundingBox(); if (at && at.y >= box.y && at.y <= box.y + box.height) own = i; }
+  expect(own).toBeGreaterThanOrEqual(0);
+  await handles.nth(own).press('ArrowDown');
   await expect.poll(() => row.evaluate(element => (element as HTMLElement).offsetHeight)).toBe(height + 10);
   await edit(group, 'cam1', 'Independent retained draft');
   await request.post('/__simulate', { data: { failPlanWrite: true, releasePlanWrites: true } });

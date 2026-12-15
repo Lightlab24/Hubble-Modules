@@ -98,7 +98,7 @@ test('a controller’s sheet opened while the controls load is never shown at 10
   await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'By controller');
   const expand = f.getByRole('button', { name: 'Expand all device spreadsheets', exact: true });
   if (await expand.isVisible()) await expand.click();
-  await expect(f.locator('[data-controller] [data-sheet-zoom]').first()).toContainText('58%', { timeout: 15000 });
+  await expect(f.locator('[data-role="controllers"] > [data-controller] [data-sheet-zoom]').first()).toContainText('58%', { timeout: 15000 });
   await page.waitForTimeout(300);
   const wrong = await shownAtAnotherZoom(page);
   const controllers = Object.keys(wrong).filter(id => !id.startsWith('__') && id !== 'devices');

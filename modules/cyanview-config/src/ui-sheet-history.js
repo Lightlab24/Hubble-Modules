@@ -81,7 +81,7 @@
       const row = rows.find(item => item.id === old.id);
       for (const field of fields) if (!['routeDraft', 'device', 'remiMaster', 'removeStaged', 'leftBehind', 'movedAway', 'followMaster', 'masterAuto'].includes(field) && !(field in (row.sentValues ??= {}))) row.sentValues[field] = old.values[field] ?? null;
       // Undo belongs to the sheet the edit was made on.
-      const id = virtualSheet(tab) ?? row.device;
+      const id = editedSheet(row.device);
       if (!byDevice.has(id)) byDevice.set(id, []);
       byDevice.get(id).push({ before: old, after: next, fields });
     }

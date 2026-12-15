@@ -5,6 +5,16 @@
   // What the operator calls a camera sheet, for a message about it.
   const cameraSheetName = id => id === cameraSetupSheet ? 'Configuration' : id === allCamerasSheet ? 'REMI Matrix' : (device(id)?.name ?? 'camera');
   function virtualSheet(name) { return name === 'assignment' ? allCamerasSheet : name === 'setup' ? cameraSetupSheet : null; }
+  // The sheet a change is made on, for its undo, its sort and what it clears. Configuration shows the Cameras sheet, and
+  // under Devices › By controller each controller's own sheet too (ui-configuration.js): a change belongs to the one
+  // last pressed, typed or focused in, if that is the camera's own controller's sheet.
+  let cameraEditSheet = null;
+  for (const type of ['pointerdown', 'focusin', 'keydown']) root.addEventListener(type, event => { const at = event.target?.closest?.('[data-controller]'); if (at) cameraEditSheet = at.dataset.controller; }, true);
+  function editedSheet(own) {
+    const current = virtualSheet(tab);
+    if (current !== cameraSetupSheet || !remiByController) return current ?? own;
+    return cameraEditSheet && cameraEditSheet === own ? cameraEditSheet : current;
+  }
   const canBeMaster = d => d?.kind === 'RCP' || d?.kind === 'Gateway';
   const remiControllers = () => orderedDevices().filter(canBeMaster);
   const routeReceivers = remiControllers;
@@ -174,7 +184,7 @@
         { id: 'number', label: 'Camera number' }, { id: 'name', label: 'Camera name' },
         { id: 'model', label: 'Camera model' }, { id: 'ip', label: 'Camera IP / interface' },
         { id: 'port', label: 'Port' }, { id: 'login', label: 'Username' }, { id: 'password', label: 'Password' },
-        { id: 'controlEnabled', label: 'Camera Control Enabled' }, { id: 'control', label: 'Control' }, { id: 'cameraEnabled', label: 'Camera Enabled' }, { id: 'priority', label: 'Priority (camera or post)' },
+        { id: 'control', label: 'Control' }, { id: 'cameraEnabled', label: 'Camera Enabled' }, { id: 'priority', label: 'Priority (camera or post)' },
         { id: 'recording', label: 'Recording' }, { id: 'cameraStatus', label: 'Recording status' }, { id: 'sync', label: 'Sync' },
       ] },
       { id: 'lens', label: 'Lens', fields: [{ id: 'lens', label: 'Lens model' }, { id: 'connection', label: 'Lens connection' }] },
