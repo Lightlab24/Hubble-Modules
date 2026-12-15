@@ -836,6 +836,29 @@ export const foldLane = (document: PingDocument, id: string, collapsed: boolean,
     else delete lane.collapsed;
     lane.kept = columns.map((column) => column.id).filter((columnId) => columnId !== "name" && kept.includes(columnId));
   });
+/** The Columns list's When collapsed ticks: every lane, on every sheet, keeps or drops these columns while collapsed, as one step. */
+export function keepInEveryLane(document: PingDocument, changes: readonly { columnId: string; kept: boolean }[]): LanesChange | null {
+  const lanes = clone(allLanes(document));
+  for (const lane of lanes) {
+    const kept = new Set(keptOf(lane));
+    for (const change of changes) {
+      if (change.kept) kept.add(change.columnId);
+      else kept.delete(change.columnId);
+    }
+    lane.kept = columns.map((column) => column.id).filter((columnId) => columnId !== "name" && kept.has(columnId));
+  }
+  return same(lanes.map(keptOf), allLanes(document).map(keptOf)) ? null : lanesChange(document, lanes);
+}
+/** Collapses or opens several lanes as one step: the Columns list's Expanded or Collapsed word, for a sheet's lanes. */
+export function foldLanes(document: PingDocument, ids: readonly string[], collapsed: boolean): LanesChange | null {
+  const lanes = clone(allLanes(document));
+  for (const lane of lanes) {
+    if (!ids.includes(lane.id)) continue;
+    if (collapsed) lane.collapsed = true;
+    else delete lane.collapsed;
+  }
+  return same(lanes, allLanes(document)) ? null : lanesChange(document, lanes);
+}
 /** Match all lanes: every lane, on every sheet, keeps the columns this one keeps while collapsed. */
 export function matchLanes(document: PingDocument, id: string): LanesChange | null {
   const lanes = clone(allLanes(document));

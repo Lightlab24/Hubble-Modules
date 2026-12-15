@@ -19,10 +19,15 @@
   <div class="toolbar" data-hubble-strip="toolbar" role="toolbar" aria-label="Ping controls">
     <div class="toolbar-group" data-hubble-group>
       <button id="add-device" type="button" data-hubble-button="other" data-hubble-key="add-device"><span aria-hidden="true">+</span> Add device</button>
-      <button id="add-lane" type="button" data-hubble-button="quiet" data-hubble-key="add-lane" data-hubble-tip="Another lane beside this sheet's others, with its own devices"><span aria-hidden="true">+</span> Add lane</button>
       <span data-hubble-label aria-hidden="true">Devices</span>
       <input id="device-count" data-hubble-field data-hubble-key="device-count" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" aria-label="Number of devices">
       <span class="pane-target" id="pane-target" data-hubble-strip-text hidden></span>
+    </div>
+    <span class="toolbar-divider" data-hubble-divider></span>
+    <div class="toolbar-group" data-hubble-group>
+      <button id="add-lane" type="button" data-hubble-button="quiet" data-hubble-key="add-lane" data-hubble-tip="Another lane beside this sheet's others, with its own devices"><span aria-hidden="true">+</span> Add lane</button>
+      <button id="collapse-lanes" type="button" data-hubble-button="quiet" data-hubble-key="collapse-lanes" data-hubble-tip="Collapse every lane on this sheet to the columns it keeps">Collapse all</button>
+      <button id="expand-lanes" type="button" data-hubble-button="quiet" data-hubble-key="expand-lanes" data-hubble-tip="Open every lane on this sheet">Expand all</button>
     </div>
     <span class="toolbar-divider" data-hubble-divider></span>
     <div class="toolbar-group" data-hubble-group><div id="pinging"></div></div>

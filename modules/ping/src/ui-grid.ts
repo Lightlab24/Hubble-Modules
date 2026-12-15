@@ -103,7 +103,7 @@ const SHEET = SHEET_ATTRIBUTES;
 /** The least of a lane's name line kept in the window: its collapse box, some of its name and its menu button. */
 const LANE_LINE_MIN = 150;
 /** The room after the last lane for its + Lane button. */
-const ADD_LANE_WIDTH = 84;
+const ADD_LANE_WIDTH = 90;
 /** The columns of the free row under a lane's last device that can be typed in: typing in one makes a device. */
 const FREE_ROW_COLUMNS: readonly string[] = ["name", "host", "over", "lost"];
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;

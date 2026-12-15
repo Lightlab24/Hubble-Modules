@@ -161,12 +161,12 @@ check("The lanes draw side by side, each with its own devices", side[0].devices.
   await frame.getByRole("menuitem", { name: "Remove device" }).click();
   await page.waitForTimeout(400);
   check("Back to three devices in Cameras", saved(await doc())[1].devices.length === 3, JSON.stringify(saved(await doc()).map((lane) => lane.devices)));
-  // The Columns list has a section for each lane, with Show and When collapsed.
+  // The Columns list has one section, Every lane, with Show and When collapsed.
   await frame.locator("#columns button").first().click();
   await page.waitForTimeout(300);
   const columnsText = await page.evaluate(() => document.body.innerText).catch(() => "");
   const inFrame = await f.evaluate(() => document.body.innerText);
-  check("The Columns list has When collapsed, and a section for each lane", /when collapsed/iu.test(inFrame + columnsText) && /Cameras/u.test(inFrame), (inFrame.match(/when collapsed/iu) ?? ["no When collapsed"])[0]);
+  check("The Columns list has When collapsed, in one section for every lane", /when collapsed/iu.test(inFrame + columnsText) && /Every lane/u.test(inFrame), (inFrame.match(/when collapsed/iu) ?? ["no When collapsed"])[0]);
   await page.keyboard.press("Escape");
   await page.waitForTimeout(200);
 }
@@ -207,22 +207,40 @@ check("A rename whose save fails goes back", saved(await doc())[1].name === "Cam
 const buttons = await f.evaluate(() => [...document.querySelectorAll("#device-grid .lane-more")].map((button) => Math.round(button.getBoundingClientRect().right)));
 check("Each lane's menu button is inside the window", buttons.length === 2 && buttons.every((right) => right > 0 && right <= 1500), JSON.stringify(buttons));
 
-// 7b. Shown when collapsed, in Hubble's lane header menu, sets the columns a lane keeps; Match all lanes copies them.
-await frame.locator("#device-grid th.lane-head", { hasText: "Network" }).locator(".lane-slot").click({ button: "right", position: { x: 60, y: 12 } });
-await frame.getByRole("menuitem", { name: /Shown when collapsed/u }).hover();
-await frame.getByRole("menuitemcheckbox", { name: "Now", exact: true }).click();
-await page.keyboard.press("Escape");
-await page.keyboard.press("Escape");
+// 7b. When collapsed, keep, in a lane's own menu, sets the columns that lane keeps; Match all lanes copies them.
+await frame.locator("#device-grid th.lane-head", { hasText: "Network" }).locator(".lane-more").click();
+await frame.getByRole("menuitem", { name: "When collapsed, keep" }).hover();
+await page.waitForTimeout(400);
+// The keyboard, so the pointer never crosses the menu's other rows on its way: Right opens the list, Enter ticks its first column.
+await page.keyboard.press("ArrowRight");
+await page.waitForTimeout(200);
+await page.keyboard.press("Enter");
 await page.waitForTimeout(400);
 const keptNow = saved(await doc());
-check("Shown when collapsed adds Now to what Network keeps", JSON.stringify(keptNow[0].kept) === '["status","now"]' && JSON.stringify(keptNow[1].kept) === '["status"]', JSON.stringify(keptNow.map((lane) => lane.kept)));
+const added = keptNow[0].kept.filter((id) => id !== "status");
+check("When collapsed, keep adds a column to what Network keeps, and to no other lane", added.length === 1 && JSON.stringify(keptNow[1].kept) === '["status"]', JSON.stringify(keptNow.map((lane) => lane.kept)));
 await laneMenu("Network", "Match all lanes");
 const matched = saved(await doc());
-check("Match all lanes gives Cameras the same kept columns", JSON.stringify(matched[1].kept) === '["status","now"]', JSON.stringify(matched.map((lane) => lane.kept)));
+check("Match all lanes gives Cameras the same kept columns", JSON.stringify(matched[1].kept) === JSON.stringify(keptNow[0].kept), JSON.stringify(matched.map((lane) => lane.kept)));
 await frame.locator("#device-grid th.lane-head", { hasText: "Cameras" }).getByRole("button", { name: /collapse/iu }).first().click();
 await page.waitForTimeout(600);
-check("Collapsed, Cameras shows Device, Status and Now", JSON.stringify((await drawn())[1].columns) === '["Device","Status","Now"]', JSON.stringify((await drawn())[1].columns));
+const keptColumns = (await drawn())[1].columns;
+check("Collapsed, Cameras shows Device, Status and the column added", keptColumns.length === 3 && keptColumns[0] === "Device" && keptColumns.includes("Status"), JSON.stringify(keptColumns));
 await page.screenshot({ path: `${shots}/lanes-matched.png` });
+
+// 7b2. Expand all and Collapse all, in the toolbar, open and fold every lane of the sheet as one step.
+await frame.locator("#expand-lanes").click();
+await page.waitForTimeout(600);
+check("Expand all opens every lane", saved(await doc()).every((lane) => !lane.collapsed) && (await frame.locator("#expand-lanes").isDisabled()), JSON.stringify(saved(await doc()).map((lane) => lane.collapsed)));
+await frame.locator("#collapse-lanes").click();
+await page.waitForTimeout(600);
+check("Collapse all folds every lane", saved(await doc()).every((lane) => lane.collapsed) && (await drawn()).every((lane) => JSON.stringify(lane.columns) === JSON.stringify(keptColumns)), JSON.stringify((await drawn()).map((lane) => lane.columns)));
+await nameCell("Camera A").click();
+await page.keyboard.press("Meta+z");
+await page.waitForTimeout(500);
+check("One Undo opens them all again", saved(await doc()).every((lane) => !lane.collapsed), JSON.stringify(saved(await doc()).map((lane) => lane.collapsed)));
+await frame.locator("#device-grid th.lane-head", { hasText: "Cameras" }).getByRole("button", { name: /collapse/iu }).first().click();
+await page.waitForTimeout(600);
 
 // 7c. The Devices box counts the lane last worked in, and says which.
 await nameCell("Camera A").click();

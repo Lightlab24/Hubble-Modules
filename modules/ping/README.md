@@ -78,10 +78,15 @@ until one is added. It needs `module-spreadsheet-column-groups-v1`.
 - **The box before a lane's name** (−, or + while collapsed) folds the lane to Device and the
   columns it keeps, Status to begin with. The fold and the kept columns are saved with the lane,
   and each is an undo step.
-- **The Columns list** has a section for each lane of the sheet worked in, with **Show** and **When
-  collapsed**. Show is one tick for every lane; When collapsed is each lane's own, and a section's
-  Expanded or Collapsed word folds its lane. Right-click a lane's name for the same choice in
-  Hubble's **Shown when collapsed** list. It needs `module-spreadsheet-column-sections-v1`.
+- **The Columns list** has one section, Every lane, with **Show** and **When collapsed**. Both are
+  set there for every lane at once, on every sheet, so the lanes match; the section's Expanded or
+  Collapsed word folds or opens every lane of the sheet. It needs
+  `module-spreadsheet-column-sections-v1`.
+- **One lane's own kept columns** are in its menu, under **When collapsed, keep**, on every lane,
+  one with nothing to fold just now included. (Hubble's **Shown when collapsed** list, on a
+  right-click of a lane's name, is only on a lane that has a collapse box.)
+- **Collapse all** and **Expand all**, in the toolbar, fold and open every lane of the sheet as one
+  undo step.
 - **Drag a lane by its name** to another place among the sheet's lanes: hold it, then move it
   sideways, as a column group moves on the Button Matrix.
 - **A lane's own menu** (the button at the end of its name): Add device, Add lane, Rename lane…,
