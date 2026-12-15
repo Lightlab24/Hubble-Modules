@@ -60,7 +60,7 @@
     };
     const setup = tabPanel('hc-setup', 'hc-tab-cameras', tabStrip('Camera Configuration tools', remiViewSlot + cameraCountControl(cameraSetupSheet),
       '<span class="cv-destructive-end" data-hubble-group><span data-hubble-divider></span>' + deleteButton(cameraSetupSheet) + '<button type="button" data-hubble-button="danger" data-hubble-key="clear-workspace" data-action="clear-workspace" data-tip-when-on="Clear every camera from this workspace. Nothing on the controllers changes, and ⌘Z puts them back." data-hubble-tip="Clear every camera from this workspace. Nothing on the controllers changes, and ⌘Z puts them back." disabled>' + icon('eye-off') + 'Clear workspace</button></span>'), 'setup-sheet', 'setup');
-    const panel = tabPanel('hc-assignment', 'hc-tab-assignment', tabStrip('REMI Matrix tools', remiViewSlot,
+    const panel = tabPanel('hc-assignment', 'hc-tab-assignment', tabStrip('REMI Matrix tools', '',
       '<span class="cv-destructive-end" data-hubble-group><span data-hubble-divider></span>' + deleteButton(allCamerasSheet) + '</span>'), 'assignment-sheet', 'assignment');
     const cameraPanel = root.querySelector('#hc-cameras');
     cameraPanel.before(setup);
@@ -75,10 +75,11 @@
     controllers.before(body);
     body.append(controllers);
     // Each controller's sheet has its zoom under its header; the page's text size is the tab's (ui-text-size.js).
-    $('cameras-strip').outerHTML = tabStrip('Cameras by controller tools', remiViewSlot + '<button type="button" data-hubble-button="quiet" data-hubble-key="toggle-all-controllers" data-action="toggle-all-controllers" aria-label="Expand all device spreadsheets">' + icon('chevrons-up-down') + '<span data-role="expand-all-label">Expand all</span></button>', textSizeSlot());
+    $('cameras-strip').outerHTML = tabStrip('Cameras by controller tools', '<button type="button" data-hubble-button="quiet" data-hubble-key="toggle-all-controllers" data-action="toggle-all-controllers" aria-label="Expand all device spreadsheets">' + icon('chevrons-up-down') + '<span data-role="expand-all-label">Expand all</span></button>', textSizeSlot());
     for (const [host, panelElement] of [['setup', setup], ['assignment', panel], ['cameras', cameraPanel]]) panelElement.querySelector('[data-strip="commands"]').innerHTML = pendingSendsToggle(host);
+    // View is the Devices line's (ui-configuration.js): the list of devices, or each controller with the cameras on it.
     for (const slot of root.querySelectorAll('[data-slot="remi-view"]')) void hubbleSegmented({ root: slot, label: 'View', layout: 'inline',
-      getState: () => ({ value: remiByController ? 'controllers' : 'matrix', options: [{ value: 'matrix', label: 'All cameras' }, { value: 'controllers', label: 'By controller' }] }),
+      getState: () => ({ value: remiByController ? 'controllers' : 'matrix', options: [{ value: 'matrix', label: 'Device list' }, { value: 'controllers', label: 'By controller' }] }),
       onValueChange: value => { remiByController = value === 'controllers'; setTab(remiByController ? 'cameras' : 'assignment'); } }).then(mounted => remiViewControls.push(mounted));
     pendingAside.className = 'hc-pending-sends';
     pendingAside.dataset.role = 'pending-sends';

@@ -19,12 +19,32 @@ test('Priority switches one camera or all of them between Camera and Post at onc
   const mqtt = (topic: string, value: string) => request.post('/__simulate', { data: { mqtt: { topic, value } } });
   await expect(group.locator('td[data-column="recording"]').first()).toHaveText('Stopped');
   const all = (name: string) => header.getByRole('radiogroup', { name: 'All' }).getByRole('radio', { name, exact: true });
-  // Nothing reported yet: nothing to switch, and the cell is Hubble's empty dash.
-  await expect(cell.getByRole('radio')).toHaveCount(0);
-  await expect(cell.locator('[data-hubble-cell-empty]')).toHaveCount(1);
-  await expect(all('Camera')).toBeDisabled();
-  // As every camera on RCP 76-108 reported it: the post processor first.
+  // Nothing reported yet (asked Dec 14, 2026: "we should be able to set up priority before the cameras are online or
+  // not. That shouldn't wait for the RCP"): the switch is there with neither side on, and All can be pressed.
+  await expect(cell.getByRole('radio')).toHaveCount(2);
+  await expect(cell.getByRole('radio', { name: 'Camera', exact: true })).toHaveAttribute('aria-checked', 'false');
+  await expect(cell.getByRole('radio', { name: 'Post', exact: true })).toHaveAttribute('aria-checked', 'false');
+  await expect(all('Camera')).toBeEnabled();
+  // Chosen ahead: the switch shows it at once and nothing is sent, the camera having reported nothing.
+  const sentPriority = async () => ((await (await request.get('/__inspect')).json()).mqttCommands as { topic: string; value: string }[]).filter(command => command.topic.endsWith('/proc_priority')).map(command => command.value);
+  await cell.getByRole('radio', { name: 'Camera', exact: true }).click();
+  await expect(cell.getByRole('radio', { name: 'Camera', exact: true })).toHaveAttribute('aria-checked', 'true', { timeout: 300 });
+  expect(await sentPriority()).toEqual([]);
+  // It is still chosen after the page is opened again.
+  await expect(ui.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
+  await page.reload();
+  await ui.locator('[data-tab="setup"]').click().then(() => pickChoice(ui.locator('.hc-panel:not([hidden])'), 'View', 'By controller'));
+  if (!await group.locator('tr[data-id]').first().isVisible()) await group.locator('[data-action="toggle-controller"]').click();
+  await expect(cell.getByRole('radio', { name: 'Camera', exact: true })).toHaveAttribute('aria-checked', 'true');
+  // The camera reports in with the post processor first, as every camera on RCP 76-108 did: it is checked against what
+  // was chosen and given the camera first ("when we connect to the RCP we should check that status and change it if
+  // need be").
   await mqtt('unit/a/camhead/status/persist/proc_priority', '4');
+  await expect.poll(sentPriority).toEqual(['0']);
+  await expect(cell.getByRole('radio', { name: 'Camera', exact: true })).toHaveAttribute('aria-checked', 'true');
+  // From here the test goes on from Post, chosen on the switch as the camera is reporting.
+  await cell.getByRole('radio', { name: 'Post', exact: true }).click();
+  await expect(ui.locator('[data-hubble-toasts]')).toContainText('Post has priority on camera 1');
   await expect(cell.getByRole('radio', { name: 'Post', exact: true })).toHaveAttribute('aria-checked', 'true');
   await expect(all('Post')).toHaveAttribute('aria-checked', 'true');
   await expect(all('Camera')).toBeEnabled();

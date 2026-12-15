@@ -119,7 +119,7 @@ test('a part window never saves where it is, so the whole page opens where it wa
   // The whole page opens where it was left, not where the part's window is.
   const { f: again } = await openSecond(second);
   await expect(again.locator('.hc-tabs [data-tab="setup"]')).toHaveAttribute('aria-selected', 'true');
-  await expect(segmentChoice(again.locator('.hc-panel:not([hidden])'), 'View', 'All cameras')).toHaveAttribute('aria-checked', 'true');
+  await expect(segmentChoice(again.locator('.hc-panel:not([hidden])'), 'View', 'Device list')).toHaveAttribute('aria-checked', 'true');
   await expect(pending(again)).toBeHidden();
 });
 
@@ -194,7 +194,7 @@ test('a plan saved before 0.1.112 keeps the whole page where it was when a part 
   await byController(first);
   await rename(page, first, 'cam2', 'Saved 2');
   await expect.poll(async () => (await savedPlan(request))?.cameras.find((camera: { id: string }) => camera.id === 'cam2')?.name).toBe('Saved 2');
-  await pickChoice(first.locator('.hc-panel:not([hidden])'), 'View', 'All cameras');
+  await pickChoice(first.locator('.hc-panel:not([hidden])'), 'View', 'Device list');
   await first.locator('[data-tab="setup"]').click();
   await expect.poll(async () => (await savedView(request))?.tab).toBe('setup');
   await settled(request);

@@ -190,7 +190,7 @@ test('what Hubble sends itself is never listed apart', async ({ page, request })
   const f = ui(page), panel = f.locator('[data-hubble-side-panel]:has([data-role="pending-sends"])');
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Workspace saved');
   await f.locator('[data-tab="setup"]').click();
-  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'All cameras');
+  await pickChoice(f.locator('.hc-panel:not([hidden])'), 'View', 'Device list');
   await circle(matrix(f).first(), MASTER).click();
   if (await panel.isHidden()) await f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
   await panel.locator('[data-action="send-all-pending"]').click();

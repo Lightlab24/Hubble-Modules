@@ -178,7 +178,8 @@ prepareSpreadsheetRuntime();
   }
   // Send mode is Hubble's segmented choice in the header.
   let sendModeControl=null;
-  function setSendMode(mode){if(ui.sendMode===mode)return;ui.sendMode=mode;syncSummary();toast(ui.sendMode==='Auto send'?'Auto send enabled · existing edits remain staged':'Manual mode · use Send changes');remember();}
+  // The mode is a switch, and the switch shows it: changing it brings up no toast (asked Dec 14, 2026).
+  function setSendMode(mode){if(ui.sendMode===mode)return;ui.sendMode=mode;syncSummary();remember();}
   void hubbleSegmented({root:root.querySelector('[data-slot="send-mode"]'),label:'Send mode',layout:'inline',getState:()=>({value:ui.sendMode,options:[{value:'Manual',label:'Manual'},{value:'Auto send',label:'Auto send'}]}),onValueChange:setSendMode}).then(mounted=>{sendModeControl=mounted;});
   function paintItem(item){
     root.querySelectorAll('[data-sync-id="'+item.id+'"]').forEach(el=>el.innerHTML=resultMark(syncResult(item)));
@@ -519,7 +520,9 @@ prepareSpreadsheetRuntime();
     const c={id:'new-camera-'+Date.now(),device:id,number:String(Math.max(0,...nums)+1),name:'New camera',model,ip:'',lens:'None',lensPort:'None',online:null,pending:true,result:model==='Choose model…'?'Incomplete':'Pending',port:model==='Alpha-USB'?'':'80',login:model==='Alpha-USB'?'':'admin',password:'',isNew:true,dirty:new Set(['number','name','model','ip','lens','lensPort']),revision:0,jobs:0};
     cameras.push(c);openControllers.add(id);renderCameras();if(ui.sendMode==='Auto send'&&!valid(c,'camera'))sendItems([c],'camera');toast(id?'Camera row added to '+device(id).name:'Camera added · choose its Type');remember();
   }
-  function addLan(){const id=$('device-filter').value==='all'?(orderedDevices()[0]?.id||''):$('device-filter').value;lans.push({id:'new-lan-'+Date.now(),device:id,type:'LAN',iface:'LAN1',current:'',planned:'',operation:'Add',pending:true,result:'Incomplete',dhcp:false,gateway:'',dns1:'',dns2:'',dirty:new Set(['planned']),revision:0,jobs:0});renderLans();remember();}
+  // A new LAN address goes on the device whose row is selected, or the first. The Show list that once chose it filtered an
+  // earlier LAN list and nothing on this sheet, so it is off the Devices line (asked Dec 14, 2026: "I don't know what that means").
+  function addLan(){const id=(typeof selectedDeviceId==='string'&&device(selectedDeviceId)?selectedDeviceId:orderedDevices()[0]?.id)||'';lans.push({id:'new-lan-'+Date.now(),device:id,type:'LAN',iface:'LAN1',current:'',planned:'',operation:'Add',pending:true,result:'Incomplete',dhcp:false,gateway:'',dns1:'',dns2:'',dirty:new Set(['planned']),revision:0,jobs:0});renderLans();remember();}
   function renderResults(){renderDeviceSheet();}
   /** How far a scan has got, as Hubble's progress bar beside the scan's words. */
   function paintScanProgress(percent){const bar=$('scan-progress');bar.hidden=percent===null;if(percent!==null)bar.value=percent;}
@@ -3471,7 +3474,7 @@ prepareSpreadsheetRuntime();
     };
     const setup = tabPanel('hc-setup', 'hc-tab-cameras', tabStrip('Camera Configuration tools', remiViewSlot + cameraCountControl(cameraSetupSheet),
       '<span class="cv-destructive-end" data-hubble-group><span data-hubble-divider></span>' + deleteButton(cameraSetupSheet) + '<button type="button" data-hubble-button="danger" data-hubble-key="clear-workspace" data-action="clear-workspace" data-tip-when-on="Clear every camera from this workspace. Nothing on the controllers changes, and ⌘Z puts them back." data-hubble-tip="Clear every camera from this workspace. Nothing on the controllers changes, and ⌘Z puts them back." disabled>' + icon('eye-off') + 'Clear workspace</button></span>'), 'setup-sheet', 'setup');
-    const panel = tabPanel('hc-assignment', 'hc-tab-assignment', tabStrip('REMI Matrix tools', remiViewSlot,
+    const panel = tabPanel('hc-assignment', 'hc-tab-assignment', tabStrip('REMI Matrix tools', '',
       '<span class="cv-destructive-end" data-hubble-group><span data-hubble-divider></span>' + deleteButton(allCamerasSheet) + '</span>'), 'assignment-sheet', 'assignment');
     const cameraPanel = root.querySelector('#hc-cameras');
     cameraPanel.before(setup);
@@ -3486,10 +3489,11 @@ prepareSpreadsheetRuntime();
     controllers.before(body);
     body.append(controllers);
     // Each controller's sheet has its zoom under its header; the page's text size is the tab's (ui-text-size.js).
-    $('cameras-strip').outerHTML = tabStrip('Cameras by controller tools', remiViewSlot + '<button type="button" data-hubble-button="quiet" data-hubble-key="toggle-all-controllers" data-action="toggle-all-controllers" aria-label="Expand all device spreadsheets">' + icon('chevrons-up-down') + '<span data-role="expand-all-label">Expand all</span></button>', textSizeSlot());
+    $('cameras-strip').outerHTML = tabStrip('Cameras by controller tools', '<button type="button" data-hubble-button="quiet" data-hubble-key="toggle-all-controllers" data-action="toggle-all-controllers" aria-label="Expand all device spreadsheets">' + icon('chevrons-up-down') + '<span data-role="expand-all-label">Expand all</span></button>', textSizeSlot());
     for (const [host, panelElement] of [['setup', setup], ['assignment', panel], ['cameras', cameraPanel]]) panelElement.querySelector('[data-strip="commands"]').innerHTML = pendingSendsToggle(host);
+    // View is the Devices line's (ui-configuration.js): the list of devices, or each controller with the cameras on it.
     for (const slot of root.querySelectorAll('[data-slot="remi-view"]')) void hubbleSegmented({ root: slot, label: 'View', layout: 'inline',
-      getState: () => ({ value: remiByController ? 'controllers' : 'matrix', options: [{ value: 'matrix', label: 'All cameras' }, { value: 'controllers', label: 'By controller' }] }),
+      getState: () => ({ value: remiByController ? 'controllers' : 'matrix', options: [{ value: 'matrix', label: 'Device list' }, { value: 'controllers', label: 'By controller' }] }),
       onValueChange: value => { remiByController = value === 'controllers'; setTab(remiByController ? 'cameras' : 'assignment'); } }).then(mounted => remiViewControls.push(mounted));
     pendingAside.className = 'hc-pending-sends';
     pendingAside.dataset.role = 'pending-sends';
@@ -5097,26 +5101,32 @@ prepareSpreadsheetRuntime();
   const cameraPriorityDrafts = new Map();
   let cameraPriorityBusy = 0;
   // 'camera', 'post', or null while the camera reports none.
+  // What was chosen for the camera here comes before what it reports (asked Dec 14, 2026: "we should be able to set up
+  // priority before the cameras are online or not. That shouldn't wait for the RCP"): the choice is kept on the camera's
+  // row (`priority`), saved with the plan, and the camera is put that way when its controller connects (the control
+  // service's applyWantedPriority). A camera nothing was chosen for shows what it reports.
+  const cameraPriorityWanted = camera => camera.priority === 'camera' || camera.priority === 'post' ? camera.priority : null;
+  const cameraPriorityReported = camera => { const reported = cameraControlState.cameras?.[camera.id]?.priority; return reported === 'camera' || reported === 'post' ? reported : null; };
   function cameraPriorityShown(camera) {
     if (cameraPriorityDrafts.has(camera.id)) return cameraPriorityDrafts.get(camera.id);
-    const reported = cameraControlState.cameras?.[camera.id]?.priority;
-    return reported === 'camera' || reported === 'post' ? reported : null;
+    return cameraPriorityWanted(camera) ?? cameraPriorityReported(camera);
   }
-  const cameraPriorityOwn = camera => !importedCamera(camera) && !!camera.elementKey && !camera.deleting && !camera.foreign;
+  // A camera that is not on a controller yet has a priority to choose too: only a REMI copy, which follows its camera,
+  // and a camera Hubble did not set up have none.
+  const cameraPriorityOwn = camera => !importedCamera(camera) && !camera.deleting && !camera.foreign;
   function cameraPriorityRows(sheetId) {
-    return sheetCameras(sheetId).filter(camera => cameraPriorityOwn(camera) && cameraPriorityShown(camera) !== null);
+    return sheetCameras(sheetId).filter(cameraPriorityOwn);
   }
   // The cell holds Hubble's Camera | Post switch (a segmented cell of the page kit's sheet, cameraPrioritySheetCell).
   function cameraPriorityCell(camera) {
-    const shown = cameraPriorityOwn(camera) ? cameraPriorityShown(camera) : null;
-    if (shown === null) return '<span data-hubble-cell-empty data-hubble-tip="' + esc(importedCamera(camera) ? 'A REMI copy follows the camera it comes from' : 'This camera hasn’t reported a post processor priority') + '"></span>';
+    if (!cameraPriorityOwn(camera)) return '<span data-hubble-cell-empty data-hubble-tip="' + esc(importedCamera(camera) ? 'A REMI copy follows the camera it comes from' : 'Hubble did not set up this camera') + '"></span>';
     return '<span data-hubble-cell-control data-hubble-tip="Which has priority: the camera, or its post processor"></span>';
   }
   /** What Hubble draws in the cell: the switch, off while a change to it is on its way. */
   function cameraPrioritySheetCell(camera) {
-    const shown = cameraPriorityOwn(camera) ? cameraPriorityShown(camera) : null;
-    if (shown === null) return { value: '', readOnly: true };
-    const cell = { kind: 'segmented', value: shown, choices: [{ value: 'camera', label: 'Camera' }, { value: 'post', label: 'Post' }] };
+    if (!cameraPriorityOwn(camera)) return { value: '', readOnly: true };
+    // Neither chosen nor reported yet: the switch is there with neither side on, and a press chooses.
+    const cell = { kind: 'segmented', value: cameraPriorityShown(camera) ?? '', choices: [{ value: 'camera', label: 'Camera' }, { value: 'post', label: 'Post' }] };
     return cameraPriorityDrafts.has(camera.id) ? { ...cell, disabledReason: 'Priority is being changed on camera ' + camera.number } : cell;
   }
   // The column's heading carries Hubble's switch for every camera on the sheet: All Camera or All Post (a control the
@@ -5128,7 +5138,7 @@ prepareSpreadsheetRuntime();
     const rows = cameraPriorityRows(sheetId), states = rows.map(cameraPriorityShown);
     const all = value => states.length > 0 && states.every(state => state === value);
     return { value: all('camera') ? 'camera' : all('post') ? 'post' : '', options: [{ value: 'camera', label: 'Camera' }, { value: 'post', label: 'Post' }],
-      disabled: !rows.length || cameraPriorityBusy > 0, disabledReason: !rows.length ? 'No camera on this sheet reports its priority' : cameraPriorityBusy ? 'Priority is being changed' : undefined };
+      disabled: !rows.length || cameraPriorityBusy > 0, disabledReason: !rows.length ? 'No camera on this sheet has a priority to set' : cameraPriorityBusy ? 'Priority is being changed' : undefined };
   }, value => {
     void sendCameraPriority(cameraPriorityRows(sheetId).filter(camera => cameraPriorityShown(camera) !== value), value === 'camera');
   });
@@ -5162,19 +5172,30 @@ prepareSpreadsheetRuntime();
   async function sendCameraPriority(rows, cameraFirst) {
     rows = rows.filter(camera => cameraPriorityOwn(camera) && !cameraPriorityDrafts.has(camera.id));
     if (!rows.length) return;
-    if (!moduleBridge || moduleBridge.preview) { toast('Sample data does not send commands to equipment'); return; }
     const wanted = cameraFirst ? 'camera' : 'post';
+    // The choice is the camera's from now on, online or not, and saved. A camera that is reporting its priority is sent
+    // it at once; any other gets it when its controller connects, and its cell already shows it.
+    const before = new Map(rows.map(camera => [camera.id, camera.priority]));
+    // A camera that is here and would not take it keeps what was chosen for it before, so its switch goes back.
+    const putBack = ids => { for (const camera of cameras) if (ids.includes(camera.id) && camera.priority === wanted) { if (before.get(camera.id) === undefined) delete camera.priority; else camera.priority = before.get(camera.id); } remember(); };
+    for (const camera of rows) camera.priority = wanted;
+    remember();
+    rows = rows.filter(camera => !!camera.elementKey && cameraPriorityReported(camera) !== null);
+    if (!rows.length) { paintCameraPriority(); return; }
+    if (!moduleBridge || moduleBridge.preview) { paintCameraPriority(); toast('Sample data does not send commands to equipment'); return; }
     for (const camera of rows) cameraPriorityDrafts.set(camera.id, wanted);
     cameraPriorityBusy++;
     paintCameraPriority();
     try {
       const reply = await moduleBridge.cameraPriority(rows.map(camera => ({ cameraId: camera.id, cameraFirst })));
       const results = Array.isArray(reply?.results) ? reply.results : [], failed = results.filter(result => !result.ok);
+      if (failed.length) putBack(failed.map(result => result.cameraId));
       const done = rows.length - failed.length, what = cameraFirst ? 'Camera has priority' : 'Post has priority';
       const named = id => { const camera = cameras.find(row => row.id === id); return camera ? 'camera ' + camera.number : 'a camera'; };
       (failed.length ? failureToast : toast)((done ? what + ' on ' + (rows.length === 1 ? named(rows[0].id) : done + (done === 1 ? ' camera' : ' cameras')) : 'Priority not changed') +
         (failed.length ? ' · ' + (failed.length === 1 ? named(failed[0].cameraId) + ': ' + failed[0].message : failed.length + ' not set: ' + [...new Set(failed.map(result => result.message))].slice(0, 2).join(', ')) : ''));
     } catch (error) {
+      putBack(rows.map(camera => camera.id));
       failureToast(error.message || 'Priority could not be changed');
     } finally {
       cameraPriorityBusy--;
@@ -7625,12 +7646,16 @@ prepareSpreadsheetRuntime();
       sent: working.filter(camera => camera.masterAuto === true && camera.device !== '' && wantedRoute(camera).source !== next && masterOf(wantedRoute(camera), camera.remiMaster) !== next),
     };
   }
-  // Cameras added to the master: one with no controller gets the master as its Source, and one on a RIO or its own
+  // Cameras added to the master: one with no controller, planned or here, gets the master as its Source, and one on a RIO or its own
   // RCP with no Master RCP of its own gets the project's. Everything is staged as if it had been typed.
   function autoAddEdits() {
     const master = masterController(), edits = [];
     for (const camera of workingCameras()) {
       const wanted = wantedRoute(camera);
+      // A camera planned on a RIO or RCP that isn't here yet keeps it (asked Dec 14, 2026: "if you have RIOs planned on
+      // cameras and you turn that on, it shouldn't reconfigure that"). The master is set ahead for it instead
+      // (presetAutoMaster), so it is added to the master through REMI when its device connects.
+      if (!wanted.source && cameraBlankDevice(camera)) continue;
       if (!wanted.source) { if (camera.followMaster !== true) edits.push({ rowId: camera.id, columnId: 'source', value: MASTER_SOURCE }); }
       else if (master && wanted.source !== master.id && !masterOf(wanted, camera.remiMaster)) edits.push({ rowId: camera.id, columnId: 'remiMaster', value: master.id, auto: true });
     }
@@ -12945,6 +12970,21 @@ prepareSpreadsheetRuntime();
     }
     paintPartsDivider();
   }
+  // By controller is the other view of Devices, and it has the page to itself: a camera is edited in one sheet at a
+  // time, so the list of all the cameras is not drawn over the sheets of each controller. The Devices line, with View
+  // on it, goes with the view that is open.
+  function placeDevicesHead() {
+    const head = root.querySelector('.cv-part-head[data-part-head="devices"]');
+    if (!head) return;
+    const byController = tab === 'cameras';
+    if (byController) { const sheets = root.querySelector('#hc-cameras .hc-assignment-body'); if (head.nextElementSibling !== sheets) sheets.before(head); }
+    else if (head.parentElement !== partGroup('devices')) partGroup('devices').prepend(head);
+    setAttr(head, 'data-devices-view', byController ? 'controllers' : 'list');
+    // The list's own tools are put away under By controller, and Expand all under the list. With `hidden`: a group's
+    // and a button's display is Hubble's, which the page's styles do not outrank.
+    for (const tools of head.querySelectorAll('[data-list-only]')) if (tools.hidden !== byController) tools.hidden = byController;
+    for (const tools of head.querySelectorAll('[data-controllers-only]')) if (tools.hidden === byController) tools.hidden = !byController;
+  }
   function buildConfigurationPage() {
     const tabButton = root.querySelector('#hc-tab-cameras'), panel = root.querySelector('#hc-setup'), strip = panel.querySelector('.cv-strip'), list = panel.querySelector('.hc-controller-list');
     tabButton.dataset.label = 'Configuration';
@@ -12953,30 +12993,68 @@ prepareSpreadsheetRuntime();
     for (const old of root.querySelectorAll('#hc-tab-devices, #hc-tab-assignment')) { old.hidden = true; old.tabIndex = -1; }
     root.querySelector('.hc-tabs').prepend(tabButton);
     strip.setAttribute('aria-label', 'Configuration tools');
-    // One toolbar: the camera count, then finding devices on the network, then what reaches the devices.
-    const found = $('found-summary')?.closest('[data-hubble-group]');
-    strip.querySelector('[data-strip="start"]').after(...[$('scan-bar'), found].filter(Boolean));
-    // What deletes (Delete camera, Clear workspace) is a group of its own at the toolbar's end, so a narrow toolbar wraps
-    // it whole: inside the view tools the two ran over Columns and past the edge from 640px down.
-    const destructive = strip.querySelector('[data-strip="view"] > .cv-destructive-end');
-    if (destructive) strip.append(destructive);
-    // The parts, each under its own line. The devices' own tools go on the Devices line.
+    // ── Where each tool is (asked Dec 14, 2026) ──
+    // "Both of these are way too convoluted and in the wrong spots": the toolbar held the cameras' tools, finding
+    // devices and the page's own together, in two rows. Each tool is now on the line of what it acts on.
+    //   The toolbar: what reaches every controller (Refresh all, Not sent, Send) and the page's text size.
+    //   The Cameras line: how many cameras, beside the name; how their sheet looks (Layout, Columns, zoom); what deletes.
+    //   The Devices line: finding and adding devices (network, method, Discover, Saved devices, LAN address), how they
+    //   are shown (View, Show, Columns, zoom), then what clears.
+    // Both lines read the same way: what the part holds at the left; adding, then looking, then removing at the right.
     const camerasGroup = partGroup('cameras'), devicesGroup = partGroup('devices');
     camerasGroup.insertAdjacentHTML('afterbegin', partHead('cameras'));
     devicesGroup.insertAdjacentHTML('afterbegin', partHead('devices'));
+    const camerasHead = camerasGroup.querySelector('.cv-part-head'), devicesHead = devicesGroup.querySelector('.cv-part-head');
+    const group = (role, ...children) => { const element = document.createElement('div'); element.setAttribute('data-hubble-group', ''); element.dataset.role = role; element.append(...children.filter(Boolean)); return element; };
+    const divider = () => { const line = document.createElement('span'); line.setAttribute('data-hubble-divider', ''); return line; };
+    // The cameras' tools. Their sheet's zoom comes with its view tools the first time it is drawn (drawVirtualSheet),
+    // which looks for both beside each other, so the zoom's group is made here and they move together.
+    const count = strip.querySelector('[data-strip="start"]'), look = strip.querySelector('[data-strip="view"]'), viewSlot = count.querySelector('[data-slot="remi-view"]');
+    if (!strip.querySelector(':scope > [data-strip="size"]')) look.insertAdjacentHTML('beforebegin', sheetSizeGroup(cameraSetupSheet));
+    const camerasSize = strip.querySelector(':scope > [data-strip="size"]'), destructive = look.querySelector(':scope > .cv-destructive-end');
+    // The page has one text size (ui-text-size.js), so its control stays on the toolbar, at its end.
+    strip.append(group('page-text-size', camerasSize.querySelector('[data-text-size]')));
+    // How many cameras there are is the part's own number, so its stepper is beside the name, which says what it counts.
+    camerasHead.querySelector('.cv-part-name').after(count);
+    camerasHead.append(...[look, camerasSize, destructive].filter(Boolean));
     // What each fold button folds.
     $('setup-sheet').id = partBodyId.cameras;
     $('device-sheet').id = partBodyId.devices;
     list.classList.add('cv-config-parts');
     list.append(devicesGroup);
     devicesGroup.insertAdjacentHTML('beforebegin', '<div class="cv-parts-divider" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Resize Cameras and Devices" aria-controls="' + partBodyId.devices + '" title="Drag to give Cameras or Devices more room; double-click to put it back"><span aria-hidden="true"></span></div>');
-    const devicesHead = devicesGroup.querySelector('.cv-part-head'), undoRemoval = $('devices-strip').querySelector('[data-action="undo-remove-device"]');
-    if (undoRemoval) { const group = document.createElement('div'); group.setAttribute('data-hubble-group', ''); group.append(undoRemoval); devicesHead.append(group); }
-    // The page has one text size, and its control is on the toolbar with the cameras' zoom (ui-text-size.js). The
-    // Devices sheet zooms on its own, so its zoom comes to its line, without a second text-size control.
+    // The devices' tools: finding them on the network and adding them, first.
+    const found = $('found-summary')?.closest('[data-hubble-group]'), undoRemoval = $('devices-strip').querySelector('[data-action="undo-remove-device"]');
+    const adding = group('devices-add-tools', action('add-lan'));
+    adding.setAttribute('data-list-only', '');
+    // Then how they are shown. View is first: the list of devices, or each controller with the cameras that are on it
+    // ("so you can see what cameras are on what controllers"). Columns and the zoom are the list's own, so they
+    // are put away under By controller, where Expand all takes their place.
+    const shown = $('devices-view-tools'), expandAll = action('toggle-all-controllers');
+    for (const tool of shown.children) tool.setAttribute('data-list-only', '');
+    // Show (a list of the devices) filtered the LAN list the Devices sheet replaced, and nothing since: it only chose
+    // the device LAN address added to, which the selected row does now (addLan). It stays in the page for the parts
+    // that read it, out of sight and out of the keyboard's way.
+    const oldFilter = $('device-filter');
+    for (const gone of [oldFilter, oldFilter?.previousElementSibling?.matches('[data-hubble-label]') ? oldFilter.previousElementSibling : null]) if (gone) { gone.removeAttribute('data-list-only'); gone.hidden = true; gone.setAttribute('aria-hidden', 'true'); }
+    action('add-lan')?.setAttribute('data-hubble-tip', 'Add a LAN address to the selected device');
+    if (expandAll) { expandAll.setAttribute('data-controllers-only', ''); shown.prepend(expandAll); }
+    if (viewSlot) shown.prepend(viewSlot);
+    shown.prepend(divider());
+    // The page has one text size, on the toolbar. The Devices sheet zooms on its own, so its zoom is on its line.
     const devicesSize = $('devices-strip').querySelector('[data-strip="size"]');
     devicesSize?.querySelector('[data-text-size]')?.remove();
-    for (const tools of [$('devices-view-tools'), devicesSize, action('review-setup-clear')?.closest('[data-hubble-group]')]) if (tools) devicesHead.append(tools);
+    devicesSize?.setAttribute('data-list-only', '');
+    const clearing = action('review-setup-clear')?.closest('[data-hubble-group]');
+    clearing?.prepend(divider());
+    devicesHead.append(...[$('scan-bar'), found, adding, undoRemoval ? group('devices-undo', undoRemoval) : null, shown, devicesSize, clearing].filter(Boolean));
+    // What keeps each line's tools clear of the Not sent panel while it is open (guide-layout.css).
+    for (const head of [camerasHead, devicesHead]) head.insertAdjacentHTML('beforeend', '<span class="cv-part-end" aria-hidden="true"></span>');
+    // By controller's own toolbar is the page's too: with View and Expand all on the Devices line, what is left at its
+    // start (an undo that shows only after a removal) goes with its commands, so they begin where Configuration's do.
+    const sheetsStrip = root.querySelector('#hc-cameras .cv-strip'), sheetsStart = sheetsStrip?.querySelector(':scope > [data-strip="start"]');
+    if (sheetsStart) { sheetsStrip.querySelector('[data-strip="commands"]').append(...sheetsStart.children); sheetsStart.remove(); }
+    placeDevicesHead();
     icons();
     paintConfigurationParts();
   }
@@ -13000,7 +13078,9 @@ prepareSpreadsheetRuntime();
   setTab = function(next, save = true) {
     // What asks for Devices or the matrix wants the cameras over the devices, not the sheets of each controller.
     if (retiredTabs.has(next)) { remiByController = false; next = 'setup'; }
-    return setTabBeforeConfiguration(next, save);
+    const shown = setTabBeforeConfiguration(next, save);
+    placeDevicesHead();
+    return shown;
   };
   // What each part holds, on its line: the cameras and what stops any of them, and the devices.
   const cameraNeedsController = camera => unassigned(camera) && !cameraWaits(camera);

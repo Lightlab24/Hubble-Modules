@@ -2017,6 +2017,33 @@ test('Camera Priority from Camera Configuration sets each camera’s proc_priori
   } finally { await s.close(); }
 });
 
+test('a Camera Priority chosen before a camera is online is put on it when it reports in, once, and the panel may change it after', async () => {
+  const s = await fleet();
+  try {
+    const network = s.networks[0]!;
+    await eventually(() => s.sessions[0]?.snapshot().phase === 'ready');
+    const [wide, tight] = s.plan.cameras.filter(row => row.device === s.ids[0]);
+    const sent = () => network.commands.map(command => [command.topic, command.value]);
+    // Chosen while neither camera has reported a priority: saved with the plan, and nothing is sent.
+    const current = await s.f.repository.read(s.f.signal);
+    await s.f.call('save-plan', { revision: current.revision, plan: { ...current.plan, cameras: current.plan.cameras.map(row => row.id === wide!.id ? { ...row, priority: 'camera' } : row.id === tight!.id ? { ...row, priority: 'post' } : row) } });
+    await delay(100);
+    assert.deepEqual(sent(), []);
+    // Wide comes up with the post processor first: it is given the camera first. Tight is already as chosen.
+    network.send('unit/a/camhead/status/persist/proc_priority', '4', true);
+    network.send('unit/b/camhead/status/persist/proc_priority', '4', true);
+    await eventually(() => network.commands.length > 0);
+    await delay(100);
+    assert.deepEqual(sent(), [['unit/a/camhead/action/set/proc_priority', '0']]);
+    // The operator puts the post processor first on the panel afterwards: Hubble leaves it.
+    network.send('unit/a/camhead/status/persist/proc_priority', '0', true);
+    network.send('unit/a/camhead/status/persist/proc_priority', '4', true);
+    await eventually(() => s.sessions[0]!.cameraObservations().some(camera => camera.address === 'unit/a' && camera.procPriority === 4));
+    await delay(100);
+    assert.equal(network.commands.length, 1);
+  } finally { await s.close(); }
+});
+
 test('a camera this Hubble creates takes Camera Priority from Defaults once it reports in, and one already set that way is sent nothing', async () => {
   const s = await fleet();
   try {
