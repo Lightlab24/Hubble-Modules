@@ -1,9 +1,8 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
-  mountSidePanel,
-  type MountedSidePanel,
+  mountPopover,
+  type MountedPopover,
 } from "@hubble/module-sdk/page-kit";
 
 import type {
@@ -26,8 +25,8 @@ import {
  *    (`CrosspointMark`), 28px wide (`--hubble-sheet-crosspoint-width`). A press on a crosspoint is
  *    the sheet controls' `onCellAction`.
  * 2. Short rows: `data-hubble-sheet-rows="short"` on the grid (MATRIX_SHEET_MARKS), 30px.
- * 3. The Levels panel, docked at the right of the view's body and pushing the sheet
- *    (`useDockedPanel`, the kit's `mountSidePanel({ dock: true })`).
+ * 3. Levels to change, a popover under the toolbar's Levels picker (`useAnchoredPopover`, the
+ *    kit's `mountPopover`).
  * 4. The destinations one press is for, read from the kit's selection (`pressedDestinations`),
  *    with the kit's Shift-press (`onCellAction(address, { range: true })`) among them.
  *
@@ -83,68 +82,54 @@ export function CrosspointMark({
 }
 
 /**
- * A panel docked at the right of `root` (the view's body), pushing the sheet beside it: the kit's
- * side panel. `open` is the page's; the panel reports each fold and unfold through
- * `onOpenChange`, its heading folds it, and `opener` (the toolbar's Levels button) unfolds it.
- * The page's content is drawn into the panel's body and footer through portals. At 760px wide and
- * under, the kit lays it over the sheet instead.
+ * A popover under `anchor` (the toolbar's Levels picker), lined up with its trailing edge: the
+ * kit's popover, which arrives from the button as Hubble's menus do, so where it came from is
+ * where to press again. A press on the button opens and closes it; Escape, a press outside or Tab
+ * out of it closes it. The page's content is drawn into it through a portal. Returns that content
+ * and whether the popover is open.
  */
-export function useDockedPanel({
-  root,
-  opener,
-  title,
+export function useAnchoredPopover({
+  anchor,
+  label,
   width,
-  open,
-  onOpenChange,
   onError,
   body,
-  footer,
   enabled,
 }: {
-  readonly root: React.RefObject<HTMLElement | null>;
-  readonly opener: React.RefObject<HTMLElement | null>;
-  readonly title: string;
+  readonly anchor: React.RefObject<HTMLElement | null>;
+  readonly label: string;
   readonly width: number;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
   readonly onError: (message: string) => void;
   readonly body: ReactNode;
-  readonly footer?: ReactNode;
-  /** False where there is no panel, such as a router with one level. */
+  /** False where there is no popover, such as a router with one level. */
   readonly enabled: boolean;
-}): ReactNode {
+}): { readonly content: ReactNode; readonly open: boolean } {
   const [bodyElement] = useState(() => {
     const element = document.createElement("div");
-    element.className = "router-matrix-dock-body";
+    element.className = "router-matrix-levels-popover";
     return element;
   });
-  const [footerElement] = useState(() => {
-    const element = document.createElement("div");
-    element.className = "router-matrix-dock-footer";
-    return element;
-  });
-  const panel = useRef<MountedSidePanel | null>(null);
-  const latest = useRef({ title, open, onOpenChange, onError });
+  const [open, setOpen] = useState(false);
+  const latest = useRef({ label, onError });
   useLayoutEffect(() => {
-    latest.current = { title, open, onOpenChange, onError };
+    latest.current = { label, onError };
   });
-  const hasFooter = footer !== undefined && footer !== null;
   useLayoutEffect(() => {
-    const region = root.current;
-    if (!enabled || region === null) return;
-    let mounted: MountedSidePanel;
+    const button = anchor.current;
+    if (!enabled || button === null) return;
+    let mounted: MountedPopover;
     try {
-      mounted = mountSidePanel({
-        root: region,
-        dock: true,
-        width,
-        open: latest.current.open,
-        title: () => latest.current.title,
+      mounted = mountPopover({
+        anchor: button,
         body: bodyElement,
-        ...(hasFooter ? { footer: footerElement } : {}),
-        ...(opener.current === null ? {} : { opener: opener.current }),
-        onOpenChange: (next) => {
-          if (next !== latest.current.open) latest.current.onOpenChange(next);
+        label: latest.current.label,
+        align: "end",
+        width,
+        onOpen: () => {
+          setOpen(true);
+        },
+        onClose: () => {
+          setOpen(false);
         },
         onError: (error) => {
           latest.current.onError(error.message);
@@ -152,46 +137,19 @@ export function useDockedPanel({
       });
     } catch (error) {
       latest.current.onError(
-        `Levels to change unavailable: ${error instanceof Error ? error.message : String(error)}`,
+        `${latest.current.label} unavailable: ${error instanceof Error ? error.message : String(error)}`,
       );
       return;
     }
-    panel.current = mounted;
     return () => {
-      panel.current = null;
       mounted.dispose();
+      setOpen(false);
     };
-  }, [bodyElement, enabled, footerElement, hasFooter, opener, root, width]);
-  // The page's open state wins: a change of it opens or folds the panel.
-  useEffect(() => {
-    const mounted = panel.current;
-    if (mounted === null || mounted.isOpen() === open) return;
-    if (open) mounted.open();
-    else mounted.close();
-  }, [open]);
-  useEffect(() => {
-    panel.current?.update();
-  }, [title]);
-  if (!enabled) return null;
-  return (
-    <>
-      {createPortal(body, bodyElement)}
-      {hasFooter ? createPortal(footer, footerElement) : null}
-    </>
-  );
-}
-
-/** The chevron the toolbar's Levels button shows: toward where the panel goes. */
-export function FoldChevron({
-  open,
-}: {
-  readonly open: boolean;
-}): React.JSX.Element {
-  return open ? (
-    <ChevronRight aria-hidden="true" size={14} />
-  ) : (
-    <ChevronLeft aria-hidden="true" size={14} />
-  );
+  }, [anchor, bodyElement, enabled, width]);
+  return {
+    content: enabled ? createPortal(body, bodyElement) : null,
+    open: enabled && open,
+  };
 }
 
 /**

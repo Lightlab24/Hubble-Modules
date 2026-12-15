@@ -185,13 +185,10 @@ export function SalvosWorkspace({
     () => Array.from({ length: Math.max(1, state.levels) }, (_, index) => index + 1),
     [state.levels],
   );
-  // Levels to change and the Levels panel's fold as last left (router-view's `matrix`): every
-  // level, and open beside the crosspoints (folded in a narrow window, where it would lie over them).
+  // Levels to change as last left (router-view's `matrix`): every level at first.
   const {
     ticked: tickedLevels,
     setTicked: setTickedLevels,
-    open: levelsPanelOpen,
-    setOpen: setLevelsPanelOpen,
   } = useMatrixLevels("salvos", configuredLevels);
   const [armedSource, setArmedSource] = useState<number | null>(null);
   const truthReady = routeTruthIsReady(state);
@@ -469,13 +466,13 @@ export function SalvosWorkspace({
     () => ({ get: (destination: number) => state.destinations.get(destination)?.routes }),
     [state],
   );
-  // Level headings, the Columns menu and the Levels panel follow a rename at once.
+  // Level headings, the Columns menu and Levels to change follow a rename at once.
   const levelNamesView = useLevelNames();
   const matrixLevels = useMemo(
     () =>
       configuredLevels.map((level) => ({
         level,
-        // The Levels panel says a level by name, as on Routes ("Level 3" until named).
+        // Levels to change says a level by name, as on Routes ("Level 3" until named).
         name: showsLevels ? levelName(level) : "Source",
       })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -534,7 +531,6 @@ export function SalvosWorkspace({
               tickedLevels={tickedLevels}
               armedSource={armedSource}
               editable
-              levelsPanelOpen={levelsPanelOpen}
               onPress={(press) => {
                 setArmedSource(press.source);
                 const edits = salvoMatrixEdits({
@@ -547,7 +543,6 @@ export function SalvosWorkspace({
                 if (edits.length > 0) edit(edits);
               }}
               onTickedLevelsChange={setTickedLevels}
-              onLevelsPanelOpenChange={setLevelsPanelOpen}
               onError={failed}
               onRefusal={refuse}
               toolbarStart={

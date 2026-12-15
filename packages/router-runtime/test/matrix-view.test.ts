@@ -543,7 +543,7 @@ describe("LevelsPanel", () => {
 
   it("ticks each level by name and counts what is ticked", () => {
     const markup = render(LEVELS, [1, 2, 3]);
-    // The panel's title, "Levels to change", is the kit's side panel's (matrix-kit.tsx).
+    // Its name, "Levels to change", is the kit popover's label (matrix-kit.tsx).
     expect(markup).toContain("3 of 17");
     expect(markup.match(/data-hubble-check/gu)).toHaveLength(18);
     expect(markup).toContain("Audio 16");

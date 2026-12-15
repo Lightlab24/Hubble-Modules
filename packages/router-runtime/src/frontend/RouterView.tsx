@@ -901,20 +901,18 @@ function RouterWorkspace({
   readonly state: RouterState;
 }): React.JSX.Element {
   const [sheetSearchInput, setSheetSearchInput] = useState("");
-  // Hubble's level names: headings, the Columns menu, the Levels panel and the failed rows
+  // Hubble's level names: headings, the Columns menu, Levels to change and the failed rows
   // follow a rename at once.
   const levelNamesView = useLevelNames();
   const configuredLevels = useMemo(
     () => Array.from({ length: state.levels }, (_, index) => index + 1),
     [state.levels],
   );
-  // The levels a Matrix press changes ("Levels to change") and the Levels panel's fold, as last
-  // left (saved in router-view's `matrix`): every level and open (folded at 760px or less) at first.
+  // The levels a Matrix press changes ("Levels to change"), as last left (saved in router-view's
+  // `matrix`): every level at first.
   const {
     ticked: stagingLevels,
     setTicked: setStagingLevels,
-    open: levelsPanelOpen,
-    setOpen: setLevelsPanelOpen,
   } = useMatrixLevels("routes", configuredLevels);
   // "Replace staged source with X": the source the question is about, while it is asked.
   const [replaceSourceCandidate, setReplaceSourceCandidate] = useState<
@@ -1216,7 +1214,7 @@ function RouterWorkspace({
   const matrixLevels = useMemo(
     () =>
       configuredLevels.map((level) => ({ level, name: levelName(level) })),
-    // A rename redraws the Levels panel and the Levels button.
+    // A rename redraws Levels to change and the Levels picker.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [configuredLevels, levelNamesView],
   );
@@ -1460,12 +1458,10 @@ function RouterWorkspace({
                   : "Reconnecting to the router · routes may be out of date"
               }
               automaticTake={automaticTake}
-              levelsPanelOpen={levelsPanelOpen}
               onPress={pressCrosspoint}
               onTickedLevelsChange={(levels) => {
                 setStagingLevels(levels);
               }}
-              onLevelsPanelOpenChange={setLevelsPanelOpen}
               onError={(message) => {
                 onRouteFailure?.(message);
               }}
@@ -2631,15 +2627,19 @@ function RouterActionBar({
 
   const nothingSelected =
     state.selection.source === null && state.selection.destination === null;
+  // Nothing waits for Take and the next press or pick changes a live route: said in Hubble's
+  // amber tag, since the last line's own words take no colour.
+  const routesAtOnce =
+    sheet &&
+    automaticTake &&
+    state.drafts.length === 0 &&
+    unavailableReason === NOTHING_STAGED;
   const summary =
     refusal !== null
       ? refusal
       : failedPicks > 0 && state.drafts.length === 0
       ? `${failedPicks === 1 ? "A route" : `${String(failedPicks)} routes`} failed. Try again or remove ${failedPicks === 1 ? "it" : "them"}`
-      : sheet &&
-          automaticTake &&
-          state.drafts.length === 0 &&
-          unavailableReason === NOTHING_STAGED
+      : routesAtOnce
         ? `Automatic Take is on · a ${matrix ? "press" : "pick"} routes at once`
         : takeSummary(countLabel, unavailableReason, state.drafts.length);
   return (
@@ -2654,7 +2654,7 @@ function RouterActionBar({
       <div data-hubble-group>
         {sheet && !matrix ? null : (
           <button
-            data-hubble-button="quiet"
+            data-hubble-button="other"
             data-hubble-key="clear-selection"
             type="button"
             data-hubble-tip={nothingSelected ? "Nothing is selected" : undefined}
@@ -2669,7 +2669,7 @@ function RouterActionBar({
         )}
         <button
           type="button"
-          data-hubble-button="quiet"
+          data-hubble-button="other"
           data-hubble-key="clear-staged"
           data-hubble-tip={
             state.drafts.length === 0
@@ -2736,7 +2736,16 @@ function RouterActionBar({
 
       <span data-hubble-spacer />
 
-      {sheet && noCount ? null : (
+      {sheet && noCount ? null : routesAtOnce && refusal === null && failedPicks === 0 ? (
+        <span
+          data-hubble-tag
+          data-tone="attention"
+          data-hubble-key="automatic-take-on"
+          className="router-take-summary"
+        >
+          {summary}
+        </span>
+      ) : (
         <span
           data-hubble-strip-text
           className="router-take-summary"

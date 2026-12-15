@@ -335,7 +335,7 @@ async function start(moduleVersion: string) {
   });
   const root = createRoot(element);
   root.render(
-    // The Matrix's Levels panels, Routes' and Salvos', as last left.
+    // The Matrix's Levels to change, Routes' and Salvos', as last left.
     <MatrixLayoutSaver
       initial={readMatrixLayout(settings.matrix)}
       save={(layout) =>

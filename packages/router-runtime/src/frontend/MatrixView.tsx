@@ -11,8 +11,8 @@
  *   and what is on air now in `onAir`, so a ring is what Recall will replace.
  * - `destinations`, `sources`: the rows and columns, in order, as `{ address, label }`. Give every
  *   loaded one; the view draws only what is in sight, in both directions.
- * - `levels`: the router's levels as `{ level, name }`, in order. One level: no Levels panel, no
- *   Levels button, and a press routes that level.
+ * - `levels`: the router's levels as `{ level, name }`, in order. One level: no Levels picker and
+ *   no popover, and a press routes that level.
  * - `routes`: the source per destination and level (`routes.get(d)?.get(level)`). For live
  *   routes `{ get: (d) => state.destinations.get(d)?.routes }` fits. Give a new object when any
  *   route changes: that is what redraws the marks.
@@ -25,7 +25,6 @@
  * - `editable`: false while a Take runs or route truth can't be trusted; `lockedReason` says why
  *   to the pointer. `stale` (a reason) dims every mark while the router reconnects.
  * - `automaticTake`: with it on, a press routes at once; the readout says so.
- * - `levelsPanelOpen` and `onLevelsPanelOpenChange`: the Levels panel's fold, kept by the page.
  * - `onPress`: a crosspoint was pressed (pointer, or Enter or Space on the active one). `press`
  *   says what it asks for and carries the changes for `changeStagedRoutes`, one per destination;
  *   with Automatic Take the page takes them at once. The page also arms `press.source`. With
@@ -44,7 +43,8 @@
  *   All | In salvo and Delete salvo.
  * - `sheetName`: the name Hubble keeps the sheet's zoom under.
  *
- * View routes, in the Levels panel, sets which levels' routes the marks show apart from Levels to
+ * The toolbar's Levels picker says the levels a press changes and opens Levels to change under
+ * itself, a popover of ticks. View routes, in that popover, sets which levels' routes the marks show apart from Levels to
  * change. It follows Levels to change until the operator picks another, and is the view's own.
  *
  * The failed row, the last line (Clear selection, Clear staged, the count, Automatic Take, Take)
@@ -52,11 +52,10 @@
  *
  * Height: give it any height. It is never shorter than its toolbar plus one heading row and two
  * crosspoint rows: three of Hubble's 30px short rows at the sheet's zoom (90px at 100%, matrix.css
- * `--router-matrix-least`), with the toolbar above, and with the Levels panel open never shorter
- * than the panel's heading, All and two levels (139px); where the frame has less, the view keeps
+ * `--router-matrix-least`), with the toolbar above; where the frame has less, the view keeps
  * that much and the page's scroller scrolls. The headings are the numbers alone whenever the
  * standing names would leave under two rows. Its own
- * scroll stays in the sheet's box, the Levels panel scrolls inside itself, and nothing inside the
+ * scroll stays in the sheet's box, Levels to change lies over it, and nothing inside the
  * view stacks over the page's pinned strips. Like the rest of the page, keep the page scroller's
  * `scroll-padding-bottom` at the pinned strips' height, so the active crosspoint stops above them.
  */
@@ -84,14 +83,13 @@ import { LevelsPanel } from "./LevelsPanel.js";
 import {
   CrosspointHeading,
   CrosspointMark,
-  FoldChevron,
   MATRIX_CROSSPOINT_WIDTH,
   MATRIX_SHEET_MARKS,
   matrixSelectionFollower,
   matrixTakesPress,
   pressedDestinations,
   type MatrixCrosspointPress,
-  useDockedPanel,
+  useAnchoredPopover,
 } from "./matrix-kit.js";
 import {
   crosspointReadout,
@@ -148,10 +146,8 @@ export interface MatrixViewProps {
   readonly lockedReason?: string;
   readonly stale?: string | null;
   readonly automaticTake?: boolean;
-  readonly levelsPanelOpen: boolean;
   readonly onPress: (press: MatrixPress) => void;
   readonly onTickedLevelsChange: (levels: readonly number[]) => void;
-  readonly onLevelsPanelOpenChange: (open: boolean) => void;
   readonly onError: (message: string) => void;
   readonly onRefusal?: ((reason: string) => void) | undefined;
   readonly sourceSearch?: boolean;
@@ -172,7 +168,7 @@ const OVERSCAN_COLUMNS = 8;
 /** The frozen columns: the destination's number, then its name. */
 const GUTTER_WIDTH = 44;
 const NAME_WIDTH = 160;
-/** In a window under NARROW_WIDTH, so a docked Levels panel still leaves crosspoints. */
+/** In a window under NARROW_WIDTH, so the names still leave crosspoints. */
 const NARROW_NAME_WIDTH = 112;
 /**
  * The standing headings' height (matrix.css). Where the sheet's box can't hold them and two
@@ -200,8 +196,6 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
     lockedReason,
     stale = null,
     automaticTake = false,
-    levelsPanelOpen,
-    onLevelsPanelOpenChange,
     onTickedLevelsChange,
     sourceSearch: showsSourceSearch = subject === "routes",
     fedOnly: showsFedOnly = subject === "routes",
@@ -750,13 +744,10 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
   const levelsWords = levelsSummary(ticked, levels);
   // The marks' levels in words, on the Levels button too while they differ from the ticked ones.
   const shownWords = levelsSummary(viewLevels, levels);
-  const levelsPanel = useDockedPanel({
-    root: bodyRef,
-    opener: levelsButton,
-    title: "Levels to change",
-    width: narrow ? 180 : 220,
-    open: levelsPanelOpen,
-    onOpenChange: onLevelsPanelOpenChange,
+  const levelsPopover = useAnchoredPopover({
+    anchor: levelsButton,
+    label: "Levels to change",
+    width: 240,
     onError: props.onError,
     enabled: multiLevel,
     body: (
@@ -781,7 +772,6 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
       data-compact={compact ? "" : undefined}
       data-narrow={narrow ? "" : undefined}
       data-tight={tight ? "" : undefined}
-      data-levels-open={multiLevel && levelsPanelOpen ? "" : undefined}
       style={{ "--router-matrix-zoom": String(laid) } as React.CSSProperties}
     >
       <div
@@ -838,15 +828,31 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
             </output>
           </div>
         )}
+        {automaticTake && editable && subject === "routes" ? (
+          // Beside the crosspoints, where the operator is looking as they press: a press here
+          // changes a live route. The switch itself is on the page's last line.
+          <div data-hubble-group>
+            <span
+              data-hubble-tag
+              data-tone="attention"
+              data-hubble-key={`${sheetName}-automatic-take`}
+              data-hubble-tip="Automatic Take is on: a press routes at once. Turn it off beside Take."
+            >
+              Auto Take
+            </span>
+          </div>
+        ) : null}
         {multiLevel ? (
           <div data-hubble-group>
-            {/* Hubble's side panel presses this to open and fold Levels to change. */}
+            {/* Hubble's popover opens under this, and a press on it opens and closes it. */}
             <button
               ref={levelsButton}
               type="button"
-              data-hubble-button="quiet"
+              data-hubble-button="picker"
               data-hubble-key={`${sheetName}-levels`}
               className="router-matrix-levels-button"
+              aria-haspopup="dialog"
+              aria-expanded={levelsPopover.open}
             >
               <span>Levels:</span>
               <strong>{levelsWords}</strong>
@@ -856,7 +862,6 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
                   <strong>{shownWords}</strong>
                 </>
               )}
-              <FoldChevron open={levelsPanelOpen} />
             </button>
           </div>
         ) : null}
@@ -1032,7 +1037,7 @@ export function MatrixView(props: MatrixViewProps): React.JSX.Element {
             />
           ) : null}
         </div>
-        {levelsPanel}
+        {levelsPopover.content}
       </div>
     </div>
   );

@@ -10,7 +10,6 @@ import {
 import {
   DEFAULT_MATRIX_LAYOUT,
   tickedLevelsOf,
-  withLevelsOpen,
   withTickedLevels,
   type MatrixLayout,
   type MatrixLayoutPart,
@@ -80,22 +79,15 @@ export function MatrixLayoutSaver({
   );
 }
 
-/** Where the kit lays the Levels panel over the crosspoints instead of beside them. */
-export const MATRIX_LEVELS_OVER_QUERY = "(max-width: 760px)";
-
 export interface MatrixLevelsState {
   /** The ticked levels, in the router's order. */
   readonly ticked: readonly number[];
   readonly setTicked: (levels: readonly number[]) => void;
-  /** The Levels panel is open. */
-  readonly open: boolean;
-  readonly setOpen: (open: boolean) => void;
 }
 
 /**
- * One part's Levels panel: the ticked levels on a router with `configuredLevels`, and its fold.
- * Until the operator first folds or opens it, the panel is open, or folded in a window where the
- * kit would lay it over the crosspoints (read once, as the view opens).
+ * One part's Levels to change: the ticked levels on a router with `configuredLevels`.
+ * Until the operator first ticks one, every level is ticked.
  */
 export function useMatrixLevels(
   part: MatrixLayoutPart,
@@ -103,12 +95,6 @@ export function useMatrixLevels(
 ): MatrixLevelsState {
   const store = useContext(MatrixLayoutContext);
   const [own, setOwn] = useState(DEFAULT_MATRIX_LAYOUT);
-  const [openAtFirst] = useState(
-    () =>
-      typeof window === "undefined" ||
-      typeof window.matchMedia !== "function" ||
-      !window.matchMedia(MATRIX_LEVELS_OVER_QUERY).matches,
-  );
   const layout = store?.layout ?? own;
   const update = store?.update;
   const change = useCallback(
@@ -126,12 +112,6 @@ export function useMatrixLevels(
     },
     [change, configuredLevels, part],
   );
-  const setOpen = useCallback(
-    (open: boolean): void => {
-      change((current) => withLevelsOpen(current, part, open));
-    },
-    [change, part],
-  );
   const saved = layout[part];
   // The same array until the ticks or the router's levels change, so the marks redraw only then.
   const ticked = useMemo(
@@ -142,7 +122,5 @@ export function useMatrixLevels(
   return {
     ticked,
     setTicked,
-    open: saved.levelsOpen ?? openAtFirst,
-    setOpen,
   };
 }

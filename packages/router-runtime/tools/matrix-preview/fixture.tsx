@@ -1,7 +1,7 @@
 // The Matrix view on a simulated router, for the preview (matrix-preview.mts). The page around it
 // here is a stand-in: the real page's frame, failed row and last line are router-frame-dest's.
 //
-// Query: router=ultrix|kumo|big, state=ready|some|failed|reconnecting, closed=1 (Levels folded),
+// Query: router=ultrix|kumo|big, state=ready|some|failed|reconnecting,
 // auto=1 (Automatic Take on), subject=salvo (a salvo against what is on air).
 import { useCallback, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -107,7 +107,6 @@ function FixturePage(): React.JSX.Element {
   const [armed, setArmed] = useState<number | null>(
     routerName === "ultrix" ? 3 : null,
   );
-  const [panelOpen, setPanelOpen] = useState(query.get("closed") !== "1");
   const [automaticTake, setAutomaticTake] = useState(query.get("auto") === "1");
   const [presses] = useState<MatrixPress[]>([]);
 
@@ -201,10 +200,8 @@ function FixturePage(): React.JSX.Element {
           lockedReason="Waiting for the router to reconnect"
           stale={reconnecting ? "Reconnecting to Router: route truth stale" : null}
           automaticTake={automaticTake}
-          levelsPanelOpen={panelOpen}
           onPress={onPress}
           onTickedLevelsChange={setTicked}
-          onLevelsPanelOpenChange={setPanelOpen}
           onError={(message) => {
             console.error(message);
           }}
@@ -217,7 +214,7 @@ function FixturePage(): React.JSX.Element {
       >
         <button
           type="button"
-          data-hubble-button="quiet"
+          data-hubble-button="other"
           data-hubble-key="clear-selection"
           onClick={() => {
             setArmed(null);
@@ -227,7 +224,7 @@ function FixturePage(): React.JSX.Element {
         </button>
         <button
           type="button"
-          data-hubble-button="quiet"
+          data-hubble-button="other"
           data-hubble-key="clear-staged"
           disabled={staged.size === 0}
           onClick={() => {
@@ -284,6 +281,8 @@ function pinnedLastLine(strip: HTMLElement | null): (() => void) | undefined {
 
 const root = document.getElementById("root");
 if (root !== null) {
-  void attachPage({ root: document.body });
-  createRoot(root).render(<FixturePage />);
+  // The view mounts kit pieces as it draws, so the kit loads first, as on the Router page.
+  void attachPage({ root: document.body }).finally(() => {
+    createRoot(root).render(<FixturePage />);
+  });
 }
