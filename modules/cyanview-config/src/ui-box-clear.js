@@ -136,6 +136,10 @@
     if (setupReview) settleSetupReview(null);
     const boxes = orderedDevices().filter(d => clearsBox(d) && (!only || only.includes(d.id))), cleared = adding ? [] : boxes.filter(d => setupClears.get(d.id)?.phase === 'cleared'), listed = boxes.filter(d => !cleared.includes(d));
     const others = adding ? [] : devices.filter(d => !clearsBox(d));
+    // A Gateway's LAN addresses are how the rig reaches it, so a review that lists a Gateway starts with Delete its LAN
+    // addresses unticked; one of RCPs alone starts with it ticked (asked Dec 14, 2026: "when a gateway comes up to reset
+    // default it so clearing the lan IPs isn't checked"). The tick can still be changed in the review.
+    setupChoices.lans = !listed.some(isGateway);
     const names = list => list.length === 1 ? list[0].name : list.slice(0, -1).map(d => d.name).join(', ') + ' and ' + list.at(-1).name;
     const items = listed.map(d => {
       const busy = deviceBusy(d.id);
