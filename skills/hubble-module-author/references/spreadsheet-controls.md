@@ -628,9 +628,20 @@ the name on the second, and leaves out the sub-label and the chip's word. Keep o
 column under the header, as for any group, and give its track the header's width:
 
 ```ts
-const width = header.emptyWidth?.() || ownWidth; // Hubble's measure, in the grid's pixels
+// openWidth: the lane's width with its columns shown, in the grid's pixels
+const width = header.emptyWidth?.(openWidth) || Math.min(ownWidth, openWidth);
 placeholderTrack.style.width = `${width}px`;
 ```
+
+**A minimized lane is never wider than the lane open**
+(`module-spreadsheet-empty-lane-open-width-v1`). Pass `emptyWidth` the sum of the widths of the
+columns the lane's + would show. Where the header's words need more than that, Hubble drops the
+state words and then cuts the name short, and answers the open width; the collapse box, `+N`
+and the switch stay whole, so a lane open narrower than those answers their width. Leave it out
+for a lane that opens to nothing, such as one whose columns are all hidden by hand. An older
+Hubble ignores the argument and answers the header's words, so a lane of one narrow column is
+wider minimized than open there. Size a row by the sheet's row height, never by what a lane's
+cells hold: a row must be as high with a lane minimized as with it open.
 
 Call `emptyWidth()` while laying the grid out, once the header cell is in the grid. It draws
 the header from `getGroup()` first, answers in the grid's own pixels at any zoom, includes the

@@ -206,7 +206,9 @@
 /* The selected cell of a list column shows the sheet's own arrow at its right end, so the link moves beside it. */
 #cyanview-design .hc-grid[data-camera-device] td[data-hubble-spreadsheet-active='true']:has(> .hc-choice-cell) > .hc-controller-open { right: 24px; }
 #cyanview-design .hc-grid[data-camera-device] th > .hc-controller-open { margin-left: 3px; vertical-align: middle; }
-#cyanview-design .hc-grid[data-camera-device] th > .hc-controller-heading { vertical-align: middle; }
+/* A receiver's name stays on the line of the names beside it (baseline). Set to middle it made its row's line taller
+   than the row, so the column names' row grew whenever the REMI lane was open. A row is as high with a lane minimized as
+   with it open. */
 
 /* The project's Master RCP: the mark on its row of the Devices sheet. Its picker sits in the header after the title's 10px
    (the Projects rule below). */
@@ -282,6 +284,8 @@
 #cyanview-design :is(.hc-defaults-chips, .hc-defaults-actions) > .cv-sheet-zoom { margin-left: auto; }
 
 /* The box a camera's Source is, beside the device's name: Rio C6 (54-19) (ui-device-swap.js). */
-#cyanview-design .hc-grid[data-camera-device] .hc-choice-cell[data-later]::after { content: attr(data-later); margin-left: 6px; color: var(--hubble-text-secondary); font-size: 11px; white-space: nowrap; }
+/* The quieter note after it ("planned", "moving to RCP 3") is smaller text with no line of its own (line-height: 0): on
+   the row's line height it made the line, and so the camera's row, taller than the row whenever Device showed. */
+#cyanview-design .hc-grid[data-camera-device] .hc-choice-cell[data-later]::after { content: attr(data-later); margin-left: 6px; color: var(--hubble-text-secondary); font-size: 11px; line-height: 0; white-space: nowrap; }
 #cyanview-design .hc-grid[data-camera-device] :is(.hc-choice-cell, .hc-route-text)[data-serial]::after { content: " (" attr(data-serial) ")"; color: var(--hubble-text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 #cyanview-design .hc-grid[data-camera-device] .hc-choice-cell[data-serial][data-later]::after { content: " (" attr(data-serial) ")  " attr(data-later); }

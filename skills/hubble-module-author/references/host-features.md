@@ -136,6 +136,7 @@ The same list is in the SDK as `MODULE_HOST_FEATURE_CATALOG`.
 - `module-spreadsheet-lanes-v1` (Hubble 2.4.0-beta.14): A grid marked data-hubble-lanes is drawn as lanes: planes, gaps, a header with a status and a switch, a footer and row headings. See [spreadsheet controls](spreadsheet-controls.md).
 - `module-spreadsheet-empty-lanes-v1` (Hubble 2.4.0-beta.14): A lane that shows no column is its header alone, with the switch under the name, and its controls say how wide that is. See [spreadsheet controls](spreadsheet-controls.md).
 - `module-spreadsheet-lane-switch-text-v1` (Hubble 2.4.0-beta.14): A lane's switch takes `text`, a word drawn right before it, for a switch that is not the lane's own on/off. See [spreadsheet controls](spreadsheet-controls.md).
+- `module-spreadsheet-empty-lane-open-width-v1` (Hubble 2.4.0-beta.14): `emptyWidth(openWidth)` keeps a lane that shows no column no wider than the lane open: its state words give way, then its name is cut short. See [spreadsheet controls](spreadsheet-controls.md).
 - `module-spreadsheet-history-v1` (Hubble 2.4.0-beta.1): history: true has Hubble keep undo and redo for the grid. See [spreadsheet controls](spreadsheet-controls.md).
 
 ## Tables Hubble draws
