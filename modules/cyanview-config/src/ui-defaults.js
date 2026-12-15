@@ -265,8 +265,8 @@
 
   // ----- The Defaults tab -----
   // Laid out as Configuration is (redesign, Dec 14, 2026: "make this look more like everything else"): one toolbar, then
-  // a part for Devices, Cameras and Feedback, each under its own line with the tools that act on it and its sheet's zoom,
-  // each sheet scrolling and zooming in a box of its own. Until then the tab was a form that scrolled as one, with the two
+  // a part for Devices, Cameras and Feedback, each under its own line with the tools that act on it,
+  // each sheet scrolling in a box of its own, with no zoom of its own (the page's text size is the toolbar's). Until then the tab was a form that scrolled as one, with the two
   // tables in it growing as they zoomed: a pinch slid the row out from under the fingers and pushed everything below the
   // table down the page at every step.
   const code = value => '<code class="hc-defaults-code">' + esc(value) + '</code>';
@@ -306,7 +306,7 @@
   const problemFor = (list, key) => list.find(item => item.key === key && !item.warning)?.text ?? '';
   const problemLine = (list, role) => '<span class="hc-defaults-problem" data-hubble-strip-text data-role="' + role + '" aria-live="polite">' + list.map(item => '<span class="' + (item.warning ? 'hc-defaults-warning' : 'hc-error-text') + '">' + esc(item.text) + '</span>').join('') + '</span>';
   // A part's own line, as Configuration's parts have (partHead, ui-configuration.js): its name as the strip's title, a
-  // sentence about it, what is wrong with its patterns, its tools, and its sheet's zoom at the end.
+  // sentence about it, what is wrong with its patterns, and its tools.
   const defaultsPartHead = (part, name, pieces) => '<div class="cv-part-head" data-hubble-strip="actions" data-part-head="defaults-' + part + '"><h2 class="cv-part-name" data-hubble-strip-title id="hc-defaults-' + part + '">' + name + '</h2>' + pieces + '</div>';
   const defaultsSheet = (table, label, columns, body) => '<div class="hc-sheet cv-sheet-fill"><div class="hc-scroll" data-hubble-sheet-scroll><table class="hc-grid hc-defaults-table" data-hubble-sheet data-defaults-table="' + table + '" aria-label="' + label + '"><colgroup>' + columns.map(width => '<col style="width:' + width + 'px">').join('') + '</colgroup>' + body + '</table></div></div>';
   // The tab's toolbar is drawn once (initializeDefaultsTab): the wildcards, which go into the cell or box in use, and the
@@ -330,13 +330,13 @@
     const field = (label, control) => '<div data-hubble-group><span data-hubble-label>' + esc(label) + '</span>' + control + '</div>';
     return '<div class="hc-defaults cv-defaults-parts">' +
       '<section class="cv-defaults-part" data-defaults-part="devices" aria-labelledby="hc-defaults-devices">' +
-      defaultsPartHead('devices', 'Devices', '<span data-hubble-strip-text>RCPs, RIOs and Gateways are numbered separately, so RCP 1 and RIO 1 can both exist.</span>' + problemLine(problems.devices, 'defaults-device-problems') + '<span data-hubble-spacer></span><div data-hubble-group data-strip="size">' + sheetZoomSlot('defaults-devices') + '</div>') +
+      defaultsPartHead('devices', 'Devices', '<span data-hubble-strip-text>RCPs, RIOs and Gateways are numbered separately, so RCP 1 and RIO 1 can both exist.</span>' + problemLine(problems.devices, 'defaults-device-problems')) +
       defaultsSheet('devices', 'Device defaults', defaultsColumnWidths.devices, '<thead><tr>' + defaultsHeadings('devices') + '</tr></thead><tbody>' + deviceRows + '</tbody>') + '</section>' +
       '<section class="cv-defaults-part" data-defaults-part="cameras" aria-labelledby="hc-defaults-cameras">' +
       defaultsPartHead('cameras', 'Cameras',
         '<div data-hubble-group data-strip="start"><button data-hubble-button="quiet" data-hubble-key="add-camera-type" type="button" data-action="add-camera-type" data-hubble-tip="A model’s row gives its cameras a type for %type%, an address pattern of their own and a login. A model without a row uses its own name for %type%. Usernames and passwords show as typed."' + (cameraTypes.length >= 128 ? ' disabled' : '') + '>' + icon('plus') + 'Add a camera model</button>' +
         '<button data-hubble-button="quiet" data-hubble-key="review-camera-renames" type="button" data-action="review-camera-renames" data-hubble-tip="Lists every camera whose name the Camera name pattern would change, each ticked, and renames the ticked ones.">Rename cameras to this pattern…</button></div>' +
-        cameraRenamesDoneLine() + problemLine(problems.cameras, 'defaults-camera-problems') + '<span data-hubble-spacer></span><div data-hubble-group data-strip="size">' + sheetZoomSlot('defaults-camera-models') + '</div>') +
+        cameraRenamesDoneLine() + problemLine(problems.cameras, 'defaults-camera-problems')) +
       // What every new camera gets, on a line of its own above the models that differ.
       '<div class="cv-defaults-fields" data-hubble-strip="actions" data-role="defaults-camera-fields">' +
       field('Camera name', defaultsInput('camera:name', defaults.camera.name, 'Camera name', { placeholder: 'Empty: Camera 1, 2, 3…', pattern: true, tip: 'What a new camera is called, such as %type% %number%. Empty names cameras Camera 1, Camera 2 and so on.' })) +

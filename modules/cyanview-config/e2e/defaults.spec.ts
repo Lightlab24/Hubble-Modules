@@ -416,7 +416,7 @@ test('a USB camera model has a Defaults row that names its cameras, with no addr
 // really old zooming, and it has some problems. It's still stuttery. We should really make this look more like
 // everything else." Until then it was a form that scrolled as one, with each table's box growing as the table zoomed,
 // so a pinch slid the row from under the fingers and pushed everything under the table down the tab at each step.
-test('the Defaults tab is a toolbar and a part for each sheet, and a sheet zooms in its own box without moving anything else', async ({ page, request }) => {
+test('the Defaults tab is a toolbar and a part for each sheet, and its sheets have no zoom of their own', async ({ page, request }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   const f = await open(page, request);
   await showDefaults(f);
@@ -426,13 +426,15 @@ test('the Defaults tab is a toolbar and a part for each sheet, and a sheet zooms
   await expect(bar.getByRole('button', { name: 'Insert %number%' })).toBeVisible();
   await expect(bar.getByRole('button', { name: 'Insert %type%' })).toBeVisible();
   await expect(bar.locator('[data-text-size]').getByLabel('Workbook text size value')).toHaveText('13');
-  // A line for each part, with its name as the strip's title and its sheet's zoom on it.
-  for (const [part, name, zoom] of [['devices', 'Devices', 'defaults-devices'], ['cameras', 'Cameras', 'defaults-camera-models']]) {
+  // A line for each part, with its name as the strip's title. No sheet here has a zoom of its own (asked Dec 14, 2026:
+  // "really don't need zooms on these default pages for each sheet individually"); the page's text size sizes them.
+  for (const [part, name] of [['devices', 'Devices'], ['cameras', 'Cameras']]) {
     const line = tab(f).locator('[data-part-head="defaults-' + part + '"]');
     await expect(line).toHaveAttribute('data-hubble-strip', 'actions');
     await expect(line.locator('[data-hubble-strip-title]')).toHaveText(name);
-    await expect(line.locator('[data-sheet-zoom="' + zoom + '"]')).toContainText('100%');
   }
+  await expect(tab(f).locator('[data-sheet-zoom]')).toHaveCount(0);
+  await expect(tab(f).getByRole('button', { name: /^Zoom/ })).toHaveCount(0);
   // What every new camera gets is on a strip of its own, over the camera models.
   const fields = tab(f).locator('[data-role="defaults-camera-fields"]');
   for (const name of ['Camera name', 'Camera IP', 'Username']) await expect(fields.getByRole('textbox', { name, exact: true })).toBeVisible();
@@ -450,37 +452,17 @@ test('the Defaults tab is a toolbar and a part for each sheet, and a sheet zooms
   await expect.poll(() => deviceDefault(f, 'RCP', 'name').evaluate(element => getComputedStyle(element).fontSize)).toBe('13px');
   await expect.poll(async () => (await devicesBox.boundingBox())!.height).toBe(height);
 
-  // A pinch over Device defaults (Control-scroll) zooms it about the pointer, in a box that keeps its size: the
-  // Cameras line under it does not move at any step, and the row under the pointer is the one it started on.
+  // A pinch over Device defaults (Control-scroll) zooms nothing and moves nothing: the cell under the pointer keeps
+  // its size, and the Cameras line under the sheet stays where it is.
   const cell = deviceDefault(f, 'RIO', 'lan'), at = (await cell.boundingBox())!, x = at.x + 30, y = at.y + at.height / 2;
-  // While the pinch runs Hubble draws the sheet's box as a picture, scaled about the pointer; the sheet's place holds it.
-  const place = tab(f).locator('[data-defaults-grid="devices"]');
-  expect(await place.evaluate(element => getComputedStyle(element).overflow)).toBe('hidden');
-  const line = tab(f).locator('#hc-defaults-cameras'), lineAt = await line.boundingBox(), boxAt = await place.boundingBox();
-  const point = await framePoint(page, x, y);
-  const under = () => f.locator('body').evaluate((_, at) => { const td = document.elementFromPoint(at.x, at.y)?.closest('td'); return (td?.getAttribute('data-hubble-row') ?? '') + ':' + (td?.getAttribute('data-hubble-column') ?? ''); }, point);
-  expect(await under()).toBe('RIO:lan');
+  const line = tab(f).locator('#hc-defaults-cameras'), lineAt = await line.boundingBox();
   await page.mouse.move(x, y);
   await page.keyboard.down('Control');
-  for (let step = 0; step < 12; step += 1) {
-    await page.mouse.wheel(0, -10);
-    await page.waitForTimeout(30);
-    expect(await line.boundingBox()).toEqual(lineAt);
-    expect(await place.boundingBox()).toEqual(boxAt);
-  }
+  for (let step = 0; step < 6; step += 1) { await page.mouse.wheel(0, -10); await page.waitForTimeout(30); }
   await page.keyboard.up('Control');
-  await expect(tab(f).locator('[data-sheet-zoom="defaults-devices"]')).not.toContainText('100%');
-  // The row under the pointer is still under it. Sideways, a table narrower than its box grows from its left edge, as
-  // on every sheet of Hubble's, until it is wider than the box.
-  await expect.poll(async () => (await under()).split(':')[0]).toBe('RIO');
+  expect(await cell.boundingBox()).toEqual(at);
   expect(await line.boundingBox()).toEqual(lineAt);
-  // At rest the sheet is laid out at its zoom in the same box, larger than it, and scrolls in it.
   await expect.poll(async () => (await devicesBox.boundingBox())?.height).toBe(height);
-  expect(await devicesBox.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
-  // Camera models keeps its own zoom.
-  await expect(tab(f).locator('[data-sheet-zoom="defaults-camera-models"]')).toContainText('100%');
-  await tab(f).locator('[data-sheet-zoom="defaults-devices"] [data-hubble-sheet-zoom-reset]').click();
-  await expect(tab(f).locator('[data-sheet-zoom="defaults-devices"]')).toContainText('100%');
   expect(errors).toEqual([]);
 });
 // A point of the page, as the module's frame counts it.

@@ -7266,8 +7266,8 @@ prepareSpreadsheetRuntime();
 
   // ----- The Defaults tab -----
   // Laid out as Configuration is (redesign, Dec 14, 2026: "make this look more like everything else"): one toolbar, then
-  // a part for Devices, Cameras and Feedback, each under its own line with the tools that act on it and its sheet's zoom,
-  // each sheet scrolling and zooming in a box of its own. Until then the tab was a form that scrolled as one, with the two
+  // a part for Devices, Cameras and Feedback, each under its own line with the tools that act on it,
+  // each sheet scrolling in a box of its own, with no zoom of its own (the page's text size is the toolbar's). Until then the tab was a form that scrolled as one, with the two
   // tables in it growing as they zoomed: a pinch slid the row out from under the fingers and pushed everything below the
   // table down the page at every step.
   const code = value => '<code class="hc-defaults-code">' + esc(value) + '</code>';
@@ -7307,7 +7307,7 @@ prepareSpreadsheetRuntime();
   const problemFor = (list, key) => list.find(item => item.key === key && !item.warning)?.text ?? '';
   const problemLine = (list, role) => '<span class="hc-defaults-problem" data-hubble-strip-text data-role="' + role + '" aria-live="polite">' + list.map(item => '<span class="' + (item.warning ? 'hc-defaults-warning' : 'hc-error-text') + '">' + esc(item.text) + '</span>').join('') + '</span>';
   // A part's own line, as Configuration's parts have (partHead, ui-configuration.js): its name as the strip's title, a
-  // sentence about it, what is wrong with its patterns, its tools, and its sheet's zoom at the end.
+  // sentence about it, what is wrong with its patterns, and its tools.
   const defaultsPartHead = (part, name, pieces) => '<div class="cv-part-head" data-hubble-strip="actions" data-part-head="defaults-' + part + '"><h2 class="cv-part-name" data-hubble-strip-title id="hc-defaults-' + part + '">' + name + '</h2>' + pieces + '</div>';
   const defaultsSheet = (table, label, columns, body) => '<div class="hc-sheet cv-sheet-fill"><div class="hc-scroll" data-hubble-sheet-scroll><table class="hc-grid hc-defaults-table" data-hubble-sheet data-defaults-table="' + table + '" aria-label="' + label + '"><colgroup>' + columns.map(width => '<col style="width:' + width + 'px">').join('') + '</colgroup>' + body + '</table></div></div>';
   // The tab's toolbar is drawn once (initializeDefaultsTab): the wildcards, which go into the cell or box in use, and the
@@ -7331,13 +7331,13 @@ prepareSpreadsheetRuntime();
     const field = (label, control) => '<div data-hubble-group><span data-hubble-label>' + esc(label) + '</span>' + control + '</div>';
     return '<div class="hc-defaults cv-defaults-parts">' +
       '<section class="cv-defaults-part" data-defaults-part="devices" aria-labelledby="hc-defaults-devices">' +
-      defaultsPartHead('devices', 'Devices', '<span data-hubble-strip-text>RCPs, RIOs and Gateways are numbered separately, so RCP 1 and RIO 1 can both exist.</span>' + problemLine(problems.devices, 'defaults-device-problems') + '<span data-hubble-spacer></span><div data-hubble-group data-strip="size">' + sheetZoomSlot('defaults-devices') + '</div>') +
+      defaultsPartHead('devices', 'Devices', '<span data-hubble-strip-text>RCPs, RIOs and Gateways are numbered separately, so RCP 1 and RIO 1 can both exist.</span>' + problemLine(problems.devices, 'defaults-device-problems')) +
       defaultsSheet('devices', 'Device defaults', defaultsColumnWidths.devices, '<thead><tr>' + defaultsHeadings('devices') + '</tr></thead><tbody>' + deviceRows + '</tbody>') + '</section>' +
       '<section class="cv-defaults-part" data-defaults-part="cameras" aria-labelledby="hc-defaults-cameras">' +
       defaultsPartHead('cameras', 'Cameras',
         '<div data-hubble-group data-strip="start"><button data-hubble-button="quiet" data-hubble-key="add-camera-type" type="button" data-action="add-camera-type" data-hubble-tip="A model’s row gives its cameras a type for %type%, an address pattern of their own and a login. A model without a row uses its own name for %type%. Usernames and passwords show as typed."' + (cameraTypes.length >= 128 ? ' disabled' : '') + '>' + icon('plus') + 'Add a camera model</button>' +
         '<button data-hubble-button="quiet" data-hubble-key="review-camera-renames" type="button" data-action="review-camera-renames" data-hubble-tip="Lists every camera whose name the Camera name pattern would change, each ticked, and renames the ticked ones.">Rename cameras to this pattern…</button></div>' +
-        cameraRenamesDoneLine() + problemLine(problems.cameras, 'defaults-camera-problems') + '<span data-hubble-spacer></span><div data-hubble-group data-strip="size">' + sheetZoomSlot('defaults-camera-models') + '</div>') +
+        cameraRenamesDoneLine() + problemLine(problems.cameras, 'defaults-camera-problems')) +
       // What every new camera gets, on a line of its own above the models that differ.
       '<div class="cv-defaults-fields" data-hubble-strip="actions" data-role="defaults-camera-fields">' +
       field('Camera name', defaultsInput('camera:name', defaults.camera.name, 'Camera name', { placeholder: 'Empty: Camera 1, 2, 3…', pattern: true, tip: 'What a new camera is called, such as %type% %number%. Empty names cameras Camera 1, Camera 2 and so on.' })) +
@@ -10314,12 +10314,12 @@ prepareSpreadsheetRuntime();
   const cameraTypeById = id => cameraTypes.find(row => cameraTypeId(row) === id);
   const defaultsGridSpecs = [
     {
-      table: 'devices', label: 'Device defaults', zoom: 'defaults-devices',
+      table: 'devices', label: 'Device defaults',
       columns: [{ id: 'type', label: 'Type' }, { id: 'name', label: 'Name' }, { id: 'lan', label: 'LAN IP' }, { id: 'mask', label: 'Mask' }],
       rows: () => deviceKinds.slice(), key: (rowId, columnId) => columnId === 'type' ? '' : 'device:' + rowId + ':' + columnId,
     },
     {
-      table: 'types', label: 'Camera models', zoom: 'defaults-camera-models',
+      table: 'types', label: 'Camera models',
       columns: [{ id: 'model', label: 'Camera model' }, { id: 'type', label: '%type%' }, { id: 'ip', label: 'Camera IP' }, { id: 'login', label: 'Username' }, { id: 'password', label: 'Password' }],
       rows: () => cameraTypes.map(cameraTypeId), key: (rowId, columnId) => { const index = cameraTypes.indexOf(cameraTypeById(rowId)); return index < 0 ? '' : 'type:' + index + ':' + columnId; },
     },
@@ -10369,9 +10369,8 @@ prepareSpreadsheetRuntime();
     }
   }
   // Each table sits in a host that outlives the work area's redraws, so the grid and its undo do too. The host is the
-  // sheet Hubble draws, and the box in it (marked as the sheet's scroller) is what the table scrolls and zooms in, both
-  // ways. The table and that box outlive the redraws as well, with only their rows and headings drawn again, so the
-  // table's zoom stays mounted on them; so does the place Hubble draws its zoom control in, on the part's line.
+  // sheet Hubble draws, and the box in it (marked as the sheet's scroller) is what the table scrolls in, both
+  // ways. The table and that box outlive the redraws as well, with only their rows and headings drawn again.
   function placeDefaultsGrids() {
     for (const grid of defaultsGrids) {
       const table = defaultsPanel?.querySelector('[data-defaults-table="' + grid.spec.table + '"]');
@@ -10383,45 +10382,23 @@ prepareSpreadsheetRuntime();
         // As on the other sheets, each table is one lane of Hubble's (ui-camera-workbook.js).
         grid.host.setAttribute(SPREADSHEET_LANE_ATTRIBUTES.grid, '');
         if (grid.table.isConnected) markLaneCells(grid.table);
-        grid.view?.refresh?.();
         sizeDefaultsSheets();
       }
-      const slot = defaultsPanel?.querySelector('[data-sheet-zoom="' + grid.spec.zoom + '"]');
-      if (slot && grid.zoomSlot && slot !== grid.zoomSlot) slot.replaceWith(grid.zoomSlot);
-      else if (slot && !grid.zoomSlot) grid.zoomSlot = slot;
-      if (grid.table && !grid.view) mountDefaultsZoom(grid);
+      // The rows change height with the page's text size, and the tab is laid out when it is first shown.
+      if (grid.table && !grid.sized) { grid.sized = true; new ResizeObserver(() => sizeDefaultsSheets()).observe(grid.table); }
     }
   }
-  // Each table zooms on its own, as every sheet does (ui-sheet-zoom.js): Hubble's control on its part's line, and a pinch
-  // or Control-scroll over it, in the box it scrolls in. That box never changes size with the zoom, so Hubble holds what
-  // is under the fingers where it is and nothing else on the tab moves. Until Dec 14, 2026 the box grew with the zoomed
-  // table inside a form that scrolled as one, and could only scroll sideways: at each step of a pinch the row under the
-  // fingers slid away (Hubble had no scroll to hold it with) and everything under the table jumped down or up the tab.
-  function mountDefaultsZoom(grid) {
-    const table = grid.table, viewport = table.closest('.hc-scroll');
-    if (!viewport) return;
-    grid.view = { pending: true };
-    void mountSpreadsheetViewport({
-      root: table, viewport, sheet: sheetZoomName(grid.spec.zoom), zoomControl: grid.zoomSlot ?? undefined,
-      onZoom(ratio, laid) { grid.laid = laid ?? ratio; grid.controls?.refresh(); },
-    }).then(view => { grid.view = view; sizeDefaultsSheets(); }, error => { grid.view = null; sheetProblem(error, sheetNotSetUp(grid.spec.label)); });
-    // The rows change height with the page's text size, and the tab is laid out when it is first shown.
-    new ResizeObserver(() => sizeDefaultsSheets()).observe(table);
-  }
-  // Device defaults is three rows, so its box is as tall as they are at 100%, whatever its zoom: the height is read from
-  // the table as it is laid out, less its zoom, and written on the sheet. Camera models takes the rest of the tab.
+  // These sheets do not zoom (asked Dec 14, 2026: "really don't need zooms on these default pages for each sheet
+  // individually"): they are drawn at the page's text size, which the toolbar sets, and each scrolls in its own box.
+  // Device defaults is three rows, so its box is as tall as they are; Camera models takes the rest of the tab.
   function sizeDefaultsSheets() {
     const grid = defaultsGrids.find(item => item.spec.table === 'devices'), table = grid?.table, scroller = table?.closest('.hc-scroll');
     if (!scroller || !table.isConnected) return;
-    const ratio = typeof grid.view?.ratio === 'function' ? grid.view.ratio() : 1, box = table.getBoundingClientRect();
-    // While a pinch is drawn as a picture the table is not laid out at the zoom shown: the height it had stays.
-    if (!box.height || !(ratio > 0) || (grid.laid !== undefined && Math.abs(grid.laid - ratio) > 0.001)) return;
+    const box = table.getBoundingClientRect();
+    if (!box.height) return;
     const style = getComputedStyle(table), room = (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
-    const height = Math.ceil(box.height / ratio + room + scroller.offsetHeight - scroller.clientHeight), now = parseFloat(grid.host.style.height);
-    // A zoomed table's height is a whole number of pixels at its zoom, so read back through the zoom it is a pixel or
-    // more out: the height written stays unless the rows really changed (the text size), so resting a zoom moves nothing.
-    if (ratio !== 1 && Math.abs(height - now) <= 1 + 1 / ratio) return;
-    if (now !== height) grid.host.style.height = height + 'px';
+    const height = Math.ceil(box.height + room + scroller.offsetHeight - scroller.clientHeight);
+    if (parseFloat(grid.host.style.height) !== height) grid.host.style.height = height + 'px';
   }
   // The cell an operator was last in, in Name or LAN IP of the device table: where + %number% writes.
   let lastDevicePatternCell = null;
@@ -10432,7 +10409,7 @@ prepareSpreadsheetRuntime();
     // The controls' root; the table in it carries the mark on its own tag too (ui-defaults.js, kit-sheet-not-marked).
     host.setAttribute('data-hubble-sheet', '');
     host.setAttribute('aria-label', spec.label);
-    const grid = { spec, host, controls: null, table: null, view: null, zoomSlot: null };
+    const grid = { spec, host, controls: null, table: null, sized: false };
     defaultsGrids.push(grid);
     placeDefaultsGrids();
     const options = {
