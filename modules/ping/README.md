@@ -74,6 +74,8 @@ until one is added. It needs `module-spreadsheet-column-groups-v1`.
   columns it keeps, Status to begin with. Right-click the lane's name for Hubble's **Shown when
   collapsed** list to choose them. The fold and the kept columns are saved with the lane, and each
   is an undo step.
+- **Drag a lane by its name** to another place among the sheet's lanes: hold it, then move it
+  sideways, as a column group moves on the Button Matrix.
 - **A lane's own menu** (the button at the end of its name): Add device, Add lane, Rename lane…,
   Move lane left and right, **Match all lanes**, which gives every lane on every sheet the columns
   this one keeps while collapsed, and Remove lane, which takes the lane's devices with it after

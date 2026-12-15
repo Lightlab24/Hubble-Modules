@@ -859,6 +859,22 @@ export function moveLane(document: PingDocument, id: string, direction: -1 | 1):
   lanes[b] = lane;
   return lanesChange(document, lanes, { moved: [id] });
 }
+/** Moves a lane to before another lane of its sheet, or to the end of its sheet's lanes: a drag of its name. */
+export function moveLaneBefore(document: PingDocument, id: string, beforeId: string | null): LanesChange | null {
+  const lanes = clone(allLanes(document));
+  const lane = lanes.find((item) => item.id === id);
+  if (!lane || id === beforeId) return null;
+  const rest = lanes.filter((item) => item !== lane);
+  const before = beforeId === null ? undefined : rest.find((item) => item.id === beforeId && item.sheetId === lane.sheetId);
+  if (beforeId !== null && !before) return null;
+  // At the end: just after the last of its sheet's other lanes.
+  let last = -1;
+  rest.forEach((item, index) => {
+    if (item.sheetId === lane.sheetId) last = index;
+  });
+  rest.splice(before ? rest.indexOf(before) : last + 1, 0, lane);
+  return same(rest.map((item) => item.id), allLanes(document).map((item) => item.id)) ? null : lanesChange(document, rest, { moved: [id] });
+}
 /** Removes a lane and its devices as one step; a sheet's last lane stays. */
 export function removeLane(document: PingDocument, id: string): (LanesChange & { removed: DeviceRow[] }) | null {
   const lanes = allLanes(document);

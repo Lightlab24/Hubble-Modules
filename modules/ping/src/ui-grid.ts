@@ -3,6 +3,7 @@ import {
   keepSpreadsheetRoom,
   mountSpreadsheetColumnGroup,
   mountSpreadsheetControls,
+  mountSpreadsheetReorder,
   mountSpreadsheetResize,
   mountSpreadsheetViewport,
   spreadsheetLaneCell,
@@ -27,6 +28,7 @@ import {
   formatMs,
   keptOf,
   laneOf,
+  moveLaneBefore,
   moveRowInLane,
   moveRowsToLane,
   rulesOf,
@@ -872,6 +874,31 @@ export async function createDeviceGrid(options: GridOptions) {
   });
   disposables.push(resize);
 
+  // A lane is dragged by its name to another place among the sheet's lanes: hold it, then move it sideways.
+  const reorder = await mountSpreadsheetReorder({
+    root: table,
+    getItems: () =>
+      lanes.length < 2
+        ? []
+        : lanes.flatMap((lane) => {
+            const parts = laneParts.get(lane.id);
+            if (!parts) return [];
+            const own = [...table.querySelectorAll<HTMLElement>(`tr.names > th[data-lane-id="${CSS.escape(lane.id)}"], tbody td[data-lane-id="${CSS.escape(lane.id)}"]`)];
+            return [{ id: lane.id, label: lane.name, axis: "column" as const, handle: parts.head, elements: [parts.head, ...own, parts.foot] }];
+          }),
+    getSelectedRows: () => [],
+    onSelect() {
+      // A press on a lane's name selects nothing.
+    },
+    onMove(move) {
+      const id = move.ids[0];
+      const operation = id ? moveLaneBefore(store.document, id, move.beforeId) : null;
+      if (operation) store.submit(operation);
+    },
+    onError: (error) => options.onError(error.message),
+  });
+  disposables.push(reorder);
+
   // A window shorter than the page keeps the sheet's headings and two rows in the pane's work area, at the zoom the sheet is
   // laid out at (frontend.css reads --work-area-room).
   const area = viewport.closest<HTMLElement>(".work-area");
@@ -893,6 +920,7 @@ export async function createDeviceGrid(options: GridOptions) {
     refitLane();
     controls.refresh();
     resize.refresh();
+    reorder.refresh();
   };
   const mountZoom = (id: string) =>
     mountSpreadsheetViewport({ root: table, viewport, sheet: id, zoomControl: options.zoomSlot, onZoom: rezoom });
@@ -1079,6 +1107,7 @@ export async function createDeviceGrid(options: GridOptions) {
     renderLive(true);
     controls.refresh();
     resize.refresh();
+    reorder.refresh();
     followSheet();
     refitLane();
   }

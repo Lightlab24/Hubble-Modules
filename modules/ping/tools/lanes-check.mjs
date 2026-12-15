@@ -159,6 +159,26 @@ await page.waitForTimeout(500);
 const grown = saved(await doc());
 check("Setting it to 5 adds two devices to Cameras alone", grown[1].devices.length === 5 && grown[0].devices.length === 4, JSON.stringify(grown.map((lane) => lane.devices.length)));
 
+// 7d. A lane is dragged by its name to another place: hold it, then move it sideways.
+{
+  const from = await frame.locator("#device-grid th.lane-head", { hasText: "Cameras" }).boundingBox();
+  const to = await frame.locator("#device-grid th.lane-head", { hasText: "Network" }).boundingBox();
+  await page.mouse.move(from.x + 70, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(450);
+  for (let step = 1; step <= 12; step++) await page.mouse.move(from.x + 70 + ((to.x + 20 - from.x - 70) * step) / 12, from.y + from.height / 2, { steps: 2 });
+  await page.waitForTimeout(150);
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+  const order = saved(await doc()).map((lane) => lane.name);
+  const shown = (await drawn()).map((lane) => lane.head.replace(/[^A-Za-z].*$/u, ""));
+  check("Dragging Cameras by its name puts it before Network", JSON.stringify(order) === '["Cameras","Network"]' && JSON.stringify(shown) === '["Cameras","Network"]', `${JSON.stringify(order)} drawn ${JSON.stringify(shown)}`);
+  const kept = saved(await doc());
+  check("The drag moves no device between lanes", kept[0].devices.length === 5 && kept[1].devices.length === 4, JSON.stringify(kept.map((lane) => lane.devices.length)));
+  await laneMenu("Cameras", "Move lane right");
+  check("Move lane right puts it back", JSON.stringify(saved(await doc()).map((lane) => lane.name)) === '["Network","Cameras"]');
+}
+
 // 8. Remove a lane with filled-in devices asks first, then takes its devices with it.
 await laneMenu("Cameras", "Remove lane");
 await frame.getByRole("button", { name: "Remove lane", exact: true }).last().click();

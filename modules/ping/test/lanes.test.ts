@@ -11,6 +11,7 @@ import {
   lanesOf,
   matchLanes,
   moveLane,
+  moveLaneBefore,
   moveRowInLane,
   moveRowsToLane,
   moveRowsToSheet,
@@ -63,6 +64,18 @@ describe("lanes", () => {
     expect(lanesOf(document, "devices").map((lane) => lane.name)).toEqual(["Cameras", "Devices"]);
     expect(names(document, "cams")).toEqual([]);
     expect(names(document, lanesOf(document, "devices")[1]!.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("a dragged lane goes before the lane it was dropped on, or to the end of its sheet's lanes", () => {
+    let document = applyMutation(start(), addLane(start(), "one", "devices", "One"));
+    document = applyMutation(document, addLane(document, "two", "devices", "Two"));
+    const first = lanesOf(document, "devices")[0]!.id;
+    document = applyMutation(document, moveLaneBefore(document, "two", first)!);
+    expect(lanesOf(document, "devices").map((lane) => lane.name)).toEqual(["Two", "Devices", "One"]);
+    document = applyMutation(document, moveLaneBefore(document, "two", null)!);
+    expect(lanesOf(document, "devices").map((lane) => lane.name)).toEqual(["Devices", "One", "Two"]);
+    expect(moveLaneBefore(document, "two", null)).toBeNull();
+    expect(names(document, first)).toEqual(["a", "b", "c"]);
   });
 
   it("a fold and the kept columns save with the lane, and Match all lanes copies the kept columns", () => {
