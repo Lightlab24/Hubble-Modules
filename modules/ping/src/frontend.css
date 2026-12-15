@@ -104,8 +104,8 @@ body{color:var(--hubble-text);font:var(--hubble-text-size) var(--hubble-font)}
 /* Past a lane's last device the sheet is bare (ui-grid.ts); the first such cell holds the lane's strip, on a plane of
    Ping's own that ends the lane: Hubble's lane colour, its footer's height and its corners. */
 .device-grid td.lane-under{padding:0;vertical-align:top}
-/* + Device, at the end of a lane's strip, at the strip's own small size. */
-.device-grid .lane-add-device{flex:none;margin-right:var(--hubble-space-3);font-size:var(--hubble-sheet-field-name-size)}
+/* + Device, at the end of a lane's strip. */
+.device-grid .lane-add-device{flex:none;margin-right:var(--hubble-space-3)}
 /* + Lane, after the last lane, in line with the lanes' names. */
 .device-grid th.lane-add{padding:0 0 0 var(--hubble-space-3);text-align:left;vertical-align:middle}
 .device-grid [data-hubble-own].lane-foot{height:var(--hubble-lane-footer-height);background:var(--hubble-lane);border-radius:0 0 var(--hubble-radius-surface) var(--hubble-radius-surface)}
