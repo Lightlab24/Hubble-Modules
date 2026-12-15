@@ -1,5 +1,5 @@
 import type { ModuleWindowPart } from "@hubble/module-sdk/frontend";
-import { newDevice, setDeviceCount, sheetRows, sheetsOf, type DeviceRow, type PingDocument, type Sheet } from "./model.js";
+import { lanesOf, newDevice, setDeviceCount, sheetRows, sheetsOf, type DeviceRow, type Lane, type PingDocument, type Sheet } from "./model.js";
 
 /**
  * Ping's sheets in windows of their own.
@@ -146,15 +146,20 @@ export function sheetWindow(page: WindowPage, list: Holder, opened?: string) {
       const shown = sheet();
       return shown ? sheetRows(list.document, shown.id) : [];
     },
-    /** A new device for the sheet shown. */
-    newDevice(id: string): DeviceRow | undefined {
+    /** The lanes of the sheet shown, in order. */
+    lanes(): Lane[] {
       const shown = sheet();
-      return shown ? newDevice(list.document, id, shown.id) : undefined;
+      return shown ? lanesOf(list.document, shown.id) : [];
+    },
+    /** A new device for the sheet shown, in one of its lanes. */
+    newDevice(id: string, laneId?: string): DeviceRow | undefined {
+      const shown = sheet();
+      return shown ? newDevice(list.document, id, shown.id, laneId) : undefined;
     },
     /** What the Devices box asks for: that many devices on the sheet shown. */
-    count(count: number, newId: () => string) {
+    count(count: number, newId: () => string, laneId?: string) {
       const shown = sheet();
-      return shown ? setDeviceCount(list.document, count, newId, shown.id) : null;
+      return shown ? setDeviceCount(list.document, count, newId, shown.id, laneId) : null;
     },
     dispose() {
       stop();

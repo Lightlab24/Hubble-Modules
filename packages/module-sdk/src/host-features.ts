@@ -701,6 +701,13 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "Clear all in the Columns editor hides every column, with Undo.",
   ),
   feature(
+    "module-spreadsheet-column-actions-v1",
+    "2.4.0-beta.14",
+    "spreadsheet",
+    "spreadsheet-controls.md",
+    "A page's own commands in the Columns editor's top row, such as one that makes every section match.",
+  ),
+  feature(
     "module-spreadsheet-choice-series-v1",
     "2.4.0-beta.8",
     "spreadsheet",

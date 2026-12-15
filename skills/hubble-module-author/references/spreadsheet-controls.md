@@ -776,6 +776,19 @@ the toast shows. Keep the clear in the page's own undo too, so ⌘Z in the grid
 reaches it after the toast has gone. Don't list a "Clear all" row of your own
 on a Hubble that has this; an older one needs that row, with `confirm()` first.
 
+### Commands of your own
+
+Require `module-spreadsheet-column-actions-v1` (check
+`spreadsheetColumnActionsSupported()` first) to put commands of the page's own
+in the Columns menu's top row, before Clear all: a command for the whole list,
+such as one that gives every section the columns of one. Return up to four from
+`getActions`, each with its own `id` and a `label` of up to 32 characters,
+`disabled` when it has nothing to do, and a `title` saying what it does.
+Choosing one calls `onAction(id)` and leaves the menu open, redrawn from
+`getItems` and `getActions`, so the ticks show what changed. Apply the change
+synchronously, as one undo step. An older Hubble draws no such row, so keep the
+command elsewhere on the page for it.
+
 ### Search field
 
 Require `module-spreadsheet-search-v1` to mount the Button Matrix's search field

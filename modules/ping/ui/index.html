@@ -24,6 +24,11 @@
       <span class="pane-target" id="pane-target" data-hubble-strip-text hidden></span>
     </div>
     <span class="toolbar-divider" data-hubble-divider></span>
+    <div class="toolbar-group" data-hubble-group>
+      <button id="add-lane" type="button" data-hubble-button="quiet" data-hubble-key="add-lane" data-hubble-tip="Another lane beside this sheet's others, with its own devices"><span aria-hidden="true">+</span> Add lane</button>
+      <button id="fold-lanes" type="button" data-hubble-button="quiet" data-hubble-key="fold-lanes" data-hubble-tip="Collapse every lane on this sheet to the columns it keeps">Collapse all</button>
+    </div>
+    <span class="toolbar-divider" data-hubble-divider></span>
     <div class="toolbar-group" data-hubble-group><div id="pinging"></div></div>
     <div class="toolbar-group" data-hubble-group>
       <span data-hubble-label aria-hidden="true">Ping every</span>
@@ -38,6 +43,7 @@
     <div class="toolbar-group" data-hubble-group>
       <div id="text-size" aria-label="Text size"></div>
       <div id="columns"></div>
+      <button id="match-lanes" type="button" data-hubble-button="quiet" data-hubble-key="match-lanes">Match lanes</button>
       <div id="own-zoom" hidden></div>
     </div>
   </div>
