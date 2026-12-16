@@ -76,7 +76,7 @@
   function arrangeSetupColumns(columns) {
     const receiverWidth = (name, opener) => Math.max(78, Math.min(150, name.length * 8 + 24)) + (opener ? 22 : 0);
     const remi = [{ id: 'remiMaster', label: 'Master', width: 78 },
-      ...remiColumnReceivers().map(row => ({ id: 'remi:' + row.id, label: row.name, width: receiverWidth(row.name, false) }))];
+      ...remiColumnReceivers().map(row => ({ id: 'remi:' + row.id, label: row.name, width: receiverWidth(row.name, false) + (row.here ? 13 : 0) }))];
     // + RCP takes what the lane's header needs beyond the circles: its name and Auto while it is open,
     // its name and how many columns are put away while it is folded. The header's words don't grow with the sheet's text.
     if (cameraSheetView(cameraSetupSheet) !== 'columns') {

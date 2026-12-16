@@ -1,6 +1,14 @@
 # Cyanview configuration module
 
-Version 0.11.0 · module ID `lightlab-cyanview-config` · workspace host module for Hubble 2.0.18 or later with the spreadsheet controls, column groups, layout, and extended editing features.
+Version 0.11.1 · module ID `lightlab-cyanview-config` · workspace host module for Hubble 2.0.18 or later with the spreadsheet controls, column groups, layout, and extended editing features.
+
+In 0.11.1 the Cameras sheet says which controllers answer and opens a RIO at its LAN IP:
+
+- **A dot beside each controller.** The Controller cell's RIO or Gateway, and the Master and RCP heads of the REMI lane, have
+  the dot Hubble's lists draw: green when it answers, red when it doesn't, grey before it has been checked. It changes as soon
+  as a controller goes offline or comes back.
+- **The LAN IP opens the RIO's web page.** Beside the address is the same open-in-Safari button as beside the controller's
+  name. It shows once the controller has that address, so an address not yet sent can't be opened.
 
 In 0.11.0 the Configuration page is rebuilt around three separate records, after a RIO added for camera 3 turned camera 3
 into a second camera 7 (Dec 15, 2026). Where an older entry below says otherwise about that page, this one stands:

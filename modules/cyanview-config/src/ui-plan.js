@@ -302,7 +302,7 @@
     const rows = new Map();
     for (const camera of cameras) { camera.online = cameraConnection(camera, device(camera.device)); rows.set(camera.id, camera); }
     root.querySelectorAll('td[data-column="control"]').forEach(cell => { const camera = rows.get(cell.dataset.camera); if (!camera) return; const markup = cameraStateCell(camera); if (paintedMarkup(cell) !== markup) { cell.innerHTML = markup; cell.paintedMarkup = markup; painted = true; } });
-    if (turned) { noteChanges(); paintSync(); renderDeviceSheet(); painted = true; }
+    if (turned) { noteChanges(); paintRows(); paintControllerDots(); painted = true; }
     if (painted) refreshCameraStates();
   }
   const manualDiscoveries = new Map(); let scanDiscoveries = [], scanErrorSaid = '';
