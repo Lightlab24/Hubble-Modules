@@ -625,7 +625,11 @@ That is a lane collapsed with no column kept, or one whose every column the oper
 which only the page knows: say it with `empty: true`. Hubble draws such a header on two
 lines, the collapse box, dot, name, state words and `+N` on the first and the switch under
 the name on the second, and leaves out the sub-label and the chip's word. Keep one empty
-column under the header, as for any group, and give its track the header's width:
+column under the header so the table stays aligned. Mark its heading and body cells with
+`spreadsheetLaneCell({ column: 0, columns: 1 })` and `aria-hidden="true"`. For a joined group
+include `joined` and `joinedAfter` as below. Leave the cells empty, without a sheet address,
+text or controls. Hubble draws bare sheet there, including on selected rows, and rounds the
+header's exposed bottom corners. Give the track the header's width:
 
 ```ts
 // openWidth: the lane's width with its columns shown, in the grid's pixels

@@ -291,7 +291,7 @@
       if (column.gap) { top.push('<th aria-hidden="true" ' + SPREADSHEET_LANE_ATTRIBUTES.gap + pinnedAt(second) + '></th>'); continue; }
       const quiet = column.placeholder || column.tool;
       // A field's name is the column's heading; the row gutter's place is the corner where the gutters meet the headings.
-      const attributes = id === 'addRcp' ? ' data-add-rcp' : quiet ? ' aria-hidden="true"' + (column.tool ? '' : ' data-hubble-corner') : ' data-field-header="' + id + '"' + (id === 'row' ? ' data-hubble-corner' : ' data-hubble-column-heading data-hubble-column="' + esc(id) + '"') + cameraSortAria(column, deviceId);
+      const attributes = id === 'addRcp' ? ' data-add-rcp' : quiet ? ' aria-hidden="true"' : ' data-field-header="' + id + '"' + (id === 'row' ? ' data-hubble-corner' : ' data-hubble-column-heading data-hubble-column="' + esc(id) + '"') + cameraSortAria(column, deviceId);
       // Priority's heading carries All Camera and All Post for the sheet (ui-camera-priority.js).
       const heading = id === 'addRcp' ? '<button type="button" data-hubble-button="quiet" data-hubble-key="add-rcp" data-action="add-rcp" data-hubble-tip="Add an RCP">+ RCP</button>' : quiet ? '' : cameraSortHeading(column, deviceId) + (id === 'priority' ? cameraPriorityHeader(deviceId) : '');
       if (column.group && !flat) {
@@ -380,7 +380,11 @@
     // width to measure. The table's own size changes as it is shown, and its lanes are measured then.
     const shown = new ResizeObserver(() => { if (!disposed) sizeLanePlaceholders(); });
     shown.observe(table);
+    const emptyLanes = new Set();
     function refresh() {
+      // Show may hide even the fields kept when folded. Only a placeholder track has no cells.
+      emptyLanes.clear();
+      for (const col of table.querySelectorAll('col[data-camera-placeholder]')) emptyLanes.add(col.dataset.cameraPlaceholder);
       const slots = new Map([...table.querySelectorAll('[data-axis-header]')].map(slot => [slot.dataset.axisHeader, slot]));
       for (const [axis, group] of groups) {
         const slot = slots.get(axis);
@@ -391,7 +395,10 @@
         const group = { slot }; groups.set(axis, group);
         // On Configuration every lane's header is Hubble's: its name, its fold and how many more it holds.
         const setup = id === cameraSetupSheet;
-        void mountSpreadsheetColumnGroup({ root: slot, getGroup: () => setup ? setupLaneGroup(id, axis) : cameraAxisGroup(id, axis),
+        void mountSpreadsheetColumnGroup({ root: slot, getGroup: () => ({
+          ...(setup ? setupLaneGroup(id, axis) : cameraAxisGroup(id, axis)),
+          empty: emptyLanes.has(axis),
+        }),
           onChange(next) {
             const focused = slot.contains(document.activeElement) ? document.activeElement : null;
             if (setup && !cameraAxes.includes(axis)) {

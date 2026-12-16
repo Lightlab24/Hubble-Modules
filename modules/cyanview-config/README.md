@@ -336,6 +336,8 @@ page's CSS, and `e2e/lane-row-height.spec.ts` measures every row with each lane 
 13, 17 and 18 and three zooms. A lane that shows no column was a blank column 130px wide or more, whatever the lane
 held; it is now Hubble's own measure of the lane's header, held to the width of the columns its + would show
 (`emptyWidth(openWidth)`, `module-spreadsheet-empty-lane-open-width-v1`): Iris is 92px minimized where it was 130.
+The camera sheet reports the actual placeholder tracks as empty, including when Show hides a kept field.
+Hubble draws bare sheet below each of these headers. See the Control and REMI checks in `e2e/page-functions.spec.ts`.
 Hubble keeps the header's collapse box, "+N" and menu whole, so a lane open narrower than those (one 65px column)
 minimizes to their 74px. A Hubble without the feature answers the header's words alone, so a lane of one narrow column
 can still be wider minimized there. `e2e/lane-width.spec.ts` measures the worst case: every lane keeping nothing, with
