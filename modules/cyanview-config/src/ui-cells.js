@@ -31,6 +31,21 @@
     const address = row?.serial ? openableAddress(hubbleAddress(row)) : '';
     return address ? '<button type="button" class="hc-controller-open" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="open-controller:' + esc(row.id) + '" tabindex="-1" data-action="open-device-page" data-address="' + esc(address) + '" aria-label="' + esc('Open ' + spokenName(show, row) + ' at ' + address + ' in Safari') + '" data-hubble-tip="' + esc('Open ' + spokenName(show, row) + '’s page in Safari') + '">' + icon('external-link') + '</button>' : '';
   }
+  /** The LAN IP's own web page, from beside it, once its controller has it. It never takes the keyboard, so the cell keeps it. */
+  function lanOpener(row, text) {
+    const host = row ? hostOf(show, row) : null, address = host?.serial && host.confirmed?.lans.some(lan => ipOf(lan.address) === text) ? openableAddress(text) : '';
+    return address ? '<button type="button" class="hc-controller-open" data-hubble-button="quiet" data-icon-only="true" data-hubble-key="open-lan-ip:' + esc(row.id) + '" tabindex="-1" data-action="open-device-page" data-address="' + esc(address) + '" aria-label="' + esc('Open ' + spokenName(show, host) + ' at ' + address + ' in Safari') + '" data-hubble-tip="' + esc('Open ' + address + ' in Safari') + '">' + icon('external-link') + '</button>' : '';
+  }
+  /** Whether a controller of the sheet answers: the dot Hubble's lists draw, beside its name. Nothing for one not assigned yet. */
+  function controllerDot(row) {
+    if (!row?.serial) return '';
+    const status = statusOf(device(row.id)?.online);
+    return '<span class="cv-cell-dot" data-cv-dot="' + esc(row.id) + '" data-tone="' + status.tone + '" role="img" aria-label="' + status.text + '" data-hubble-tip="' + status.text + '"></span>';
+  }
+  /** The dots in the REMI lane's headings, which aren't drawn again when a controller comes or goes. */
+  function paintControllerDots() {
+    for (const dot of root.querySelectorAll('th [data-cv-dot]')) { const status = statusOf(device(dot.dataset.cvDot)?.online); if (dot.dataset.tone !== status.tone) { dot.dataset.tone = status.tone; dot.setAttribute('aria-label', status.text); dot.dataset.hubbleTip = status.text; } }
+  }
   /** Online, Offline or Not checked, for a controller in a list to pick from. */
   const onlineText = id => connectionText(device(id)?.online);
   /** Whether a controller answers, as Hubble's lists and menus draw it: a green dot, or a red one with its word. */
@@ -49,8 +64,8 @@
       return cell.source ? '<span class="hc-route-text hc-route-none"' + tip + '>Source</span>' : '<span data-hubble-boolean data-field="' + esc(field) + '" data-row="' + esc(row.id) + '"' + tip + '></span>';
     }
     const words = cellWords(row, field), tip = words.tip ? ' data-hubble-tip="' + esc(words.tip) + '"' : '', note = words.note ? ' <small class="hc-cell-note">' + esc(words.note) + '</small>' : '';
-    if (field === 'lan') return '<span class="cv-cell-value hc-mono' + (words.locked || words.planned ? ' hc-route-none' : '') + '" data-row="' + esc(row.id) + '" data-field="lan"' + (words.locked ? ' data-cv-off' : '') + tip + '>' + sheetText(words.text) + note + '</span>';
-    return '<span class="cv-cell-value hc-choice-cell' + (words.none ? ' hc-route-none' : '') + (words.ask ? ' hc-choice-ask' : '') + '" data-row="' + esc(row.id) + '" data-field="' + field + '" data-camera-choice' + tip + '>' + (words.ask ? '<button type="button" tabindex="-1" data-hubble-own="What an empty Controller cell asks for, in the height of its row" data-action="camera-controller" data-camera-id="' + esc(row.id) + '">' + icon('plus') + esc(words.text) + '</button>' : esc(words.text)) + note + '</span>' + (field === 'source' ? controllerOpener(hostOf(show, camera)) : '');
+    if (field === 'lan') return '<span class="cv-cell-value hc-mono' + (words.locked || words.planned ? ' hc-route-none' : '') + '" data-row="' + esc(row.id) + '" data-field="lan"' + (words.locked ? ' data-cv-off' : '') + tip + '>' + sheetText(words.text) + note + '</span>' + (words.invalid || words.planned ? '' : lanOpener(camera, words.text));
+    return '<span class="cv-cell-value hc-choice-cell' + (words.none ? ' hc-route-none' : '') + (words.ask ? ' hc-choice-ask' : '') + '" data-row="' + esc(row.id) + '" data-field="' + field + '" data-camera-choice' + tip + '>' + (words.ask ? '<button type="button" tabindex="-1" data-hubble-own="What an empty Controller cell asks for, in the height of its row" data-action="camera-controller" data-camera-id="' + esc(row.id) + '">' + icon('plus') + esc(words.text) + '</button>' : (field === 'source' ? controllerDot(hostOf(show, camera)) : '') + esc(words.text)) + note + '</span>' + (field === 'source' ? controllerOpener(hostOf(show, camera)) : '');
   }
   const typeChoices = [{ value: 'RIO', label: 'RIO' }, { value: 'RCP', label: 'RCP' }, { value: 'Master', label: 'Master' }, { value: 'None', label: 'Not set' }];
   const foundControllers = () => results.filter(row => /^CY-(RIO|RCP|GATEWAY|GWY)-/i.test(row.serial ?? '') && !show.controllers.some(item => item.serial.toUpperCase() === String(row.serial).toUpperCase()));
@@ -227,9 +242,9 @@
 
   // ── The REMI lane's headings: the Master, each RCP, and + RCP ──
   function remiHeading(column) {
-    if (column.id === 'remiMaster') return '<span class="cv-remi-name">Master</span>';
+    if (column.id === 'remiMaster') return '<span class="cv-remi-name">' + controllerDot(planController(show.master.id)) + 'Master</span>';
     const row = planController(column.id.slice(5)), tip = row?.serial ? spokenName(show, row) + ' · ' + shortSerial(row.serial) : column.label + ': controller not assigned';
-    return '<button type="button" class="hc-remi-heading' + (row?.serial ? '' : ' hc-needs') + '" data-hubble-own="A column’s heading that opens a menu" data-hubble-key="remi-heading:' + esc(column.id) + '" data-action="remi-heading" data-column-id="' + esc(column.id) + '" aria-haspopup="menu" data-hubble-tip="' + esc(tip) + '">' + esc(column.label) + '</button>';
+    return '<button type="button" class="hc-remi-heading' + (row?.serial ? '' : ' hc-needs') + '" data-hubble-own="A column’s heading that opens a menu" data-hubble-key="remi-heading:' + esc(column.id) + '" data-action="remi-heading" data-column-id="' + esc(column.id) + '" aria-haspopup="menu" data-hubble-tip="' + esc(tip) + '">' + controllerDot(row) + esc(column.label) + '</button>';
   }
   /** The show's Master, in the REMI lane's header. */
   function masterPicker() {

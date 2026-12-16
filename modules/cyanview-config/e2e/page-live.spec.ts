@@ -143,6 +143,21 @@ live('a controller’s own web page is one press from its name on Cameras and fr
   await expect(cell(f, 3, 'source').locator('.hc-controller-open')).toHaveCount(0); await expect(f.getByRole('listbox')).toHaveCount(0); await waiting(f, 0);
   await device(s.rio2, 'connection').getByRole('button').click(); await expect.poll(opened).toEqual(['10.192.31.146', '10.192.32.19']);
   await device(s.rio2, 'lan').hover(); await device(s.rio2, 'lan').getByRole('button', { name: /^Open RIO 32-19 at 10.20.101.102/ }).click(); await expect.poll(opened).toEqual(['10.192.31.146', '10.192.32.19', '10.20.101.102']);
+  // The RIO's LAN IP on Cameras opens its page at that address, and a press on it opens no editor and changes nothing.
+  await cell(f, 1, 'lan').getByRole('button', { name: 'Open RIO 31-146 at 10.20.101.101 in Safari' }).click(); await expect.poll(opened).toEqual(['10.192.31.146', '10.192.32.19', '10.20.101.102', '10.20.101.101']);
+  await expect(cell(f, 1, 'lan')).toHaveText('10.20.101.101'); await expect(f.locator('td[data-column="lan"] input')).toHaveCount(0); await waiting(f, 0);
+});
+live('each controller on Cameras and over its REMI column has a dot that says whether it is online, and it changes as it goes', {}, async (f, page, request) => {
+  const dot = (number: number) => cell(f, number, 'source').locator('.cv-cell-dot'), heads = f.locator('th[data-field-header^="remi"] .cv-cell-dot');
+  await expect(dot(1)).toHaveAttribute('data-tone', 'healthy'); await expect(dot(1)).toHaveAttribute('aria-label', 'Online');
+  await expect(cell(f, 3, 'source').locator('.cv-cell-dot')).toHaveCount(0);
+  await expect(heads.first()).toHaveAttribute('data-tone', 'healthy'); const count = await heads.count(); expect(count).toBeGreaterThan(0);
+  await power(request, s.rio1, false);
+  await expect(dot(1)).toHaveAttribute('data-tone', 'failure', { timeout: 15000 }); await expect(dot(1)).toHaveAttribute('aria-label', 'Offline');
+  await power(request, s.rio1, true);
+  await expect(dot(1)).toHaveAttribute('data-tone', 'healthy', { timeout: 15000 });
+  const master = (await read(request)).master.id, head = f.locator('th[data-field-header="remiMaster"] .cv-cell-dot'), gateway = (await read(request)).controllers.find(row => row.id === master)!.serial;
+  await expect(head).toHaveAttribute('data-tone', 'healthy'); await power(request, gateway, false); await expect(head).toHaveAttribute('data-tone', 'failure', { timeout: 15000 });
 });
 live('a RIO is cleared before it leaves Devices, so what takes its place can have its LAN IP', { extra: ['CY-RIO-32-20'] }, async (f, page, request) => {
   await f.locator('tr[data-device-row="' + s.rio1 + '"]').first().click({ button: 'right' }); await f.getByRole('menuitem', { name: 'Remove from Hubble…' }).click();
