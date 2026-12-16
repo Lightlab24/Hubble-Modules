@@ -252,7 +252,7 @@ prepareSpreadsheetRuntime();
     // The Source or Master RCP goes after the settings people paste as a block, and the frozen
     // columns keep the delete button on screen however far the sheet scrolls.
     if (deviceId !== allCamerasSheet) {
-      columns.splice(columns.findIndex(column => column.id === 'password') + 1, 0, ...(deviceId === cameraSetupSheet ? [{ id: 'sourceType', label: 'Type', width: 84 }, { id: 'source', label: 'Controller', width: 190 }, { id: 'lan', label: 'LAN IP', width: 124 }] : [{ id: 'remiMaster', label: 'Master RCP', width: 130 }]));
+      columns.splice(columns.findIndex(column => column.id === 'password') + 1, 0, ...(deviceId === cameraSetupSheet ? [{ id: 'sourceType', label: 'Type', width: 84 }, { id: 'source', label: 'Controller', width: 190 }, { id: 'lan', label: 'LAN IP', width: 146 }] : [{ id: 'remiMaster', label: 'Master RCP', width: 130 }]));
       if (deviceId !== cameraSetupSheet) columns.splice(columns.findIndex(column => column.id === 'name') + 1, 0, { id: 'remove', label: '', width: 58, tool: true, frozen: 0 });
     }
     columns.push({ id: 'sync', label: 'Sync', width: deviceId === cameraSetupSheet ? 206 : 70 });

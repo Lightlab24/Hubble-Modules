@@ -11,6 +11,9 @@
 /* Source and Master RCP: the name, cut short, leaving room for the link and Hubble's list arrow beside it. */
 #cyanview-design .hc-grid[data-camera-device] td:has(> .hc-controller-open) > :is(.hc-choice-cell, .hc-route-text) { display: block; box-sizing: border-box; padding-right: 46px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* The LAN IP has no list arrow, so its link needs only its own room. */
+#cyanview-design .hc-grid[data-camera-device] td[data-column="lan"]:has(> .hc-controller-open) > .cv-cell-value { display: block; box-sizing: border-box; padding-right: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 #cyanview-design .hc-camera-selection > [data-camera-columns] { flex: 0 0 auto; }
 #cyanview-design .hc-control-single { display: inline-flex; align-items: center; gap: 5px; margin-left: 7px; font-size: 11px; white-space: nowrap; cursor: pointer; }
 

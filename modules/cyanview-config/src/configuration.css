@@ -85,6 +85,10 @@
 #cyanview-design .cv-line-dot { flex: none; width: 6px; height: 6px; margin-right: 9px; border-radius: 50%; background: var(--hubble-status-dot-off); }
 #cyanview-design .cv-line-dot[data-tone="healthy"] { background: var(--hubble-status-dot-healthy); }
 #cyanview-design .cv-line-dot[data-tone="failure"] { background: var(--hubble-status-dot-failure); }
+/* The same dot beside a controller's name in the Cameras sheet and over its REMI column. */
+#cyanview-design .cv-cell-dot { display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; vertical-align: middle; translate: 0 -1px; background: var(--hubble-status-dot-off); }
+#cyanview-design .cv-cell-dot[data-tone="healthy"] { background: var(--hubble-status-dot-healthy); }
+#cyanview-design .cv-cell-dot[data-tone="failure"] { background: var(--hubble-status-dot-failure); }
 #cyanview-design .cv-pop-item small.cv-bad { color: var(--hubble-failure); }
 #cyanview-design .cv-empty { display: grid; justify-items: center; gap: 6px; width: 100%; padding: 46px 20px; color: var(--hubble-text-secondary); text-align: center; }
 #cyanview-design .cv-empty b { color: var(--hubble-text-strong); font-weight: 600; }
