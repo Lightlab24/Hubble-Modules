@@ -18,7 +18,7 @@
   function countOpenProject() {
     const open = openProject();
     if (!open) return;
-    open.devices = devices.length + blankDeviceList().length;
+    open.devices = show.controllers.length;
     open.cameras = cameras.filter(camera => !importedCamera(camera) && !camera.foreign && !camera.leftBehind).length;
     open.master = masterName();
   }
@@ -88,37 +88,8 @@
         try { applyCameraControlState(await moduleBridge.controlState()); } catch { /* The next state brings it. */ }
         if (!projectBusy) try { takeProjectList(await moduleBridge.projects({ op: 'list' })); } catch { /* The worker's next state brings it. */ }
         closePageDialog();
-        cameraHistories.clear();
-        routeErrors.clear();
-        queuedSends.clear();
-        movesInFlight.clear();
-        removedDevices.splice(0);
         selectedResults.clear();
-        for (const state of remiPanels.values()) { state.drafts = new Map(); state.overrides = {}; }
-        seenConfigChanges.clear();
-        seenCameraChanges.clear();
-        autoReads.clear();
-        routeTreeMemo = null;
-        if (plan) {
-          restoreSavedLists(plan);
-          devices.splice(0, devices.length, ...plan.devices);
-          cameras = (plan.cameras || []).map(row => withoutFormerLensDefaults(restoredRow(row)));
-          lans = withoutDuplicateRows((plan.lans || []).map(restoredRow));
-          deviceOrder = devices.map(item => item.id);
-          openControllers.clear();
-          if (devices[0]) openControllers.add(devices[0].id);
-          syncConnections();
-          syncFilter();
-          renderLans();
-          renderCameras();
-          const saved = withPageView(plan.uiState, { ...place, openControllers: [...openControllers], deviceFilter: 'all' });
-          if (saved) restore(saved);
-        }
-        rememberedPlace = JSON.stringify(splitUiState(uiStateSnapshot())?.view ?? null);
-        persistence = 'saved';
-        syncSummary();
-        renderResults();
-        readOpenedControllers();
+        takePlan(plan, { ...place, deviceFilter: 'all' });
       } while (projectReloadAgain);
     } catch (error) {
       failureToast(error?.message || 'The project could not be loaded');
@@ -126,125 +97,9 @@
       projectReloading = false;
     }
   }
-  // Controllers of a project that was just opened are read once, to compare them with it.
-  function readOpenedControllers() {
-    if (!moduleBridge || moduleBridge.preview) return;
-    let any = false;
-    for (const d of devices) if (d.projectOpened) { autoReads.add(d.id); any = true; }
-    if (any) scheduleAutoRead(150);
-  }
   // The header and the Projects tab follow the devices and cameras as they change.
   const syncSummaryBeforeProjects = syncSummary;
   syncSummary = function() { syncSummaryBeforeProjects(); if (projectList.projects.length) paintProjects(); };
-  const preferBaseAddressesBeforeProjects = preferBaseAddresses;
-  preferBaseAddresses = function() { preferBaseAddressesBeforeProjects(); readOpenedControllers(); };
-
-  // ----- The first read of a controller after its project was opened -----
-  const projectCameraFields = ['number', 'name', 'model', 'ip', 'login', 'password', 'lens', 'lensPort'];
-  const projectLensFields = ['irisMotor', 'zoomMotor', 'focusMotor', 'irisMin', 'irisMax', 'irisTorque', 'zoomTorque', 'focusTorque', 'irisDirection', 'zoomDirection', 'focusDirection'];
-  const sameText = (a, b) => String(a ?? '') === String(b ?? '');
-  // A camera the project has that its controller no longer holds is one to add again, with everything it had. It is a
-  // new row: the worker keeps a saved row's place on its controller whatever a page says, and this one has none now.
-  function cameraToAddAgain(camera) {
-    const { id, elementKey, newElementKey, createState, needsInitialization, remi, remiPeer, sentValues, jobs, deleting, dirty: was, ...settings } = camera;
-    const row = { ...settings, id: 'new-camera-' + crypto.randomUUID(), isNew: true, pending: true, online: null, revision: 0, jobs: 0, deleting: false };
-    const dirty = new Set(['number', 'name', 'model', 'ip']);
-    if (row.lens && row.lens !== 'None') { dirty.add('lens'); if (row.lensPort && row.lensPort !== 'None') dirty.add('lensPort'); }
-    for (const field of projectLensFields) if (row[field] !== undefined && row[field] !== '' && lensFieldUsed(row, field)) dirty.add(field);
-    row.dirty = dirty;
-    row.result = row.model === 'Choose model…' ? 'Incomplete' : 'Pending';
-    return row;
-  }
-  let projectDifferences = 0, projectDifferenceTimer = null;
-  function reconcileOpenedController(d, snapshot) {
-    delete d.projectOpened;
-    const there = new Map((snapshot.cameras || []).map(row => [row.elementKey, row]));
-    const working = camera => !importedCamera(camera) && !unassigned(camera) && !camera.foreign && !camera.leftBehind && !camera.removeStaged;
-    // Where the project wants each camera to go, read before anything of the controller's is drawn in.
-    routeTreeMemo = null;
-    const wanted = new Map(cameras.filter(working).map(camera => [camera, { route: wantedRoute(camera), master: camera.remiMaster, drafted: JSON.stringify(camera.routeDraft ?? null) }]));
-    let found = 0;
-    const ticks = [];
-    for (const camera of cameras.filter(row => row.device === d.id)) {
-      if (!camera.elementKey || camera.jobs || camera.deleting) continue;
-      const remote = there.get(camera.elementKey);
-      if (importedCamera(camera)) {
-        // A copy that is gone, or whose place holds something else, goes. The camera it was made from asks for it again below.
-        const peer = row => String(row?.remi?.peer ?? row?.remiPeer ?? '').toLowerCase();
-        if (!remote || !importedCamera(remote) || peer(remote) !== peer(camera)) cameras = cameras.filter(row => row !== camera);
-        continue;
-      }
-      if (camera.foreign || camera.leftBehind) continue;
-      if (!remote || importedCamera(remote)) {
-        if (camera.removeStaged) { cameras = cameras.filter(row => row !== camera); continue; }
-        const again = cameraToAddAgain(camera), was = wanted.get(camera);
-        cameras[cameras.indexOf(camera)] = again;
-        if (was) { wanted.delete(camera); wanted.set(again, was); }
-        // Its Camera Control tick is saved against the row, so it is given to the new one once that is saved.
-        if (cameraControlDevice(d) && cameraControlEnabled(camera)) ticks.push({ kind: 'camera', controllerId: d.id, cameraId: again.id, enabled: true });
-        found++;
-        continue;
-      }
-      if (camera.removeStaged) continue;
-      let differs = false;
-      for (const field of projectCameraFields) {
-        if (camera.dirty.has(field) || field === 'ip' && camera.model === 'Alpha-USB' || field === 'lensPort' && (!camera.lens || camera.lens === 'None')) continue;
-        if (!sameText(camera[field], remote[field])) { camera.dirty.add(field); differs = true; }
-      }
-      if (sameText(camera.lens, remote.lens)) for (const field of projectLensFields) {
-        if (camera.dirty.has(field) || camera[field] === undefined || camera[field] === '' || !lensFieldUsed(camera, field)) continue;
-        if (!sameText(camera[field], remote[field])) { camera.dirty.add(field); differs = true; }
-      }
-      if (differs) { camera.pending = true; camera.result = 'Pending'; found++; }
-    }
-    // LAN addresses: one the project has and the controller doesn't is added again, and one that differs is a change.
-    const addresses = new Map((snapshot.lans || []).map(row => [row.elementKey, row]));
-    const restage = [];
-    for (const row of lans.filter(item => item.device === d.id && item.type === 'LAN' && !item.readOnly && !item.blank && item.elementKey && !item.jobs)) {
-      const remote = addresses.get(row.elementKey), plannedNow = String(row.planned ?? '');
-      if (row.operation === 'Delete' || lanRemoving(row)) { if (!remote) lans = lans.filter(item => item !== row); continue; }
-      if (!plannedNow) continue;
-      if (remote && remote.type === 'LAN') { if (!row.dirty.has('planned') && plannedNow !== String(remote.current ?? '')) restage.push({ row, planned: plannedNow }); continue; }
-      // The controller has this address under another entry: that entry is the row from now on.
-      if ((snapshot.lans || []).some(other => other.type === 'LAN' && plainAddress(other.current) === plainAddress(plannedNow))) { lans = lans.filter(item => item !== row); continue; }
-      lans[lans.indexOf(row)] = { id: 'new-lan-' + crypto.randomUUID(), device: d.id, type: 'LAN', iface: row.iface || 'LAN1', current: '', planned: plannedNow, operation: 'Add', pending: true, result: 'Pending', dhcp: false, gateway: '', dns1: '', dns2: '', dirty: new Set(['planned']), revision: 0, jobs: 0 };
-      found++;
-    }
-    for (const { row } of restage) row.dirty.add('planned');
-    mergeBeforeProjects(snapshot);
-    for (const { row, planned } of restage) if (lans.includes(row)) {
-      Object.assign(row, { planned, operation: row.current ? 'Replace' : 'Add', pending: true, result: 'Pending' });
-      found++;
-    }
-    // REMI: where the project sends each camera on to, wherever a copy turned out not to be there.
-    routeTreeMemo = null;
-    for (const [camera, was] of wanted) {
-      if (!cameras.includes(camera)) continue;
-      if (was.master !== undefined) camera.remiMaster = was.master;
-      setRouteDraft(camera, was.route);
-      if (JSON.stringify(camera.routeDraft ?? null) !== was.drafted && camera.routeDraft) found++;
-    }
-    routeTreeMemo = null;
-    if (ticks.length) queueMicrotask(() => { remember(); submitCameraControl(ticks); });
-    if (found) {
-      projectDifferences += found;
-      clearTimeout(projectDifferenceTimer);
-      projectDifferenceTimer = setTimeout(() => {
-        const count = projectDifferences;
-        projectDifferences = 0;
-        // News about the project that was opened, and a plain pill: nothing failed (until Dec 14, 2026 its first words
-        // made it a failure card). The header keeps the count.
-        toast('Nothing was sent. ' + count + (count === 1 ? ' thing this project wants is' : ' things this project wants are') + ' not on the controllers yet, and ' + (count === 1 ? 'waits' : 'wait') + ' under Not sent.');
-      }, 400);
-    }
-  }
-  const mergeBeforeProjects = mergeSnapshot;
-  mergeSnapshot = function(snapshot) {
-    const d = device(snapshot?.device?.id);
-    if (!d?.projectOpened) { mergeBeforeProjects(snapshot); return; }
-    reconcileOpenedController(d, snapshot);
-  };
-
   // ----- Following the open project from every window -----
   const applyLiveStateBeforeProjects = applyLiveState;
   applyLiveState = function(values) {

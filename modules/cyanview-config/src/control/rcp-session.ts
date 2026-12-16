@@ -8,6 +8,8 @@ export interface CyanViewCameraObservation {
   readonly number: number | null;
   readonly name: string;
   readonly online: boolean | null;
+  /** Whether the external lens controller answers, or null where the camera reports none. */
+  readonly lensOnline: boolean | null;
   readonly recording: boolean | null;
   readonly recordingLocked: boolean;
   readonly recordingSequence: number;
@@ -83,9 +85,17 @@ const FILTERS = [
   "+/+/ij/status/volatile/version/soft",
   // The unit's CyanOS, which the panel's own software version doesn't follow.
   "+/+/system/status/volatile/OSVersion",
+  // How long it has been up, and how often its software restarted since.
+  "+/+/system/status/volatile/Uptime",
+  "+/+/system/status/volatile/AppRestarts",
 ] as const;
 const MAX_PACKET_BYTES = 262_144;
 const MAX_ENTITIES = 1_024;
+/** `18:18:58`, with days before it once there are some, in ms. Null for anything else. */
+export function uptimeMs(text: string): number | null {
+  const found = /^(?:(\d+)\s*(?:d|days?|-)[,\s]*)?(\d+):(\d{2}):(\d{2})$/u.exec(text.trim());
+  return found ? ((Number(found[1] ?? 0) * 24 + Number(found[2])) * 3600 + Number(found[3]) * 60 + Number(found[4])) * 1000 : null;
+}
 let nextGeneration = 0;
 
 function mqttText(value: string): Buffer {
@@ -158,6 +168,12 @@ export class RcpSession {
   #connections = 0;
   /** Each unit's CyanOS, by its host: `<host>/<host>/system/status/volatile/OSVersion`. */
   #systems = new Map<string, string>();
+  #uptimes = new Map<string, { startedAt: number; restarts: number | null }>();
+  /**
+   * Cameras that were deleted. A controller keeps everything they last reported until it restarts (261 of them were on RIO
+   * 33-156 on Dec 16, 2026), and they would fill up the room for the ones that are there.
+   */
+  #gone = new Set<string>();
   #cameras = new Map<string, number>();
   /** Each camera's groups as it reports them (`camhead/status/volatile/groups`, such as "All,1"). */
   #cameraGroups = new Map<string, readonly string[]>();
@@ -693,6 +709,8 @@ export class RcpSession {
       // What it held before this connection is forgotten, so a setting it no longer publishes isn't shown, or written on.
       this.#settings.clear();
       this.#systems.clear();
+      this.#uptimes.clear();
+      this.#gone.clear();
       this.#socket?.write(
         packet(
           0x82,
@@ -764,8 +782,19 @@ export class RcpSession {
     if (this.panelSettingTopic(topic, payload)) return;
     const [root, entity, domain, status, scope, field, extra] =
       topic.split("/");
-    if (!root || !entity || status !== "status" || extra !== undefined) return;
-    const key = `${root}/${entity}`;
+    if (!root || !entity || status !== "status") return;
+    const key = `${root}/${entity}`, lens = domain === "camhead" && scope === "volatile" && field === "lens" && extra === "control" && topic.split("/").length === 7;
+    if (extra !== undefined && !lens) return;
+    if (domain === "camhead") {
+      if (scope === "volatile" && field === "control" && payload === "deleted") {
+        const had = [this.#feedback, this.#cameras, this.#cameraGroups].map((rows) => rows.delete(key)).some(Boolean);
+        if (this.#gone.size < 16_384) this.#gone.add(key);
+        if (had) this.changed();
+        return;
+      }
+      // What else it left behind comes before or after that, in no fixed order.
+      if (this.#gone.has(key)) { if (scope === "volatile" && field === "control" && payload !== "") this.#gone.delete(key); else return; }
+    }
     if (domain === "camhead" && scope === "volatile" && field === "groups") {
       // Only the group list for Select group's choices, so it wakes nothing.
       const names = [...new Set(payload.split(",").map((name) => name.trim()).filter((name) => name !== "" && name.length <= 15))];
@@ -781,6 +810,7 @@ export class RcpSession {
         number: null,
         name: "",
         online: null,
+        lensOnline: null,
         recording: null,
         recordingLocked: false,
         recordingSequence: 0,
@@ -796,7 +826,8 @@ export class RcpSession {
         volatileLock: false,
       };
       let next = prior;
-      if (scope === "persist" && field === "number")
+      if (lens) next = { ...prior, lensOnline: payload === "online" ? true : payload === "offline" ? false : null };
+      else if (scope === "persist" && field === "number")
         next = {
           ...prior,
           number: /^[1-9]\d{0,5}$/u.test(payload) ? Number(payload) : null,
@@ -921,6 +952,17 @@ export class RcpSession {
   /** Keeps a panel setting or firmware version the panel published. True when the topic was one. */
   private panelSettingTopic(topic: string, payload: string): boolean {
     const segments = topic.split("/");
+    if (segments.length === 6 && segments[2] === "system" && segments[3] === "status" && segments[4] === "volatile" && (segments[5] === "Uptime" || segments[5] === "AppRestarts")) {
+      const root = segments[0]!;
+      if (root !== segments[1] || (!this.#uptimes.has(root) && this.#uptimes.size >= 32)) return true;
+      const prior = this.#uptimes.get(root), up = segments[5] === "Uptime" ? uptimeMs(payload) : null;
+      // It is said again and again, and only when it started matters. A minute or so either way is the same start.
+      const started = up === null ? null : Date.now() - up, next = { startedAt: started === null ? prior?.startedAt ?? 0 : prior?.startedAt && Math.abs(started - prior.startedAt) < 90_000 ? prior.startedAt : started, restarts: segments[5] === "AppRestarts" && /^\d{1,6}$/u.test(payload) ? Number(payload) : prior?.restarts ?? null };
+      if (prior?.startedAt === next.startedAt && prior.restarts === next.restarts) return true;
+      this.#uptimes.set(root, next);
+      this.changed();
+      return true;
+    }
     if (segments.length === 6 && segments[2] === "system" && segments.slice(3).join("/") === "status/volatile/OSVersion") {
       if (segments[0] !== segments[1] || (!this.#systems.has(segments[0]!) && this.#systems.size >= 32)) return true;
       if (payload === "") this.#systems.delete(segments[0]!); else this.#systems.set(segments[0]!, payload.slice(0, 64));
@@ -945,6 +987,15 @@ export class RcpSession {
     this.#lastEventAt = new Date().toISOString();
     this.changed();
     return true;
+  }
+
+  /** What this controller says of itself: its CyanOS, when it started, and how often its software restarted since. */
+  system(): { osVersion: string | null; startedAt: number | null; restarts: number | null } | null {
+    const serial = this.definition.serial?.toLowerCase(), roots = [...new Set([...this.#systems.keys(), ...this.#uptimes.keys()])];
+    const root = roots.find((name) => name.toLowerCase() === serial);
+    if (root === undefined) return null;
+    const up = this.#uptimes.get(root);
+    return { osVersion: this.#systems.get(root) ?? null, startedAt: up?.startedAt || null, restarts: up?.restarts ?? null };
   }
 
   /** How many connections the broker has accepted; it grows each time the RCP is reached again, as after a restart. */

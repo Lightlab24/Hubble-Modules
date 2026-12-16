@@ -113,6 +113,7 @@ The same list is in the SDK as `MODULE_HOST_FEATURE_CATALOG`.
 - `module-controls-disabled-reason-v1` (Hubble 2.4.0-beta.14): disabledReason says why a control or slider is disabled, as its tooltip and to a screen reader. See [controls](controls.md).
 - `module-color-picker-v2` (Hubble 2.2.0): The colour picker takes allowNone, named colours and suggestions. See [controls](controls.md).
 - `module-page-toast-undo-v1` (Hubble 2.4.0-beta.2): A toast offers Undo for five seconds and answers Command-Z while it shows. See [controls](controls.md).
+- `module-choice-status-v1` (Hubble 2.5.0-beta.2): A choice of a cell's list and an item of a menu take `status`, drawn as Hubble's status dot. See [menus](page-kit-overlays.md).
 
 ## Spreadsheet controls in a page
 

@@ -5,7 +5,6 @@
   function sortCameraValue(camera,field){
     if(field==='controlEnabled')return cameraControlEnabled(camera)?'1':'0';
     if(isAssignmentField(field))return assignmentSortValue(camera,field);
-    if(field==='model'&&importedCamera(camera))return remiModelName(camera);
     if(irisSwapCell(camera,field))return irisSwapValue(camera);
     if(isLensSetting(field)&&!lensFieldUsed(camera,field))return '';
     if(field==='control')return connectionText(camera.online);
@@ -16,6 +15,7 @@
     if(field==='ip'&&camera.model==='Alpha-USB')return camera.usb||'';
     if(['port','login','password'].includes(field)&&camera.model==='Alpha-USB')return '';
     if(field==='connection'){const capabilities=lensCapabilities(camera);return capabilities.ip?camera.lensIp||'':capabilities.port?camera.lensPort||'':'';}
+    if(field==='port')return cameraPort(camera);
     return String(camera[field]??'').trim();
   }
   function sortCameraRows(rows,id){
@@ -32,7 +32,8 @@
   }
   function cameraSortHeading(column,id){
     // A REMI Matrix column is a controller, and its heading carries the link to that controller's page.
-    if(!cameraSortFields.includes(column.id))return String(column.id).startsWith('remi:')?'<span class="hc-controller-heading'+(blankDevice(column.id.slice(5))?' hc-not-here" data-hubble-tip="'+esc(column.label+' isn’t here yet. What you set is kept for when it arrives.'):'')+'">'+esc(column.label)+'</span>'+controllerOpener(column.id.slice(5)):esc(column.label);
+    if(column.id==='remiMaster'||String(column.id).startsWith('remi:'))return remiHeading(column);
+    if(!cameraSortFields.includes(column.id))return esc(column.label);
     const sort=cameraSort(id),label=cameraSortLabels[column.id]||column.label;
     return '<button type="button" class="hc-sort-heading" data-hubble-sort="'+(sort.field===column.id?sort.direction==='asc'?'ascending':'descending':'none')+'" data-hubble-key="sort-cameras:'+id+':'+column.id+'" data-action="sort-cameras" data-id="'+id+'" data-sort-field="'+column.id+'" aria-label="Sort by '+esc(label)+'">'+column.label+'</button>';
   }

@@ -6,8 +6,8 @@ import { defaultReadPage, defaultUpload, defaultWatch, type FirmwareReach } from
 
 // A stand-in for a RIO's or RCP's System Update page that speaks the same HTTP and WebSocket traffic the real capture
 // showed: version.html for identity, a multipart POST to /upload that answers "Ok, …", and step messages on /ws.
-// RCP 1 (CY-RCP-76-108) serves the same page as a RIO: `HW: cy-rcp`, its rootfs, its boot id and its CyanOS version.
-// Gateway 1 (CY-GATEWAY-10-54) does too, as `HW: cy-gateway-pc-x86-64` with hostnamectl's other lines below
+// RCP 1 (CY-RCP-22-108) serves the same page as a RIO: `HW: cy-rcp`, its rootfs, its boot id and its CyanOS version.
+// Gateway 1 (CY-GATEWAY-20-54) does too, as `HW: cy-gateway-pc-x86-64` with hostnamectl's other lines below
 // (test/fixtures/firmware/version-gateway.html, read on Dec 4, 2026).
 // The upload is read as it streams, so a whole 200 MB file is never held in memory.
 

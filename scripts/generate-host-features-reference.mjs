@@ -29,6 +29,7 @@ const titles = {
   "native-controls.md": "native controls",
   "native-workbooks.md": "native workbooks",
   "page-kit.md": "the page kit",
+  "page-kit-overlays.md": "menus",
   "peers.md": "working with other modules",
   "prompts-and-alerts.md": "dialogs and alerts",
   "sliders.md": "sliders",

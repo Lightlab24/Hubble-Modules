@@ -77,6 +77,14 @@ class ControllerSession {
   }
   close() { for (const { client } of this.clients.values()) void client.then(open => open.close(), () => undefined); this.clients.clear(); }
 }
+/** The controller's own command for turning its WAN's DHCP on or off, the one its page sends. */
+export async function dhcpCommand(client: CyanviewClient, key: string, on: boolean, signal: AbortSignal): Promise<RecordValue> {
+  const reply = await client.option(key, 'DHCP', signal);
+  const command = object((Array.isArray(reply) ? reply : []).find(entry => Array.isArray(entry) && entry[0] === on)?.[1]);
+  const update = object(command.update);
+  if (update.key !== key || typeof object(update.changes).dhcp !== 'string') throw new Error('This controller doesn’t offer DHCP for its WAN');
+  return command;
+}
 const controllersAtOnce = 8;
 // A controller's socket takes one request at a time whatever this is. It bounds how many cameras
 // are waiting on the controller's confirmation together.
@@ -503,7 +511,7 @@ export class ConfigurationOperations {
     const addressing = fields.some(field => ['dhcp', 'planned'].includes(field)), wasDhcp = enabled(old.DHCP);
     const expected: RecordValue = {};
     if (addressing && item.dhcp === true) {
-      if (!wasDhcp) await client.action(await this.dhcpCommand(client, key, true, signal), signal);
+      if (!wasDhcp) await client.action(await dhcpCommand(client, key, true, signal), signal);
       // What a DHCP server hands out hasn't been seen yet, so only the mode is checked.
       expected.DHCP = true;
     } else {
@@ -512,7 +520,7 @@ export class ConfigurationOperations {
         // mask with "0", and DHCP on already leaves both blank, so a blank address writes only what's set.
         const blank = !String(item.planned ?? '').trim();
         const desired = blank ? { ip: '', mask: '0' } : addressParts(String(item.planned));
-        if (wasDhcp) await client.action(await this.dhcpCommand(client, key, false, signal), signal);
+        if (wasDhcp) await client.action(await dhcpCommand(client, key, false, signal), signal);
         if (blank ? String(old.IP ?? '') !== '' : wasDhcp || String(old.IP ?? '') !== desired.ip) await client.update(key, { ip: desired.ip }, signal);
         if (blank ? !['', '0'].includes(String(old.mask ?? '')) : wasDhcp || String(old.mask ?? '') !== desired.mask) {
           const mapping = await client.mapping(key, 'mask', signal);
@@ -538,14 +546,6 @@ export class ConfigurationOperations {
     try { await client.waitFor(written, signal); }
     catch { signal.throwIfAborted(); throw new Error('Network settings could not be verified'); }
     return { elementKey: key, verified: true };
-  }
-  /** The controller's own command for turning its WAN's DHCP on or off, the one its page sends. */
-  private async dhcpCommand(client: CyanviewClient, key: string, on: boolean, signal: AbortSignal): Promise<RecordValue> {
-    const reply = await client.option(key, 'DHCP', signal);
-    const command = object((Array.isArray(reply) ? reply : []).find(entry => Array.isArray(entry) && entry[0] === on)?.[1]);
-    const update = object(command.update);
-    if (update.key !== key || typeof object(update.changes).dhcp !== 'string') throw new Error('This controller doesn’t offer DHCP for its WAN');
-    return command;
   }
   private async lan(client: CyanviewClient, device: RecordValue, item: RecordValue, input: RecordValue, signal: AbortSignal): Promise<RecordValue> {
     const rows = object(client.config.IP), fields: string[] = Array.isArray(input.fields) ? input.fields : [];

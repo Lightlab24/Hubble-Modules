@@ -120,7 +120,7 @@ export const controllerLabel = (device: RecordValue) => {
 /**
  * A controller's name on Devices, or its serial while the name is still the serial it was added with. It is all a key's
  * Cyanview Controller cell reads (0.8.2), however the key names its controller: the user asked on Dec 10, 2026 for the
- * cell to "just be RCP 1 not whatever it autofills to", where it had read `RCP 1 · CY-RCP-76-108`.
+ * cell to "just be RCP 1 not whatever it autofills to", where it had read `RCP 1 · CY-RCP-22-108`.
  */
 export const controllerName = (device: RecordValue) => {
   const serial = String(device.serial ?? ''), name = String(device.name ?? '').trim();

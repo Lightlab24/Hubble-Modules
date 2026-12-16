@@ -3,12 +3,14 @@ import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { icons } from 'lucide-react';
 import { isProjectChanged, isStaleDraft, projectChangedMessage } from './save-conflict.js';
-import { mergePlans, planText, samePlan, type PlanConflict, type PlanValue } from './plan-merge.js';
+import { mergeShows, samePlans, type MergeConflict as PlanConflict } from './plan/merge.js';
+import type { ShowPlan as PlanValue } from './plan/types.js';
 import './base.css';
 import './frame.css';
 import './workbook-controls.css';
 import './setup-guide.css';
 import './guide-layout.css';
+import './configuration.css';
 import modulePackage from '../package.json' with { type: 'json' };
 import { attachPage } from '@hubble/module-sdk/page-kit';
 
@@ -44,10 +46,9 @@ if (window.parent !== window) {
   // another count belongs to a different project, so nothing of this copy's is saved or merged onto it.
   let projectLoad = 0;
   // The saved plan as this copy last read or wrote it, at `revision`. Another copy of the page may save after it.
-  let base: PlanValue | null = null, baseText = '';
-  const setBase = (plan: PlanValue | null) => { base = plan ? copy(plan) : null; baseText = base ? planText(base) : ''; };
+  let base: PlanValue | null = null;
+  const setBase = (plan: PlanValue | null) => { base = plan ? copy(plan) : null; };
   let tail: Promise<unknown> = Promise.resolve();
-  const receipts = new Set<(plan: Record<string, unknown>) => void>();
   const merges = new Set<(from: PlanValue, to: PlanValue, conflicts: PlanConflict[]) => void>();
   // Saves queued or being written, and requests that may change the saved plan while they run. While any is out,
   // the page doesn't read the plan again: what they bring back is applied by the page itself.
@@ -63,7 +64,7 @@ if (window.parent !== window) {
     setTimeout(go, 50);
   });
   async function readPlan() {
-    const result = await client.call('read-plan') as { revision: string | null; sample: boolean; simulated?: boolean; projectLoad?: number; plan: Record<string, unknown> | null; token?: string; length?: number };
+    const result = await client.call('read-plan') as { revision: string | null; sample: boolean; simulated?: boolean; projectLoad?: number; plan: PlanValue | null; token?: string; length?: number };
     if (result.token) {
       let text = '';
       for (let offset = 0; offset < result.length!; offset += 60000) text += (await client.call('read-part', { token: result.token, offset }) as { text: string }).text;
@@ -83,11 +84,7 @@ if (window.parent !== window) {
     }
     return JSON.parse(text);
   }
-  // Names this copy of the page to the worker for automatic reads, so one copy reads each change a controller reports.
-  const copyId = Array.from(crypto.getRandomValues(new Uint8Array(12)), byte => byte.toString(16).padStart(2, '0')).join('');
   const bridge = {
-    /** This copy of the page, as the worker knows it. A send that waited for its controller names it (ui-send-workflows.js). */
-    copyId,
     preview: false,
     // The module is running against its simulated controllers, which the save status says.
     simulated: false,
@@ -105,7 +102,7 @@ if (window.parent !== window) {
     get revision() { return revision; },
     get base() { return base; },
     /** The page holds what is saved, as far as anyone's work goes. */
-    isSaved(plan: PlanValue) { return base !== null && planText(plan) === baseText; },
+    isSaved(plan: PlanValue) { return base !== null && samePlans(plan, base); },
     /** A save is queued or being written, or a request that may change the saved plan is out. */
     busy() { return saving > 0 || working > 0; },
     /** The saved plan now, without taking it as this copy's. */
@@ -153,9 +150,9 @@ if (window.parent !== window) {
           for (let attempt = 1; ; attempt++) {
             const fresh = await readPlan();
             if ((Number(fresh.projectLoad) || 0) !== projectLoad) throw new Error(projectChangedMessage);
-            const merged = mergePlans(base, mine, fresh.plan);
+            const merged = mergeShows(base ?? mine, mine, fresh.plan ?? mine);
             // What this copy changed is in the saved plan already, as when two copies read the same controller change.
-            if (fresh.revision !== null && fresh.plan && samePlan(merged.plan, fresh.plan)) { result = { revision: fresh.revision }; written = fresh.plan; conflicts = merged.conflicts; break; }
+            if (fresh.revision !== null && fresh.plan && samePlans(merged.plan, fresh.plan)) { result = { revision: fresh.revision }; written = fresh.plan; conflicts = merged.conflicts; break; }
             try { result = await write(merged.plan, fresh.revision); written = merged.plan; conflicts = merged.conflicts; break; }
             catch (again) { if (!isStaleDraft(again) || attempt >= 4) throw again; }
           }
@@ -167,76 +164,34 @@ if (window.parent !== window) {
         finally { saving--; }
       });
     },
-    send(value: unknown) {
-      const submitted = enqueue(async () => {
-          const text = JSON.stringify(value);
-          let reply: Promise<Record<string, unknown>>;
-          if (text.length < 180000) reply = client.call('send', payload(value)) as Promise<Record<string, unknown>>;
-          else {
-            const transfer = await client.call('send-begin') as { id: string };
-            for (let offset = 0, index = 0; offset < text.length; offset += 60000, index++) await client.call('send-part', { id: transfer.id, index, text: text.slice(offset, offset + 60000) });
-            reply = client.call('send-commit', { id: transfer.id }) as Promise<Record<string, unknown>>;
-          }
-          // Release the submission queue as soon as the request is dispatched.
-          // Per-row ordering lives in the backend, so unrelated auto sends can run.
-          return { reply };
-      });
-      return tracked(submitted.then(async ({ reply }) => {
-          let result = await reply;
-          if (typeof result.token === 'string') {
-            let text = '';
-            for (let offset = 0; offset < Number(result.length); offset += 60000) text += (await client.call('read-part', { token: result.token, offset }) as { text: string }).text;
-            result = JSON.parse(text);
-          }
-          // Sends can finish out of order. Only draft saves advance this editor's
-          // revision; the repository preserves receipts across concurrent saves.
-          return result;
-      }).catch(async error => {
-          try { const current = await readPlan(); if (current.plan) for (const listener of receipts) listener(current.plan); } catch { /* A disconnected host cannot replace the local draft. */ }
-          throw error;
-      }));
-    },
-    onReceipt(listener: (plan: Record<string, unknown>) => void) { receipts.add(listener); },
+    /** Sends what is saved, after any save already queued. It goes on in the worker, and how it goes is in the state. */
+    async sendStart(value: unknown) { await tail.catch(() => undefined); return client.call('send-start', payload(value)); },
+    sendStop() { return client.call('send-stop'); },
+    sendCancel(camera: string) { return client.call('send-cancel', payload({ camera })); },
+    /** What a controller says its LAN IPs are goes on record. */
+    async takeLans(controller: string) { return client.call('take-lans', payload({ controller })); },
+    sendSeen() { return client.call('send-seen'); },
+    /** What a camera's controller says it has, with its sign-in, which the state leaves out. */
+    async observedValues(camera: string) { return readBounded(await client.call('observed-values', payload({ camera })) as Record<string, any>); },
+    async existingValues(controller: string, key: string) { return readBounded(await client.call('observed-values', payload({ controller, key })) as Record<string, any>); },
     scan(range: string, method = 'ping') { return client.call('scan', { range, method }); },
     stopScan() { return client.call('stop-scan'); },
     probe(address: string) { return client.call('probe', { address }); },
+    /** The serial of what answers at an address, or ''. Only a look. */
+    async serialAt(address: string) { return String((await client.call('probe', { address, look: true }) as { serial?: string }).serial ?? ''); },
     async findRig(value: unknown) { return readBounded(await tracked(client.call('find-rig', payload(value))) as Record<string, any>); },
-    async importDevice(device: Record<string, unknown>) {
-      const result = await tracked(client.call('import-device', payload({ id: device.id, address: device.address || device.base }))) as Record<string, any>;
-      const cameras: unknown[] = [];
-      for (let offset = 0; offset < result.cameraCount; offset += 64) {
-        const part = await client.call('import-part', { token: String(result.token), offset }) as Record<string, any>;
-        cameras.push(...part.cameras);
-      }
-      return { device: result.device, lans: result.lans, cameras };
-    },
+    /** A controller as the plan takes it in, with the cameras on it already. */
+    async importDevice(device: Record<string, unknown>) { return readBounded(await client.call('import-device', payload({ id: device.id, address: device.address || device.base })) as Record<string, any>); },
     async choiceCatalogs() { return readBounded(await client.call('choice-catalogs') as Record<string, any>); },
     async options(value: unknown) { return readBounded(await client.call('options', payload(value)) as Record<string, any>); },
-    async remiState(value: unknown) { return readBounded(await client.call('remi-state', payload(value)) as Record<string, any>); },
-    async remiSend(value: unknown) {
-      // Wait for previously queued workspace saves, then let the backend order REMI operations.
-      await tail.catch(() => undefined);
-      return readBounded(await tracked(client.call('remi-send', payload(value))) as Record<string, any>);
-    },
-    async remiRoute(value: unknown) {
-      await tail.catch(() => undefined);
-      return readBounded(await tracked(client.call('remi-route', payload(value))) as Record<string, any>);
-    },
-    /** A live read follows a change a controller just reported, and reads the socket that reported it. */
-    async refresh(devices?: string[], live = false) {
-      return readBounded(await tracked(client.call('refresh', devices ? payload(live ? { devices, live, copy: copyId } : { devices }) : undefined)) as Record<string, any>);
-    },
+    /** Reads every controller, or some, once. What they say is in the state, and changes nothing. */
+    async refresh(devices?: string[]) { return client.call('refresh', devices ? payload({ devices }) : undefined); },
     /** Cyanview's own Enabled on a camera. Its REMI copies follow it. */
     async cameraEnabled(device: string, key: string, enabled: boolean) { return tracked(client.call('camera-enabled', payload({ device, key, enabled }))); },
     /** Switches a camera off and on again, then each REMI copy made from it. */
     async cameraRefresh(device: string, key: string) { return tracked(client.call('camera-refresh', payload({ device, key }))); },
     /** A controller's own web page, opened in the browser on the computer Hubble runs on. */
     async openDevicePage(address: string) { return client.call('open-device-page', payload({ address })); },
-    /** Clearing a box: an RCP's LAN addresses deleted and its WAN left Static with nothing set. Saves already queued go first. */
-    async clearNetwork(device: string, lans: boolean, wan: boolean) {
-      await tail.catch(() => undefined);
-      return readBounded(await tracked(client.call('clear-network', payload({ device, lans, wan }))) as Record<string, any>);
-    },
     async controlState() { return client.call('camera-control-state'); },
     /** Camera Priority: each camera's priority over its post processor, sent at once; each result says if it took. */
     async cameraPriority(items: { cameraId: string; cameraFirst: boolean }[]) { return client.call('camera-priority-send', payload({ items })); },

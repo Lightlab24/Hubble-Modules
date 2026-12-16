@@ -35,10 +35,16 @@ const blank = (value: unknown) => value === undefined || value === null || value
 function stable(value: unknown): string {
   if (blank(value)) return 'null';
   if (Array.isArray(value)) return '[' + value.map(stable).join(',') + ']';
-  if (isObject(value)) return '{' + Object.keys(value).filter(key => !blank(value[key])).sort().map(key => JSON.stringify(key) + ':' + stable(value[key])).join(',') + '}';
+  if (isObject(value)) return '{' + Object.keys(value).filter(key => !blank(value[key]) || isRoute(key, value[key])).sort().map(key => JSON.stringify(key) + ':' + stable(value[key])).join(',') + '}';
   return JSON.stringify(value);
 }
 export const same = (a: unknown, b: unknown) => stable(a) === stable(b);
+/**
+ * A camera's staged route is there or it isn't, whatever it holds: one with no copies left takes the last copy off. Read
+ * as nothing there, turning a camera's only REMI circle off was never saved and was lost with the page (Dec 15, 2026).
+ */
+const isRoute = (field: string, value: unknown) => field === 'routeDraft' && isObject(value);
+const sameField = (field: string, a: unknown, b: unknown) => field === 'routeDraft' ? isObject(a) === isObject(b) && same(a, b) : same(a, b);
 
 const rowLists = (plan: PlanValue | null | undefined) => ({
   devices: Array.isArray(plan?.devices) ? plan!.devices as PlanValue[] : [],
@@ -117,8 +123,8 @@ function mergeRow(base: PlanValue | undefined, mine: PlanValue, theirs: PlanValu
     const m = mine[field], t = theirs[field], b = was[field];
     let value: unknown;
     if (LIVE.has(field)) value = field in mine ? m : t;
-    else if (same(m, b)) value = t;
-    else if (same(t, b) || same(m, t)) value = m;
+    else if (sameField(field, m, b)) value = t;
+    else if (sameField(field, t, b) || sameField(field, m, t)) value = m;
     else if (RECEIPTS.has(field)) value = t;
     else if (field === 'revision') value = Math.max(Number(m) || 0, Number(t) || 0);
     else if (isObject(m) && isObject(t)) value = mergeValue(b, m, t, () => { if (!PROGRESS.has(field)) both.push(field); });

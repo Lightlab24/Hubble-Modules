@@ -1,13 +1,13 @@
 import { object } from './model.js';
 
-// A RIO names a lens port by its own serial and the port, as in RIO-90-153 : 1, and connects one through IDs
+// A RIO names a lens port by its own serial and the port, as in RIO-33-153 : 1, and connects one through IDs
 // only it knows. Hubble keeps a port on the camera's own controller as Port 1, so it can be picked before that
 // controller has ever been reached, or before the box is even here (a device that isn't here yet), and Send turns it into the
 // controller's own connection. The user, Nov 19, 2026: "just set one or two on the port, and then when it
 // connects, it sets it correctly"; again Dec 3, 2026: "get the rio lens connection to 1 or 2 and THEN find the
 // exact setting once its online so you're able to preset it".
 
-/** How a controller names itself in its lens connections: RIO-90-153 for CY-RIO-90-153. */
+/** How a controller names itself in its lens connections: RIO-33-153 for CY-RIO-33-153. */
 export const controllerName = (serial: unknown) => String(serial ?? '').trim().replace(/^CY-/i, '').toUpperCase();
 
 /** A numbered port reads Port 1. Any other port, such as a USB adapter, keeps the name its controller gives it. */
@@ -16,7 +16,7 @@ export const portLabel = (port: unknown) => {
   return /^\d+$/.test(text) ? 'Port ' + text : text;
 };
 
-/** The Lens connection a row keeps for what a controller reports: Port 1 on its own controller, RIO-90-153 : 1 on another. */
+/** The Lens connection a row keeps for what a controller reports: Port 1 on its own controller, RIO-33-153 : 1 on another. */
 export function lensConnectionValue(serial: unknown, device: unknown, port: unknown) {
   const name = String(device ?? '').trim(), slot = String(port ?? '').trim();
   if (!name || !slot) return 'None';
@@ -24,7 +24,7 @@ export function lensConnectionValue(serial: unknown, device: unknown, port: unkn
 }
 
 /**
- * What a saved Lens connection asks for. Earlier versions kept RIO-90-153 : 1 for the camera's own RIO, which is
+ * What a saved Lens connection asks for. Earlier versions kept RIO-33-153 : 1 for the camera's own RIO, which is
  * read the same as Port 1. With no serial yet (a RIO that isn't here), Port 1 still names port 1 of whatever RIO
  * the camera ends up on.
  */
@@ -37,7 +37,7 @@ export function lensConnectionTarget(serial: unknown, value: unknown): { device:
   return { device: controllerName(serial), port: numbered ? numbered[1]! : text };
 }
 
-/** A saved Lens connection as this version writes it: RIO-90-153 : 1 on RIO-90-153 itself is Port 1. */
+/** A saved Lens connection as this version writes it: RIO-33-153 : 1 on RIO-33-153 itself is Port 1. */
 export function lensConnectionShown(serial: unknown, value: unknown) {
   const text = String(value ?? '').trim();
   if (!controllerName(serial)) return text;
@@ -45,7 +45,7 @@ export function lensConnectionShown(serial: unknown, value: unknown) {
   return target ? lensConnectionValue(serial, target.device, target.port) : text;
 }
 
-/** The same Lens connection however it was written: RIO-90-153 : 1 on that RIO is Port 1. */
+/** The same Lens connection however it was written: RIO-33-153 : 1 on that RIO is Port 1. */
 export const sameLensConnection = (serial: unknown, a: unknown, b: unknown) => {
   const left = lensConnectionTarget(serial, a), right = lensConnectionTarget(serial, b);
   return !left || !right ? !left && !right : left.device === right.device && left.port.toLowerCase() === right.port.toLowerCase();

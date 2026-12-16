@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fixture } from './helpers.js';
+import { convertPlan } from '../src/plan/convert.js';
 import { addressPatternProblem, fillAddress, fillName, firstNumberIn, initialDefaults, numberFromName, validateDefaults } from '../src/defaults-model.js';
 
 // The user's own examples (Nov 21, 2026): the number and the digits beside %number% make three digits.
@@ -81,20 +82,21 @@ test('defaults, each camera model’s type and address, and device numbers are k
     defaults.camera.name = 'CAM %number% %type%';
     defaults.camera.priority = 'camera';
     const plan = {
-      formatVersion: 1, uiState: null, cameras: [], lans: [], defaults,
-      devices: [{ id: 'CY-RIO-1-10', serial: 'CY-RIO-1-10', name: 'Cam 14', kind: 'RIO', number: 14, base: '10.192.1.10', address: '10.192.1.10' }],
+      formatVersion: 1 as const, uiState: null, cameras: [], lans: [], defaults,
+      devices: [{ id: 'CY-RCP-1-20', serial: 'CY-RCP-1-20', name: 'RCP 14', kind: 'RCP', number: 14, base: '10.192.1.20', address: '10.192.1.20' }],
       cameraLogins: [{ model: 'Burano', login: 'admin', password: 'Burano2026', type: 'BUR', ip: '10.20.100.0%number%' }, { model: 'FX6', login: '', password: '', type: 'FX6' }],
     };
     const saved: any = await f.call('save-plan', { revision: null, plan });
     const read: any = await f.call('read-plan');
-    assert.deepEqual(read.plan.defaults, defaults);
+    // A RIO no longer gives a camera its number (Dec 15, 2026), so that one setting goes off when an older plan is read.
+    assert.deepEqual(read.plan.defaults, { ...defaults, camera: { ...defaults.camera, rioNumber: false } });
     assert.deepEqual(read.plan.cameraLogins, plan.cameraLogins);
-    assert.equal(read.plan.devices[0].number, 14);
+    assert.equal(read.plan.controllers[0].number, 14);
     // Defaults that don't check out are refused rather than saved in part.
     await assert.rejects(f.call('save-plan', { revision: saved.revision, plan: { ...plan, defaults: { ...defaults, camera: { ...defaults.camera, name: 'x'.repeat(161) } } } }), /Invalid defaults/);
     await assert.rejects(f.call('save-plan', { revision: saved.revision, plan: { ...plan, cameraLogins: [{ model: 'Burano', login: '', password: '', type: 'x'.repeat(161) }] } }), /Invalid camera logins/);
     // A plan saved before Defaults existed reads without them.
-    const older: any = await f.call('save-plan', { revision: saved.revision, plan: { ...plan, defaults: undefined } });
+    const older: any = await f.call('save-plan', { revision: saved.revision, plan: { ...convertPlan(plan), defaults: undefined } });
     assert.ok(older.revision);
     assert.equal((await f.call('read-plan') as any).plan.defaults, undefined);
   } finally { await f.instance.dispose(); }

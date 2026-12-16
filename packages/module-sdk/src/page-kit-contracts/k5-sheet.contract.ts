@@ -296,12 +296,25 @@ export interface SheetCellMultiChoiceOptions {
   readonly closeAfterPick?: boolean
 }
 
-/** What a choice of a multi-choice cell may say besides its value, label and group. */
+/** A status a choice or a menu item names: the dot's tone and the words it stands for. */
+export interface ChoiceStatus {
+  readonly tone: 'healthy' | 'attention' | 'failure' | 'off' | 'simulated'
+  /** Always given: a healthy dot stands alone, and this is what a screen reader says for it. */
+  readonly text: string
+}
+
+/** What a choice of a cell's list may say besides its value, label and group. */
 export interface SheetChoiceDetails {
   /** Quiet words at the choice's trailing edge in the list, such as where it is now. */
   readonly note?: string
   /** Why the choice cannot be picked or taken off now. It stays in the list with the reason. */
   readonly disabledReason?: string
+  /**
+   * How what the choice names is doing, such as a device that is online
+   * (`module-choice-status-v1`). Hubble draws a dot in the tone before the label, and the text at
+   * the trailing edge unless the tone is healthy.
+   */
+  readonly status?: ChoiceStatus
 }
 
 /**

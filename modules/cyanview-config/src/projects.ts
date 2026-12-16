@@ -1,10 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { createModuleDocumentClient, type ModuleHostServices, type ModuleJsonValue } from '@hubble/module-sdk';
-import { emptyPlan, json, object, validatePlan, type Plan, type RecordValue } from './model.js';
-import type { RemiData } from './remi-model.js';
+import { json, object, validatePlan, type RecordValue } from './model.js';
+import { convertPlan } from './plan/convert.js';
+import { controllerOf, masterOf, nameOf } from './plan/derive.js';
+import type { ShowRepository } from './plan/repository.js';
+import { emptyShow, type ShowPlan } from './plan/types.js';
+import { validateShow } from './plan/validate.js';
 import { PROJECT_INDEX, PROJECT_STORES } from './project-documents.js';
-import type { PlanRepository, ProjectStamp } from './repository.js';
+import type { ProjectStamp } from './repository.js';
 
 /**
  * Projects: whole Cyanview setups that are switched between. A project holds the Devices list with its addresses, the
@@ -13,14 +17,14 @@ import type { PlanRepository, ProjectStamp } from './repository.js';
  *
  * The open project is the saved plan itself, exactly as before projects existed, so every edit is saved into the open
  * project as it is made. The others are kept compressed. Opening one stores the open project and puts the other in
- * its place. Nothing is sent to any controller by that: each controller of the opened project is marked, and the page
- * compares what the project says with what the controller holds the first time it reads it (ui-projects.js).
+ * its place. Nothing is sent to any controller by that: each controller of the opened project is marked, and the first
+ * time it is read, what it has now is taken as what it confirmed, so what is different is not sent (send/sender.ts).
  */
 export type ProjectEntry = { id: string; name: string; store: string | null; modified: string; devices: number; cameras: number; master: string };
 export type ProjectSummary = { id: string; name: string; modified: string; devices: number; cameras: number; master: string; current: boolean };
 export type ProjectList = { current: string; load: number; projects: ProjectSummary[] };
 type Selection = { enabled: Record<string, boolean>; singleSwitch: Record<string, boolean> };
-type Snapshot = { plan: Plan; remi: RemiData; selection: Selection };
+type Snapshot = { plan: ShowPlan; selection: Selection };
 type Removed = { entry: ProjectEntry; snapshot: Snapshot; wasOpen: boolean; cleared: boolean; replacement?: string };
 type Mode = 'real' | 'simulated';
 export type ProjectKind = 'empty' | 'devices' | 'copy';
@@ -29,7 +33,6 @@ export const projectCapacity = 48, projectNameLimit = 80;
 /** A store document may hold 262,144 characters. This leaves room for its keys and brackets. */
 const STORE_BUDGET = 250_000;
 const FIRST_PROJECT = 'project-1';
-const emptyRemi = (): RemiData => ({ links: [], refreshes: [], creates: [] });
 const emptySelection = (): Selection => ({ enabled: {}, singleSwitch: {} });
 const newId = () => 'p-' + randomUUID().replace(/-/g, '').slice(0, 12);
 
@@ -41,10 +44,10 @@ export function unpackProject(text: unknown): Snapshot {
   let value: RecordValue;
   try { value = object(JSON.parse(gunzipSync(Buffer.from(text, 'base64'), { maxOutputLength: 8_000_000 }).toString('utf8'))); }
   catch { throw new Error('This project could not be read'); }
-  const remi = object(value.remi), selection = object(value.selection);
+  const selection = object(value.selection);
   return {
-    plan: validatePlan(value.plan),
-    remi: { links: Array.isArray(remi.links) ? remi.links : [], refreshes: Array.isArray(remi.refreshes) ? remi.refreshes : [], creates: Array.isArray(remi.creates) ? remi.creates : [] } as RemiData,
+    // One kept by an earlier version is converted when it is opened. Nothing is sent by that.
+    plan: validateShow(object(value.plan).formatVersion === 2 ? value.plan : convertPlan(validatePlan(value.plan))),
     selection: { enabled: { ...object(selection.enabled) }, singleSwitch: { ...object(selection.singleSwitch) } },
   };
 }
@@ -69,25 +72,18 @@ function freshUiState(uiState: RecordValue | null): RecordValue | null {
   if (data.remiView && typeof data.remiView === 'object') for (const key of ['unassigned', 'cleared', 'ignored', 'notOurs']) delete data.remiView[key];
   return copy;
 }
-/** A plan with every controller marked to be compared with the project the first time it is read. */
-function marked(plan: Plan): Plan {
-  return { ...plan, devices: plan.devices.map(device => ({ ...device, online: null, projectOpened: true })) };
-}
 /** What a project keeps of a plan. Saved devices and panel presets belong to every project, so they stay with the plan that is open. */
-function projectPlan(plan: Plan): Plan {
-  const { savedDevices, panelPresets, ...kept } = plan;
-  return { ...kept, devices: plan.devices.map(({ modelCatalog, models, lensOptions, snapshot, ...device }) => device) };
+function projectPlan(plan: ShowPlan): ShowPlan {
+  const { savedDevices, panelPresets, journal, ...kept } = plan; void savedDevices; void panelPresets; void journal;
+  return kept;
 }
-export function startingPlan(from: Plan, kind: ProjectKind): Plan {
+export function startingPlan(from: ShowPlan, kind: ProjectKind): ShowPlan {
   const shared = { ...(from.cameraLogins ? { cameraLogins: from.cameraLogins } : {}), ...(from.defaults ? { defaults: from.defaults } : {}) };
   if (kind === 'copy') return projectPlan(from);
-  if (kind === 'devices') return {
-    ...emptyPlan(), ...shared, uiState: freshUiState(from.uiState), devices: projectPlan(from).devices,
-    // Each controller's addresses are settings of the controller, which the new project starts from too.
-    lans: from.lans.filter(row => !row.pending && !(Array.isArray(row.dirty) && row.dirty.length)),
-    ...(from.master ? { master: from.master } : {}), ...(from.blankDevices ? { blankDevices: from.blankDevices } : {}), ...(from.aliases ? { aliases: from.aliases } : {}),
-  };
-  return { ...emptyPlan(), ...shared, uiState: freshUiState(from.uiState) };
+  const empty = { ...emptyShow(), ...shared, uiState: freshUiState(from.uiState) };
+  // Its controllers as they are, with the addresses they have, and no cameras. A RIO with no camera is a spare.
+  if (kind === 'devices') return { ...empty, master: from.master, aliases: from.aliases, controllers: from.controllers.map(row => { const { numberedBy, clearFirst, ...rest } = row; void numberedBy; void clearFirst; return row.serial ? { ...rest, untouched: true as const } : rest; }) };
+  return empty;
 }
 
 export class Projects {
@@ -95,7 +91,7 @@ export class Projects {
   /** What Delete project and Clear project took away, kept while this worker runs so Undo can put it back. */
   private removed = new Map<string, Removed>();
   private tail: Promise<unknown> = Promise.resolve();
-  constructor(services: ModuleHostServices, private repository: PlanRepository, private sample: boolean,
+  constructor(services: ModuleHostServices, private repository: ShowRepository, private sample: boolean,
     /** Called before a project is put in place, to let anything still being saved finish. */
     private settle: (signal: AbortSignal) => Promise<void> = async () => {}) {
     this.documents = createModuleDocumentClient(services);
@@ -129,7 +125,7 @@ export class Projects {
       current = { id, name: freeProjectName('Project 1', entries.map(entry => entry.name)), store: null, modified: '', devices: 0, cameras: 0, master: '' };
       entries = [...entries, current];
     }
-    Object.assign(current, counts(live.plan));
+    Object.assign(current, counts(live.show));
     return { index, entries, live, current, load: live.project?.load ?? 0 };
   }
   private summary(state: { entries: ProjectEntry[]; current: ProjectEntry; load: number }): ProjectList {
@@ -137,9 +133,9 @@ export class Projects {
   }
   async list(signal: AbortSignal): Promise<ProjectList> { return this.summary(await this.state(signal)); }
 
-  private async liveSnapshot(plan: Plan, signal: AbortSignal): Promise<Snapshot> {
-    const remi = (await this.repository.readRemi(signal)).data, selection = object((await this.documents.read(this.selectionDocument, signal)).value);
-    return { plan: projectPlan(plan), remi, selection: { enabled: { ...object(selection.enabled) }, singleSwitch: { ...object(selection.singleSwitch) } } };
+  private async liveSnapshot(plan: ShowPlan, signal: AbortSignal): Promise<Snapshot> {
+    const selection = object((await this.documents.read(this.selectionDocument, signal)).value);
+    return { plan: projectPlan(plan), selection: { enabled: { ...object(selection.enabled) }, singleSwitch: { ...object(selection.singleSwitch) } } };
   }
   private async stored(entry: ProjectEntry, signal: AbortSignal): Promise<Snapshot> {
     if (!entry.store) throw new Error('This project could not be read');
@@ -175,11 +171,10 @@ export class Projects {
     entry.store = null;
   }
   /** Puts a project in place of the saved plan. The plan's main document is written last, and names the project. */
-  private async place(snapshot: Snapshot, stamp: ProjectStamp, { savedDevices, panelPresets }: Pick<Plan, 'savedDevices' | 'panelPresets'>, signal: AbortSignal) {
-    await this.repository.replaceRemi(snapshot.remi, signal);
+  private async place(snapshot: Snapshot, stamp: ProjectStamp, { savedDevices, panelPresets }: Pick<ShowPlan, 'savedDevices' | 'panelPresets'>, signal: AbortSignal) {
     const selection = await this.documents.read(this.selectionDocument, signal);
     await this.documents.write(selection, json(snapshot.selection) as ModuleJsonValue, signal);
-    return this.repository.replace(validatePlan({ ...marked(snapshot.plan), ...(savedDevices ? { savedDevices } : {}), ...(panelPresets ? { panelPresets } : {}) }), stamp, signal);
+    return this.repository.replace(validateShow({ ...snapshot.plan, controllers: snapshot.plan.controllers.map(row => ({ ...row, info: { ...row.info, projectOpened: true } })), ...(savedDevices ? { savedDevices } : {}), ...(panelPresets ? { panelPresets } : {}) }), stamp, signal);
   }
   private queued<T>(work: () => Promise<T>): Promise<T> {
     const task = this.tail.catch(() => undefined).then(work);
@@ -197,7 +192,7 @@ export class Projects {
       await this.settle(signal);
       const state = await this.state(signal), { index, live, current } = state;
       let entries = state.entries, load = state.load, placed = false, undo: string | undefined;
-      const before = live.plan.devices.map(device => String(device.id));
+      const before = live.show.controllers.map(row => row.id);
       const names = (except?: string) => entries.filter(entry => entry.id !== except).map(entry => entry.name);
       const find = (id: unknown) => { const entry = entries.find(item => item.id === id); if (!entry) throw new Error('That project is no longer in the list'); return entry; };
       const unique = (name: string, except?: string) => { if (names(except).some(other => other.toLocaleLowerCase() === name.toLocaleLowerCase())) throw new Error('There is already a project called ' + name); return name; };
@@ -205,9 +200,9 @@ export class Projects {
       let openId = current.id;
       // The open project is stored, then `entry` takes its place.
       const open = async (entry: ProjectEntry, snapshot: Snapshot, keepOpen = true) => {
-        if (keepOpen) { await this.store(current, await this.liveSnapshot(live.plan, signal), signal); current.modified = now(); }
+        if (keepOpen) { await this.store(current, await this.liveSnapshot(live.show, signal), signal); current.modified = now(); }
         load += 1;
-        await this.place(snapshot, { id: entry.id, load }, live.plan, signal);
+        await this.place(snapshot, { id: entry.id, load }, live.show, signal);
         // The copy it was opened from stays in its store until the project is next stored. Hubble's own Undo can put
         // an older plan back, and whatever project that plan belongs to, every other project is still there to open.
         openId = entry.id; placed = true;
@@ -225,8 +220,8 @@ export class Projects {
           const kind = (['empty', 'devices', 'copy'] as const).find(item => item === input.kind) ?? 'empty';
           const name = input.name === undefined || String(input.name).trim() === '' ? freeProjectName('Project ' + (entries.length + 1), names()) : unique(cleanProjectName(input.name));
           const entry: ProjectEntry = { id: newId(), name, store: null, modified: now(), devices: 0, cameras: 0, master: '' };
-          const snapshot: Snapshot = kind === 'copy' ? await this.liveSnapshot(live.plan, signal)
-            : { plan: startingPlan(live.plan, kind), remi: emptyRemi(), selection: kind === 'devices' ? { enabled: {}, singleSwitch: (await this.liveSnapshot(live.plan, signal)).selection.singleSwitch } : emptySelection() };
+          const snapshot: Snapshot = kind === 'copy' ? await this.liveSnapshot(live.show, signal)
+            : { plan: startingPlan(live.show, kind), selection: kind === 'devices' ? { enabled: {}, singleSwitch: (await this.liveSnapshot(live.show, signal)).selection.singleSwitch } : emptySelection() };
           entries = [...entries, entry];
           await open(entry, snapshot);
           break;
@@ -235,22 +230,22 @@ export class Projects {
           if (entries.length >= projectCapacity) throw new Error('That is as many projects as can be kept. Delete one you no longer need.');
           const from = find(input.id);
           const entry: ProjectEntry = { id: newId(), name: freeProjectName(from.name + ' copy', names()), store: null, modified: now(), devices: from.devices, cameras: from.cameras, master: from.master };
-          await this.store(entry, from.id === current.id ? await this.liveSnapshot(live.plan, signal) : await this.stored(from, signal), signal);
+          await this.store(entry, from.id === current.id ? await this.liveSnapshot(live.show, signal) : await this.stored(from, signal), signal);
           entries = [...entries.slice(0, entries.indexOf(from) + 1), entry, ...entries.slice(entries.indexOf(from) + 1)];
           break;
         }
         case 'clear': {
           // Only the open project is cleared: its devices, cameras, REMI and Master RCP go, and Defaults stay.
-          const snapshot = await this.liveSnapshot(live.plan, signal);
+          const snapshot = await this.liveSnapshot(live.show, signal);
           undo = randomUUID();
           this.remember(undo, { entry: { ...current }, snapshot, wasOpen: true, cleared: true });
-          await open(current, { plan: startingPlan(live.plan, 'empty'), remi: emptyRemi(), selection: emptySelection() }, false);
+          await open(current, { plan: startingPlan(live.show, 'empty'), selection: emptySelection() }, false);
           current.modified = now();
           break;
         }
         case 'delete': {
           const entry = find(input.id), wasOpen = entry.id === current.id;
-          const snapshot = wasOpen ? await this.liveSnapshot(live.plan, signal) : await this.stored(entry, signal);
+          const snapshot = wasOpen ? await this.liveSnapshot(live.show, signal) : await this.stored(entry, signal);
           undo = randomUUID();
           let replacement: string | undefined;
           if (wasOpen) {
@@ -260,7 +255,7 @@ export class Projects {
             else {
               const fresh: ProjectEntry = { id: newId(), name: 'Project 1', store: null, modified: now(), devices: 0, cameras: 0, master: '' };
               entries = [...entries, fresh]; replacement = fresh.id;
-              await open(fresh, { plan: startingPlan(live.plan, 'empty'), remi: emptyRemi(), selection: emptySelection() }, false);
+              await open(fresh, { plan: startingPlan(live.show, 'empty'), selection: emptySelection() }, false);
             }
           }
           await this.unstore(entry, signal);
@@ -280,7 +275,7 @@ export class Projects {
           }
           if (entries.length >= projectCapacity) throw new Error('That is as many projects as can be kept. Delete one you no longer need.');
           // The empty project that stood in for the only one goes again, unless something has been put in it since.
-          const stand = kept.wasOpen && kept.replacement && current.id === kept.replacement && !live.plan.devices.length && !countCameras(live.plan) && !live.plan.blankDevices?.length ? current : null;
+          const stand = kept.wasOpen && kept.replacement && current.id === kept.replacement && !live.show.controllers.length && !live.show.cameras.length ? current : null;
           const entry: ProjectEntry = { ...kept.entry, name: freeProjectName(kept.entry.name, names(stand?.id)), store: null };
           entries = [...entries, entry];
           if (kept.wasOpen) {
@@ -292,7 +287,7 @@ export class Projects {
         default: throw new Error('Unknown project command');
       }
       await this.writeIndex(index, entries, signal);
-      const after = placed ? (await this.repository.read(signal)).plan.devices.map(device => String(device.id)) : before;
+      const after = placed ? (await this.repository.read(signal)).show.controllers.map(row => row.id) : before;
       const list = await this.list(signal);
       if (list.current !== openId) throw new Error('The project could not be opened');
       return { list, placed, removedDeviceIds: before.filter(id => !after.includes(id)), ...(undo ? { undo } : {}) };
@@ -305,13 +300,7 @@ export class Projects {
   }
 }
 /** What the Projects list says about a project: how many devices and cameras, and its Master RCP by name. */
-function counts(plan: Plan) {
-  const id = plan.master?.id ? plan.aliases?.[plan.master.id] ?? plan.master.id : '';
-  const master = id ? plan.devices.find(device => device.id === id) ?? plan.blankDevices?.find(blank => blank.id === id) : undefined;
-  return { devices: plan.devices.length + (plan.blankDevices?.length ?? 0), cameras: countCameras(plan), master: master ? String(master.name || (master as RecordValue).serial || '') : '' };
-}
-/** Cameras a project holds: those on a controller that aren't copies REMI made, and those still waiting for one. */
-export function countCameras(plan: Plan): number {
-  const waiting = object(object(object(plan.uiState).privateContent).remiView).unassigned;
-  return plan.cameras.filter(row => !row.remi && !row.foreign && !row.leftBehind && !/^cyan\s*-\s*imported$/i.test(String(row.modelLabel ?? row.model ?? '').trim())).length + (Array.isArray(waiting) ? waiting.length : 0);
+function counts(plan: ShowPlan) {
+  const master = masterOf(plan) ?? controllerOf(plan, plan.aliases[plan.master.id] ?? '');
+  return { devices: plan.controllers.length, cameras: plan.cameras.length, master: master ? nameOf(plan, master) : '' };
 }

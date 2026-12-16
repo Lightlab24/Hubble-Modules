@@ -20,8 +20,8 @@
   const routeReceivers = remiControllers;
   // Source type sits beside Source on Camera Configuration: RIO or RCP gives the camera one of its own, numbered after it,
   // and Master RCP puts it on the project's master (ui-blank-devices.js).
-  const isAssignmentField = field => field === 'source' || field === 'sourceType' || field === 'remiMaster' || String(field).startsWith('remi:');
-  const assignmentLabel = field => field === 'source' ? 'Controller device' : field === 'sourceType' ? 'Controller type' : field === 'remiMaster' ? 'Master RCP' : 'REMI to ' + (device(field.slice(5))?.name ?? blankDevice(field.slice(5))?.name ?? field.slice(5));
+  const isAssignmentField = field => field === 'source' || field === 'lan' || field === 'sourceType' || field === 'remiMaster' || String(field).startsWith('remi:');
+  const assignmentLabel = field => field === 'source' ? 'Controller' : field === 'sourceType' ? 'Type' : field === 'lan' ? 'LAN IP' : field === 'remiMaster' ? 'Master' : 'REMI to ' + controllerName(field.slice(5));
   // The matrix shows where each camera goes, Camera Configuration its settings and Source, and a
   // controller's own sheet its settings and master.
   // Configuration's camera sheet shows every lane, REMI among them, in the order its lanes were dragged into. Camera
@@ -33,9 +33,9 @@
   // A lane is a group of columns under one header: Camera, Controller, REMI, Control, Lens, Iris, Zoom, Focus and Sync.
   // Camera holds the frozen number and name, so it stays first. The others can be dragged by their headers, and the
   // order is saved with the sheet's layout (laneOrder), which the project keeps.
-  const setupLaneLabels = { camera: 'Camera', controller: 'Controller', remi: 'REMI', control: 'Control', lens: 'Lens', iris: 'Iris', zoom: 'Zoom', focus: 'Focus', sync: 'Sync' };
-  const movableSetupLanes = ['controller', 'remi', 'control', 'lens', 'iris', 'zoom', 'focus', 'sync'];
-  const setupLaneFields = { camera: ['number', 'name', 'remove', 'model', 'ip', 'port', 'login', 'password'], controller: ['sourceType', 'source'], control: ['control', 'cameraEnabled', 'priority', 'recording', 'cameraStatus'], lens: ['lens', 'connection'], sync: ['sync'] };
+  const setupLaneLabels = { camera: 'Camera', controller: 'Controller', remi: 'REMI', control: 'Control', lens: 'Lens', iris: 'Iris', zoom: 'Zoom', focus: 'Focus', sync: 'Status' };
+  const movableSetupLanes = ['controller', 'remi', 'sync', 'control', 'lens', 'iris', 'zoom', 'focus'];
+  const setupLaneFields = { camera: ['number', 'name', 'remove', 'model', 'ip', 'port', 'login', 'password'], controller: ['sourceType', 'source', 'lan'], control: ['cameraEnabled', 'priority', 'recording', 'cameraStatus'], lens: ['lens', 'connection'], sync: ['control', 'sync'] };
   // Each lane stands apart, with a gap before it, and folds as Iris, Zoom and Focus do, as the owner's mockup draws the
   // sheet (Dec 12, 2026: "it was more about the lanes"). Folded, Camera keeps its model and address (the number and name
   // always stay: they are frozen), REMI its Master RCP, Control its Control and Enabled, and Lens its model; the + says
@@ -45,7 +45,9 @@
   // Controller folds too since Dec 14, 2026, so the Columns list can say what it keeps ("in the entire module i need to
   // be able to set when collapsed"); until something is unticked there it keeps both, and its box stays grayed.
   const foldingSetupLanes = ['camera', 'controller', 'remi', 'control', 'lens'];
-  const setupLaneKept = { camera: ['model', 'ip'], controller: ['sourceType', 'source'], remi: ['remiMaster'], control: ['control', 'cameraEnabled'], lens: ['lens'] };
+  const setupLaneKept = { camera: ['model', 'ip'], controller: ['sourceType', 'source', 'lan'], remi: ['remiMaster'], control: [], lens: [] };
+  // What planning needs is open and the rest is folded, so a show fits without scrolling sideways (Dec 15, 2026).
+  const setupLaneOpens = new Set(['controller', 'remi']);
   const setupLaneFixed = new Set(['number', 'name', 'remove']);
   const setupLaneOwns = (lane, field) => lane === 'remi' ? field === 'remiMaster' || String(field).startsWith('remi:') : setupLaneFields[lane].includes(field) && !setupLaneFixed.has(field);
   const cleanLaneOrder = saved => [...new Set([...(Array.isArray(saved) ? saved.filter(lane => movableSetupLanes.includes(lane)) : []), ...movableSetupLanes])];
@@ -53,7 +55,7 @@
   function setupLaneOf(column) {
     if (column.id === 'row') return 'gutter';
     if (column.group) return column.group;
-    if (column.id === 'remiMaster' || String(column.id).startsWith('remi:')) return 'remi';
+    if (column.id === 'addRcp' || column.id === 'remiMaster' || String(column.id).startsWith('remi:')) return 'remi';
     return Object.keys(setupLaneFields).find(lane => setupLaneFields[lane].includes(column.id)) ?? 'camera';
   }
   /**
@@ -72,11 +74,16 @@
   }
   // The columns the core drew, as lanes in their saved order, with the REMI lane's circles put in.
   function arrangeSetupColumns(columns) {
-    const receiverWidth = (name, opener) => Math.max(84, Math.min(150, name.length * 8 + 24)) + (opener ? 22 : 0);
-    const remi = [{ id: 'remiMaster', label: 'Master RCP', width: 140 },
-      ...remiColumnReceivers().map(d => ({ id: 'remi:' + d.id, label: d.name, width: receiverWidth(d.name, controllerOpener(d.id)) })),
-      // RCPs and Gateways that are only planned have a column each, after the ones that are here.
-      ...remiColumnBlanks().map(blank => ({ id: 'remi:' + blank.id, label: blank.name, width: receiverWidth(blank.name, false) }))];
+    const receiverWidth = (name, opener) => Math.max(78, Math.min(150, name.length * 8 + 24)) + (opener ? 22 : 0);
+    const remi = [{ id: 'remiMaster', label: 'Master', width: 78 },
+      ...remiColumnReceivers().map(row => ({ id: 'remi:' + row.id, label: row.name, width: receiverWidth(row.name, false) }))];
+    // + RCP takes what the lane's header needs beyond the circles: its name and Auto while it is open,
+    // its name and how many columns are put away while it is folded. The header's words don't grow with the sheet's text.
+    if (cameraSheetView(cameraSetupSheet) !== 'columns') {
+      const open = setupLaneExpanded(cameraSetupSheet, 'remi'), kept = setupLaneKeptIds(cameraSetupSheet, 'remi'), scale = widthAtText(1000, cameraLayouts.get(cameraSetupSheet)?.textSize ?? 13) / 1000;
+      const circles = remi.filter(column => open ? cameraFieldVisible(cameraSetupSheet, column.id, true) : kept.includes(column.id)).reduce((width, column) => width + cameraColumnWidth(cameraSetupSheet, column), 0);
+      remi.push({ id: 'addRcp', label: '', width: Math.max(74, Math.ceil(((open ? 204 : 196) - circles) / scale)), tool: true });
+    }
     const all = [...columns.filter(column => !offConfiguration.has(column.id)), ...remi].map(column => ({ ...column, lane: setupLaneOf(column) }));
     setupLaneColumnsOpen = all;
     // A folding lane's columns in the order its header's menu put them in, the frozen number and name first.
@@ -106,7 +113,7 @@
     }
     return out;
   }
-  const setupLaneExpanded = (id, lane) => axisGroups(id)[lane] !== false;
+  const setupLaneExpanded = (id, lane) => axisGroups(id)[lane] ?? setupLaneOpens.has(lane);
   const setupLaneKeptIds = (id, lane) => cameraLayout(id).groups[lane]?.collapsed ?? setupLaneKept[lane];
   /** A Configuration lane as the group Hubble draws its header from: Iris, Zoom and Focus as on every sheet. */
   function setupLaneGroup(id, lane) {
@@ -122,6 +129,8 @@
       id: lane, label: setupLaneLabels[lane], columns, expanded: folds ? setupLaneExpanded(id, lane) : true,
       collapsedColumnIds: folds ? setupLaneKeptIds(id, lane).filter(field => columns.some(column => column.id === field)) : columns.map(column => column.id),
       ...(lane === 'camera' ? {} : { separate: true }),
+      // Whether a new camera goes on the Master by itself is the REMI lane's own switch.
+      ...(lane === 'remi' && setupLaneExpanded(id, lane) ? { toggle: { checked: show.master.autoAdd, label: 'Add new cameras to the Master automatically', text: 'Auto' } } : {}),
     };
   }
   /** A fold or a choice of what stays, from a Configuration lane's header. */
@@ -139,8 +148,7 @@
     const lanes = {
       camera: { id: 'camera', label: 'Camera', fields: fieldsOf(setupLaneFields.camera) },
       controller: { id: 'source', label: 'Controller', fields: fieldsOf(setupLaneFields.controller) },
-      remi: { id: 'remi', label: 'REMI', fields: [...sections.find(section => section.id === 'remi').fields, ...sections.find(section => section.id === 'route').fields,
-        ...remiColumnBlanks().map(blank => ({ id: 'remi:' + blank.id, label: blank.name }))] },
+      remi: { id: 'remi', label: 'REMI', fields: [...sections.find(section => section.id === 'remi').fields, ...sections.find(section => section.id === 'route').fields,] },
       control: { id: 'control', label: 'Control', fields: fieldsOf(setupLaneFields.control) },
       lens: sections.find(section => section.id === 'lens'),
       ...Object.fromEntries(cameraAxes.map(axis => [axis, sections.find(section => section.id === axis)])),
@@ -177,14 +185,14 @@
   }
   function cameraSheetSections() {
     return [
-      { id: 'source', label: 'Controller', fields: [{ id: 'sourceType', label: 'Type' }, { id: 'source', label: 'Device' }] },
+      { id: 'source', label: 'Controller', fields: [{ id: 'sourceType', label: 'Type' }, { id: 'source', label: 'Controller' }, { id: 'lan', label: 'LAN IP' }] },
       { id: 'route', label: 'REMI to', fields: remiColumnReceivers().map(d => ({ id: 'remi:' + d.id, label: d.name })) },
-      { id: 'remi', label: 'REMI', fields: [{ id: 'remiMaster', label: 'Master RCP' }] },
+      { id: 'remi', label: 'REMI', fields: [{ id: 'remiMaster', label: 'Master' }] },
       { id: 'camera', label: 'Camera', fields: [
-        { id: 'number', label: 'Camera number' }, { id: 'name', label: 'Camera name' },
-        { id: 'model', label: 'Camera model' }, { id: 'ip', label: 'Camera IP / interface' },
+        { id: 'number', label: 'Camera number' }, { id: 'name', label: 'Name' },
+        { id: 'model', label: 'Model' }, { id: 'ip', label: 'Camera IP' },
         { id: 'port', label: 'Port' }, { id: 'login', label: 'Username' }, { id: 'password', label: 'Password' },
-        { id: 'control', label: 'Control' }, { id: 'cameraEnabled', label: 'Camera Enabled' }, { id: 'priority', label: 'Priority (camera or post)' },
+        { id: 'control', label: 'Camera' }, { id: 'cameraEnabled', label: 'Camera Enabled' }, { id: 'priority', label: 'Priority (camera or post)' },
         { id: 'recording', label: 'Recording' }, { id: 'cameraStatus', label: 'Recording status' }, { id: 'sync', label: 'Sync' },
       ] },
       { id: 'lens', label: 'Lens', fields: [{ id: 'lens', label: 'Lens model' }, { id: 'connection', label: 'Lens connection' }] },
@@ -213,7 +221,9 @@
     const columns = group.columns.filter(column => cameraFieldVisible(id, column.id) && (group.expanded || group.collapsedColumnIds.includes(column.id)));
     return columns.length ? columns : [lanePlaceholder(id, axis, axisName(axis), group.columns.filter(column => cameraFieldVisible(id, column.id)), true)];
   }
-  function cameraColumnWidth(id, column) { return cameraLayouts.get(id)?.columns[column.id] ?? column.width; }
+  // A column nobody has sized is as wide as its text needs: the widths are drawn for text of 13 and grow with it.
+  const widthAtText = (width, size) => size > 13 ? Math.round(width * size / 13) : width;
+  function cameraColumnWidth(id, column) { return cameraLayouts.get(id)?.columns[column.id] ?? (id === cameraSetupSheet && !column.placeholder && !column.gap ? widthAtText(column.width, cameraLayouts.get(id)?.textSize ?? 13) : column.width); }
   function pruneCameraLayout(id, layout) {
     const ids = new Set(sheetCameras(id).map(camera => camera.id));
     const kept = sizes => Object.fromEntries(Object.entries(sizes).filter(([cameraId]) => ids.has(cameraId)));
@@ -281,14 +291,14 @@
       if (column.gap) { top.push('<th aria-hidden="true" ' + SPREADSHEET_LANE_ATTRIBUTES.gap + pinnedAt(second) + '></th>'); continue; }
       const quiet = column.placeholder || column.tool;
       // A field's name is the column's heading; the row gutter's place is the corner where the gutters meet the headings.
-      const attributes = quiet ? ' aria-hidden="true"' + (column.tool ? '' : ' data-hubble-corner') : ' data-field-header="' + id + '"' + (id === 'row' ? ' data-hubble-corner' : ' data-hubble-column-heading data-hubble-column="' + esc(id) + '"') + cameraSortAria(column, deviceId);
+      const attributes = id === 'addRcp' ? ' data-add-rcp' : quiet ? ' aria-hidden="true"' + (column.tool ? '' : ' data-hubble-corner') : ' data-field-header="' + id + '"' + (id === 'row' ? ' data-hubble-corner' : ' data-hubble-column-heading data-hubble-column="' + esc(id) + '"') + cameraSortAria(column, deviceId);
       // Priority's heading carries All Camera and All Post for the sheet (ui-camera-priority.js).
-      const heading = quiet ? '' : cameraSortHeading(column, deviceId) + (id === 'priority' ? cameraPriorityHeader(deviceId) : '');
+      const heading = id === 'addRcp' ? '<button type="button" data-hubble-button="quiet" data-hubble-key="add-rcp" data-action="add-rcp" data-hubble-tip="Add an RCP">+ RCP</button>' : quiet ? '' : cameraSortHeading(column, deviceId) + (id === 'priority' ? cameraPriorityHeader(deviceId) : '');
       if (column.group && !flat) {
         if (columns[index - 1]?.group !== column.group) top.push('<th class="hc-camera-group-header" data-hubble-lane-header scope="colgroup" colspan="' + columns.filter(field => field.group === column.group).length + '"' + pinnedAt(second) + '><div data-axis-header="' + column.group + '"></div></th>');
         fields.push('<th scope="col"' + attributes + ' data-hubble-pinned style="--hubble-sheet-pinned-top:' + third + '">' + heading + '</th>');
       } else {
-        const frozen = column.frozen === undefined ? '' : ' class="hc-camera-frozen' + (column.tool ? ' hc-row-remove' : '') + '" data-hubble-frozen' + (column.edge ? '="edge"' : '');
+        const frozen = column.frozen === undefined ? '' : ' class="hc-camera-frozen' + (column.tool && id !== 'addRcp' ? ' hc-row-remove' : '') + '" data-hubble-frozen' + (column.edge ? '="edge"' : '');
         const place = ' data-hubble-pinned style="--hubble-sheet-pinned-top:' + second + (column.frozen === undefined ? '' : ';left:' + column.frozen + 'px;--hubble-frozen-left:' + column.frozen + 'px') + '"';
         top.push('<th scope="col" rowspan="' + (hasGroups ? 2 : 1) + '"' + frozen + attributes + place + '>' + heading + '</th>');
       }
@@ -385,6 +395,7 @@
           onChange(next) {
             const focused = slot.contains(document.activeElement) ? document.activeElement : null;
             if (setup && !cameraAxes.includes(axis)) {
+              if (axis === 'remi' && next.toggle && next.toggle.checked !== show.master.autoAdd) { editPlan(next.toggle.checked ? 'Auto Master on' : 'Auto Master off', plan => setAutoMaster(plan, next.toggle.checked)); group.controls?.refresh(); return; }
               if (foldingSetupLanes.includes(axis)) changeCameraPresentation(id, () => changeSetupLaneGroup(id, axis, next));
               focused?.focus({ preventScroll: true });
               return;
@@ -433,7 +444,7 @@
     return '<tr class="hc-camera-bands">'+lanes.map(lane=>lane.id==='gutter'
       ?'<th colspan="'+lane.count+'" scope="colgroup" class="hc-camera-band hc-camera-band-gutter" data-hubble-lane-header data-hubble-pinned></th>'
       :lane.id==='gap'?'<th aria-hidden="true" '+SPREADSHEET_LANE_ATTRIBUTES.gap+' data-hubble-pinned></th>'
-      :'<th colspan="'+lane.count+'" scope="colgroup" class="hc-camera-band hc-camera-band-'+lane.id+'" data-hubble-lane-header data-hubble-pinned data-camera-lane="'+lane.id+'"><div data-axis-header="'+lane.id+'"></div></th>').join('')+'</tr>';
+      :'<th colspan="'+lane.count+'" scope="colgroup" class="hc-camera-band hc-camera-band-'+lane.id+'" data-hubble-lane-header data-hubble-pinned data-camera-lane="'+lane.id+'"'+'><div data-axis-header="'+lane.id+'"></div>'+(lane.id==='controller'?masterPicker():'')+'</th>').join('')+'</tr>';
   }
   function cameraColumnBands(columns,deviceId){
     if(deviceId===cameraSetupSheet)return setupLaneHeads(columns);
@@ -463,7 +474,7 @@
       '<span class="hc-camera-value hc-visually-hidden" data-camera-value></span>'+
       '<span data-camera-search-hint hidden></span>'+
       (deviceId===cameraSetupSheet||deviceId===allCamerasSheet?'':sheetZoomSlot(deviceId))+
-      cameraViewControl(deviceId)+'<div data-camera-columns data-hubble-tip="Choose which settings this sheet shows"></div>'+
+      (deviceId===cameraSetupSheet?'':cameraViewControl(deviceId))+'<div data-camera-columns data-hubble-tip="Choose which settings this sheet shows"></div>'+
       '</div>';
   }
 
@@ -486,7 +497,7 @@
     else if(cell.querySelector('[role="checkbox"]'))value.textContent=cell.querySelector('[role="checkbox"]').getAttribute('aria-checked')==='true'?'On':'Off';
     else value.textContent=input?.hasAttribute('data-cv-off')?'':input?input.textContent.trim():cell.textContent.trim();
     // A camera that couldn't come off its controller says why here too (ui-blank-devices.js).
-    const refused=row&&['sourceType','source'].includes(column)?refusedRoute(row,column):'';
+    const refused=row&&['sourceType','source'].includes(column)?'':'';
     if(refused)value.textContent=[value.textContent,refused].filter(Boolean).join(' · ');
     setTip(value,value.textContent);
     search.hidden=!choice||input.hasAttribute('data-cv-off');

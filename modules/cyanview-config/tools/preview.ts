@@ -86,7 +86,7 @@ const rendererState = () => {
 // then: new devices keep their serial and get no LAN IP, and new cameras are "Camera n" with no address.
 // A spec about Defaults asks for the ones a new workspace starts with.
 const emptyDefaults = { devices: { RCP: { name: '', lan: '', mask: '' }, RIO: { name: '', lan: '', mask: '' }, Gateway: { name: '', lan: '', mask: '' } }, camera: { name: '', ip: '', login: 'admin', rioNumber: false } };
-async function reset(sample: boolean, remi = false, gateway = false, direct = false, extra = false, live = false, wan = false, reachAll = false, simulated = false, tour = false, defaults = false, spareRio = false) {
+async function reset(sample: boolean, remi = false, gateway = false, direct = false, extra = false, live = false, wan = false, reachAll = false, simulated = false, tour = false, defaults = false, spareRio = false, rig: string[] = [], rigWan: string[] = []) {
   // Each test starts with no support capture downloaded, so a file's name is the one the unit gave it.
   await rm(path.join(tmpdir(), 'cyanview-preview-captures'), { recursive: true, force: true });
   statePaused = false;
@@ -130,7 +130,20 @@ async function reset(sample: boolean, remi = false, gateway = false, direct = fa
       controllers.push(spare);
     }
   }
-  fleet = remi ? new FakeRemiFleet(controllers) : null;
+  // A show's worth of controllers by their serials, each empty, at the address its serial gives it.
+  if (rig.length) {
+    controllers = rig.map((serial, index) => {
+      const made = new FakeController(), numbers = serial.split('-').slice(-2).join('.');
+      made.config.Product = { Serial: serial, Name: serial.split('-')[1]!, MaxCam: 'unlimited' };
+      made.config.IP.protected.IP = '10.192.' + numbers;
+      made.config.IP.old.IP = '10.20.250.' + (index + 1);
+      made.config.Camera = {};
+      if (rigWan.includes(serial)) made.addWan();
+      return made;
+    });
+    controller = controllers[0]!;
+  }
+  fleet = remi || rig.length ? new FakeRemiFleet(controllers) : null;
   await Promise.all(controllers.map(device => device.start()));
   const socket = (url: string, options: Parameters<typeof controller.socket>[1]) => {
     const address = new URL(url).hostname;
@@ -162,7 +175,7 @@ async function reset(sample: boolean, remi = false, gateway = false, direct = fa
     reachable: async address => ['10.192.1.10', '10.20.101.200'].includes(address) || reachAll && Boolean(fleet?.deviceAt(address)),
     discovery: { durationMs: 100,
       ping: async (range, receive, progress, signal) => {
-        receive(['10.192.1.10','10.20.101.200'].filter(range.contains));
+        receive([...new Set(['10.192.1.10','10.20.101.200',...(reachAll?controllers.map(item=>String(item.config.IP.protected?.IP??'')).filter(Boolean):[])])].filter(range.contains));
         if(pingDelayMs)await new Promise<void>(resolve=>{const timer=setTimeout(resolve,pingDelayMs);signal.addEventListener('abort',()=>{clearTimeout(timer);resolve();},{once:true});});
         signal.throwIfAborted();progress(range.count);
       },
@@ -230,7 +243,7 @@ const server = createServer(async (request, response) => {
     if (request.method === 'POST') {
       const chunks: Buffer[] = []; for await (const chunk of request) chunks.push(Buffer.from(chunk));
       const input = JSON.parse(Buffer.concat(chunks).toString() || '{}');
-      if (url.pathname === '/__reset') { feedbackDefaults = Array.isArray(input.feedbackDefaults) ? input.feedbackDefaults : []; feedbackEdits = []; await reset(input.sample !== false && input.simulated !== true, input.remi === true, input.gateway === true, input.direct === true, input.extra === true, input.live === true, input.wan === true, input.reachAll === true, input.simulated === true, input.tour === true, input.defaults === true, input.spareRio === true); send({ reset: true }); return; }
+      if (url.pathname === '/__reset') { feedbackDefaults = Array.isArray(input.feedbackDefaults) ? input.feedbackDefaults : []; feedbackEdits = []; await reset(input.sample !== false && input.simulated !== true, input.remi === true, input.gateway === true, input.direct === true, input.extra === true, input.live === true, input.wan === true, input.reachAll === true, input.simulated === true, input.tour === true, input.defaults === true, input.spareRio === true, Array.isArray(input.rig) ? input.rig.map(String) : [], Array.isArray(input.rigWan) ? input.rigWan.map(String) : []); send({ reset: true }); return; }
       if (url.pathname === '/__firmware') {
         // Update pages for some addresses: `{ pages: [{ address, hardware, version, installs, stepMs, reject }] }`.
         for (const item of Array.isArray(input.pages) ? input.pages as (FakeUpdatePageOptions & { address: string })[] : []) {
@@ -265,8 +278,12 @@ const server = createServer(async (request, response) => {
         send({ restarted: true }); return;
       }
       if (url.pathname === '/__simulate') {
+        // A LAN IP set on the controller itself, as from its own page.
+        if (input.giveLan) { const gear = controllers[Number(input.giveLan.device)]!; gear.config.IP = { ...gear.config.IP, given: { IP: String(input.giveLan.ip), Interface: 'LAN1', Type: 'Static', mask: '16' } }; gear.broadcast(); send({ ok: true }); return; }
         controller.replyDelayProperty = input.delayProperty || ''; controller.replyDelayMs = Math.min(1000, Math.max(0, Number(input.delayMs) || 0));
         if (['new', 'update', 'delete', ''].includes(input.holdAction)) controller.holdAction = input.holdAction;
+        if (typeof input.slowMs === 'number') for (const item of controllers) item.slowMs = Math.min(5000, Math.max(0, input.slowMs));
+        if (input.failOn) controllers[Number(input.failOn.device) || 0]!.failProperty = String(input.failOn.property ?? '');
         if (input.releaseReplies) controller.releaseActionReplies();
         if (input.holdControlWrites) releaseControlWrites = session.holdWrites('camera-control');
         if (input.failControlWrite) session.failNextWrite('camera-control');
@@ -290,6 +307,7 @@ const server = createServer(async (request, response) => {
         if (input.addCamera) { const target = controllers[Number(input.addCamera.device) || 0]!; target.config.Camera[String(input.addCamera.key)] = input.addCamera.row; target.broadcast(); }
         // A change made outside Hubble, such as in Cyanview's own page. The controller pushes it to every open socket.
         if (input.editCamera) { const target = controllers[Number(input.editCamera.device) || 0]!; Object.assign(target.config.Camera[String(input.editCamera.key)], input.editCamera.fields); target.broadcast(); }
+        if (input.dropCamera) { const target = controllers[Number(input.dropCamera.device) || 0]!; delete target.config.Camera[String(input.dropCamera.key)]; target.broadcast(); }
         // Address rows set on one controller outside Hubble, as on its own page. They are listed first, since a controller
         // lists its rows in no fixed order, and a row given as null is deleted.
         if (input.editIp) {

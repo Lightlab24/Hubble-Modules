@@ -1,7 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { object, type RecordValue } from './model.js';
 import { lentSocket, ownSocket, type ClientFactory, type HeldControllers } from './operations.js';
-import type { PlanRepository } from './repository.js';
+import type { ShowRepository } from './plan/repository.js';
 import type { RemiOperations } from './remi.js';
 
 export type CameraEnabledOptions = {
@@ -29,7 +29,7 @@ export class CameraEnabledOperations {
   private jobs = new Map<string, EnabledJob>();
   /** Our own writes, so the change a controller reports back isn't taken for someone else's. */
   private expected = new Map<string, { value: boolean; until: number }>();
-  constructor(private repository: PlanRepository, private factory: ClientFactory, private remi: RemiOperations,
+  constructor(private repository: ShowRepository, private factory: ClientFactory, private remi: RemiOperations,
     private online: CameraOnline, private changed: () => void, private log: (message: string) => void,
     private lifetime: AbortSignal, private options: CameraEnabledOptions = {}, private held?: HeldControllers) {}
   state(): EnabledJob[] { return [...this.jobs.values()]; }

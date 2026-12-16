@@ -5,6 +5,9 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { mergePlans, samePlan, type PlanValue } from '../src/plan-merge.js';
+import * as edit from '../src/plan/edits.js';
+import { mergeShows, samePlans } from '../src/plan/merge.js';
+import { emptyShow, type ShowPlan } from '../src/plan/types.js';
 import { pageViewStore } from '../src/page-view-store.js';
 import { FakeController, fixture, planFor } from './helpers.js';
 
@@ -24,6 +27,15 @@ test('each copy keeps the other copy’s edits to a row and its own', () => {
   assert.deepEqual(row(merged).dirty.sort(), ['ip', 'name'], 'both edits stay unsent');
   assert.equal(row(merged).pending, true);
   assert.deepEqual(conflicts, []);
+});
+
+test('a route with no copies left is a change, so a camera’s only REMI circle turned off is saved and merged', () => {
+  const base = plan([camera()]), off = plan([camera({ routeDraft: { links: {} } })]);
+  assert.equal(samePlan(base, off), false);
+  assert.equal(samePlan(off, plan([camera({ routeDraft: { links: {} } })])), true);
+  // The other copy renamed it meanwhile, and one that cancels the change takes it away.
+  assert.deepEqual(row(mergePlans(base, off, plan([camera({ name: 'Tight' })])).plan), { ...camera({ name: 'Tight', routeDraft: { links: {} } }) });
+  assert.equal(row(mergePlans(off, base, plan([camera({ name: 'Tight', routeDraft: { links: {} } })])).plan).routeDraft, undefined);
 });
 
 test('a field both copies typed into keeps what this copy typed, and says so', () => {
@@ -164,40 +176,62 @@ test('where the page was left is kept on this computer, out of the plan, with Si
   } finally { await session.instance.dispose(); }
 });
 
-test('one copy reads each change a controller reports, and the others follow the plan it saves', async () => {
-  // Six copies open on Nov 27, 2026 each read the controller after a send and saved what they read; under the
-  // contention some gave up with "Configuration changed in another editor".
+test('a send is told to every copy of the page while it goes on, whoever started it, and a save is not one', async () => {
   const fake = new FakeController(); await fake.start();
+  fake.config.Camera.one = { Number: '1', Name: 'Wide', Model: 'Sony - Venice-IP', IP: '10.20.20.1', Port: '80' };
   const session = fixture({}, { client: address => fake.client(address) });
   await session.instance.start();
+  const said = (from = 0) => session.states.slice(from).map(state => (state as { values: { send?: { state: string } } }).values.send?.state).filter((state, index, all) => state !== all[index - 1]);
   try {
-    const written = await session.repository.write(null, planFor(fake), session.signal), id = String(written.plan.devices[0]!.id);
-    const first = await session.call('refresh', { devices: [id], live: true, copy: 'window-a' });
-    assert.equal(first.snapshots.length, 1);
-    assert.deepEqual(first.shared, []);
-    const second = await session.call('refresh', { devices: [id], live: true, copy: 'window-b' });
-    assert.equal(second.snapshots.length, 0);
-    assert.deepEqual(second.shared, [id]);
-    // The copy reading it may read it again, as it does when a send began while it read.
-    assert.equal((await session.call('refresh', { devices: [id], live: true, copy: 'window-a' })).snapshots.length, 1);
-    // Refresh all and a read of one device the operator asked for are never shared.
-    assert.equal((await session.call('refresh', { devices: [id] })).snapshots.length, 1);
-    assert.equal((await session.call('refresh')).snapshots.length, 1);
+    assert.deepEqual(said().filter(Boolean), ['idle']);
+    const snapshot = fake.snapshot(), camera = String(snapshot.cameras[0]!.id);
+    await session.call('save-plan', { revision: null, plan: { ...planFor(fake), cameras: snapshot.cameras } });
+    await session.edit(plan => edit.setSetting(plan, camera, 'name', 'Close'));
+    assert.deepEqual(said().filter(Boolean), ['idle'], 'A save is no change to a controller');
+    const before = session.states.length;
+    const sent = await session.send();
+    assert.deepEqual([sent.failed, fake.config.Camera.one.Name], [{}, 'Close']);
+    assert.deepEqual(said(before - 1), ['idle', 'sending', 'idle']);
+    assert.ok(session.states.slice(before).some(state => (state as any).values.send.cameras[camera]?.active), 'and which camera it is on');
   } finally { await session.instance.dispose(); await fake.close(); }
 });
 
-test('a change going out to the controllers is counted for every copy while it is out', async () => {
-  const session = fixture();
-  await session.instance.start();
-  const changing = () => session.states.map(state => (state as { values: { controllersChanging?: number } }).values.controllersChanging);
-  try {
-    assert.equal(changing().at(-1), undefined);
-    await session.call('send', {}).catch(() => undefined);
-    const seen = changing().filter(value => value !== undefined);
-    assert.deepEqual(seen.slice(-2), [1, 0]);
-    // A save is no change to a controller.
-    const before = session.states.length, read = await session.call('read-plan');
-    await session.call('save-plan', { revision: read.revision, plan: { ...read.plan, devices: [], cameras: [], lans: [] } });
-    assert.ok(session.states.slice(before).every(state => (state as { values: { controllersChanging?: number } }).values.controllersChanging === 0));
-  } finally { await session.instance.dispose(); }
+// ----- The same, in a format 2 plan (plan/merge.ts). The rest of its rows are in plan-storage.test.ts. -----
+const shared = (extra: Partial<ShowPlan> = {}): ShowPlan => ({ ...edit.addCamera(edit.addRcp(emptyShow(), 'rcp1', 1), { id: 'cam1', number: '1', name: 'Wide', settings: { model: 'Venice-IP', ip: '10.20.20.1' } }), ...extra });
+
+test('format 2: rows added in both copies are both kept, and a camera on a controller the other copy took out stays with none', () => {
+  const add = (id: string, number: string) => edit.addCamera(shared(), { id, number, name: id, settings: {} });
+  assert.deepEqual(mergeShows(shared(), add('mine', '2'), add('theirs', '3')).plan.cameras.map(camera => camera.id).sort(), ['cam1', 'mine', 'theirs']);
+  const placed = edit.assign(shared(), 'cam1', 'rcp1'), { plan: merged } = mergeShows(placed, edit.setSetting(placed, 'cam1', 'name', 'Mine'), edit.removeController(placed, 'rcp1'));
+  assert.deepEqual(merged.controllers, []);
+  assert.deepEqual(merged.cameras.map(camera => [camera.name, camera.number, camera.controller]), [['Mine', '1', '']]);
+});
+
+test('format 2: layouts merge setting by setting', () => {
+  const ui = (content: PlanValue) => shared({ uiState: { modelContent: {}, privateContent: { revision: 6, ...content } } });
+  const { plan: merged } = mergeShows(ui({ cameraLayouts: { rcp1: { columns: { name: 160 } } }, remiView: { devicesHeight: 200 } }), ui({ cameraLayouts: { rcp1: { columns: { name: 200 } } }, remiView: { devicesHeight: 200 } }), ui({ cameraLayouts: { rcp1: { columns: { name: 160, ip: 140 } } }, remiView: { devicesHeight: 312 } }));
+  assert.deepEqual(merged.uiState!.privateContent.cameraLayouts.rcp1.columns, { name: 200, ip: 140 });
+  assert.equal(merged.uiState!.privateContent.remiView.devicesHeight, 312);
+});
+
+test('format 2: Defaults rows merge by camera model, and every saved controller is kept', () => {
+  const login = (model: string, fields: PlanValue = {}) => ({ model, login: 'admin', password: '', ...fields }), saved = (serial: string) => ({ serial, kind: 'RCP', base: '10.192.1.20', address: '' });
+  const { plan: merged } = mergeShows(shared({ cameraLogins: [login('Venice-IP')], savedDevices: [saved('CY-RCP-1-20')] }),
+    shared({ cameraLogins: [login('Venice-IP', { password: 'mine' })], savedDevices: [saved('CY-RCP-1-20'), saved('CY-RCP-1-30')] }),
+    shared({ cameraLogins: [login('Venice-IP'), login('FX6')], savedDevices: [saved('CY-RCP-1-20'), saved('CY-RCP-1-40')] }));
+  assert.deepEqual(merged.cameraLogins!.map(item => [item.model, item.password]), [['Venice-IP', 'mine'], ['FX6', '']]);
+  assert.deepEqual(merged.savedDevices!.map(item => item.serial).sort(), ['CY-RCP-1-20', 'CY-RCP-1-30', 'CY-RCP-1-40']);
+});
+
+test('format 2: both copies’ panel presets are kept, and a deleted one stays deleted', () => {
+  const presets = (...rows: [string, string][]) => shared({ panelPresets: rows.map(([id, name]) => ({ id, name, kind: 'RCP', values: {} })) as unknown as NonNullable<ShowPlan['panelPresets']> });
+  const { plan: merged } = mergeShows(presets(['a', 'Studio A'], ['b', 'Truck']), presets(['a', 'Studio A main'], ['b', 'Truck'], ['c', 'Arena']), presets(['a', 'Studio A'], ['d', 'Stage']));
+  assert.deepEqual(merged.panelPresets!.map(item => item.name).sort(), ['Arena', 'Stage', 'Studio A main']);
+});
+
+test('format 2: what a controller was last seen as never counts as this copy’s change', () => {
+  const at = (lastSeen: string) => edit.addController(shared(), { id: 'rio', kind: 'RIO', serial: 'CY-RIO-1-10', info: { lastSeen } });
+  const { plan: merged, conflicts } = mergeShows(at('1'), at('2'), at('3'));
+  assert.deepEqual([merged.controllers.find(row => row.id === 'rio')!.info.lastSeen, conflicts], ['3', []]);
+  assert.equal(samePlans(at('1'), at('1')), true);
 });

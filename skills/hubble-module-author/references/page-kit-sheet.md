@@ -976,6 +976,9 @@ onEdit(batch) {
   (then `text` is `was`; picks already reported are still yours).
 - `note` is quiet words at a choice's trailing edge; `disabledReason` keeps the choice in the
   list, reachable, with the reason as its note, and a press or Space leaves it as it is.
+- `status` on a choice, of a multi-choice cell or one where a single value is picked, is a dot
+  before its label: `{ tone: 'healthy', text: 'Online' }`. The text stands at the trailing edge
+  unless the tone is `healthy`. It needs `module-choice-status-v1`, and an older Hubble ignores it.
 - `choices` must be a list: a search function is a single choice's.
 - No list, popup or `role="listbox"` of your own for it (`kit-sheet-own-choice-list`).
 

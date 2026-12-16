@@ -28,7 +28,7 @@ export function documentDefinitions() {
  * carries it along unchanged.
  */
 export type ProjectStamp = { id: string; load: number };
-const stampOf = (value: unknown): ProjectStamp | null => {
+export const stampOf = (value: unknown): ProjectStamp | null => {
   const row = object(value);
   return typeof row.id === 'string' && /^[a-z0-9-]{1,40}$/.test(row.id) && Number.isInteger(row.load) && row.load >= 0 ? { id: row.id, load: row.load } : null;
 };

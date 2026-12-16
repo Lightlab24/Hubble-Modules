@@ -312,6 +312,10 @@ mountMenu({
   list where several may be picked but one usually is, so the common pick is one press and a
   swap is two in one visit.
 - `note` is quiet text at the trailing edge: a shortcut or a value.
+- `status` says how what an item names is doing, such as a device that is online:
+  `{ tone: 'failure', text: 'Offline' }`. It needs `module-choice-status-v1`. Hubble draws the status dot before the
+  label, and the text at the trailing edge unless the tone is `healthy`. Always give the text: a
+  screen reader says it for a healthy dot too. An older Hubble ignores it.
 - `disabledReason` keeps the item in the menu, reachable by keyboard, with the reason written
   on it. Do not leave a command out because it cannot run now.
 - `danger` is for a command that destroys something. Put it last, in its own group.

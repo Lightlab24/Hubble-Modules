@@ -4,6 +4,7 @@ import { fixture } from './helpers.js';
 import { validatePlan, type Plan, type PanelPreset, type RecordValue } from '../src/model.js';
 import { mergePlans, type PlanValue } from '../src/plan-merge.js';
 import { startingPlan } from '../src/projects.js';
+import { convertPlan } from '../src/plan/convert.js';
 import { planWrites, presetPlan, presetValues, type PanelTopics } from '../src/panel-settings/model.js';
 
 // Panel settings presets (0.6.11, asked for Dec 4, 2026): an RCP's panel settings saved under a name and applied to
@@ -102,7 +103,7 @@ test('presets belong to every project: a new one has them, and opening the first
     read = await session.call('read-plan');
     assert.deepEqual(read.plan.panelPresets.map((item: PanelPreset) => item.name), ['Studio A', 'Truck']);
   } finally { await session.instance.dispose?.(); }
-  assert.equal(startingPlan(withPresets([preset('preset-a', 'A')]), 'copy').panelPresets, undefined, 'a project’s own copy leaves them with the open plan');
+  assert.equal(startingPlan(convertPlan(withPresets([preset('preset-a', 'A')])), 'copy').panelPresets, undefined, 'a project’s own copy leaves them with the open plan');
 });
 
 test('two copies of the page each change presets, and both changes are kept; a deleted one stays deleted', () => {

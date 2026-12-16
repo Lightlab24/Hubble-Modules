@@ -23,7 +23,7 @@ test('full-page contract preserves the studio frontend identity and bridge comma
   assert.deepEqual((section as {parts?:unknown}).parts,[{view:'setup',title:'Configuration'},{view:'panel',title:'Panel settings'},{view:'firmware',title:'Firmware'},{view:'capture',title:'Support capture'},{view:'defaults',title:'Defaults'},{view:'projects',title:'Projects'}]);
   for(const part of windowParts)assert.equal(windowPartOfTab(part.view),part.view);
   assert.equal(windowPartOfTab('cameras'),'setup');assert.equal(windowPartOfTab('discovery'),'setup');assert.equal(windowPartOfTab('devices'),'setup');assert.equal(windowPartOfTab('assignment'),'setup');assert.equal(windowPartOfTab('elsewhere'),null);
-  assert.deepEqual(section.commands.map(command=>command.id),['read-plan','read-part','save-plan','save-begin','save-part','save-commit','send','clear-network','send-begin','send-part','send-commit','scan','stop-scan','probe','find-rig','import-device','import-part','refresh','choice-catalogs','options','firmware-begin','firmware-part','firmware-commit','firmware-targets','firmware-install','firmware-status','remi-state','remi-send','remi-route','camera-control-state','camera-control-mutate','camera-enabled','camera-refresh','open-device-page','setup-guide','page-view','projects','panel-settings-send','camera-priority-send','capture-probe','capture-status','capture-start','capture-stop','capture-discard','capture-download','capture-reveal']);
+  assert.deepEqual(section.commands.map(command=>command.id),['read-plan','read-part','save-plan','save-begin','save-part','save-commit','send-start','send-stop','send-cancel','send-seen','take-lans','observed-values','keep','scan','stop-scan','probe','find-rig','import-device','refresh','choice-catalogs','options','firmware-begin','firmware-part','firmware-commit','firmware-targets','firmware-install','firmware-status','camera-control-state','camera-control-mutate','camera-enabled','camera-refresh','open-device-page','setup-guide','page-view','projects','panel-settings-send','camera-priority-send','capture-probe','capture-status','capture-start','capture-stop','capture-discard','capture-download','capture-reveal']);
 });
 
 test('ping sweep bounds concurrency, covers a /16 exactly and streams batches before completion',async()=>{
@@ -68,13 +68,13 @@ test('ping replies are filtered through TCP and identity checks; known addresses
   const checked:string[]=[],verified:string[]=[],updates:any[]=[];let done!:()=>void,release!:()=>void;
   const completed=new Promise<void>(resolve=>done=resolve),hold=new Promise<void>(resolve=>release=resolve);
   const discovery=new Discovery(async address=>{verified.push(address);return {id:address,serial:address==='10.192.1.51'?'10.192.1.50':address,address};},state=>{updates.push(structuredClone(state));if(state.state==='complete')done();},async address=>{checked.push(address);return !['10.192.2.50','10.192.100.235'].includes(address);},{
-    seeds:async receive=>receive(['10.192.54.20']),
+    seeds:async receive=>receive(['10.192.32.20']),
     ping:async(range,receive,progress)=>{receive(['10.192.1.40','10.192.1.50','10.192.1.51','10.192.2.50','10.192.100.235','10.20.1.1']);await hold;progress(range.count);},
     announcements:async()=>{assert.fail('Ping discovery must not claim UDP 3838');},
   });
   discovery.start('10.192.0.0/16');
   await new Promise(resolve=>setTimeout(resolve,5));assert.ok(updates.some(state=>state.state==='scanning'&&state.results.length===3));release();await completed;
-  assert.equal(verified.length,4);assert.equal(checked.length,6);assert.ok(verified.includes('10.192.54.20'));assert.ok(!checked.includes('10.20.1.1'));
+  assert.equal(verified.length,4);assert.equal(checked.length,6);assert.ok(verified.includes('10.192.32.20'));assert.ok(!checked.includes('10.20.1.1'));
   assert.equal(discovery.progress!.results.length,3);assert.equal(discovery.progress!.results.find(row=>row.serial==='10.192.1.50')!.addresses.length,2);discovery.dispose();
 });
 
@@ -118,14 +118,14 @@ test('a controller whose ping was dropped is found once its ARP reply reaches th
 
 test('an address whose first connection was lost gets one more check after it answers ARP',async()=>{
   let arp:string[]=[],final:any;const attempts=new Map<string,number>();
-  const discovery=new Discovery(async address=>({id:address,serial:'CY-RIO-'+address,address}),state=>{if(state.state!=='scanning')final=state;},async address=>{const n=(attempts.get(address)??0)+1;attempts.set(address,n);return n>1&&address==='10.192.54.19';},{
-    seeds:async receive=>receive(['10.192.54.19','10.192.54.20']),
-    ping:async(range,_receive,progress)=>{await new Promise(resolve=>setTimeout(resolve,20));arp=['10.192.54.19','10.192.54.20'];progress(range.count);},
+  const discovery=new Discovery(async address=>({id:address,serial:'CY-RIO-'+address,address}),state=>{if(state.state!=='scanning')final=state;},async address=>{const n=(attempts.get(address)??0)+1;attempts.set(address,n);return n>1&&address==='10.192.32.19';},{
+    seeds:async receive=>receive(['10.192.32.19','10.192.32.20']),
+    ping:async(range,_receive,progress)=>{await new Promise(resolve=>setTimeout(resolve,20));arp=['10.192.32.19','10.192.32.20'];progress(range.count);},
     neighbors:async()=>arp,neighborIntervalMs:5,
   });
   discovery.start('10.192.0.0/16');await waitUntil(()=>final);
-  assert.deepEqual(final.results.map((row:any)=>row.address),['10.192.54.19']);
-  assert.equal(attempts.get('10.192.54.19'),2);assert.equal(attempts.get('10.192.54.20'),2,'one retry only, never a loop');discovery.dispose();
+  assert.deepEqual(final.results.map((row:any)=>row.address),['10.192.32.19']);
+  assert.equal(attempts.get('10.192.32.19'),2);assert.equal(attempts.get('10.192.32.20'),2,'one retry only, never a loop');discovery.dispose();
 });
 
 test('a busy /16 still verifies a controller that answers after hundreds of other hosts',async()=>{

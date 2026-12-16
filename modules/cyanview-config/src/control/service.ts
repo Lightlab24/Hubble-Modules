@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { MODULE_PROMPT_CHANNEL, hostSupports, moduleMatrixColumnActionId, type ModuleContext, type ModuleExecutionContext, type ModuleFeedbackSubscription, type ModulePromptInput, type ModuleValues } from '@hubble/module-sdk';
 import { blankDeviceOf, boxLabel, controlDevice, controllerKeyText, controllerName, emptyPlan, keyController, keyControllers, MASTER_RCP, masterDevice, notHereLabel, object, selectsCamera, validIp, type Plan, type RecordValue } from '../model.js';
-import type { PlanRepository } from '../repository.js';
+import type { ShowRepository } from '../plan/repository.js';
 import { commands, commandGroup, cameraCommands, localCommands, feedbackCommands, ndCommands, baseGainCommands, PROC_USE_POST, PROC_CAMERA_FIRST, groupCommands, namedGroupCommands, litGroupCommands, panelCommands, GROUP_NAME_MAX, type Command, type CyanViewRcpConnectionDefinition } from './config.js';
 import { ControlSelection, everyControllerMutations, numberedCameras, type SelectionMutation } from './selection.js';
 import { RcpSession, type CyanViewCameraTarget, type CyanViewCameraParameterStep } from './rcp-session.js';
@@ -53,6 +53,8 @@ const signedTint = (tint: number) => { const value = Math.round(tint * 100); ret
 const cameraList = (numbers: readonly string[]) => numbers.length === 1 ? `Camera ${numbers[0]}` : `Cameras ${numbers.slice(0, -1).join(', ')} and ${numbers.at(-1)}`;
 /** What the page shows for one camera on a controller. `online` is null until the camera has reported. */
 export type CameraStatus = { recording: 'recording' | 'stopped' | 'unknown'; available: boolean; message: string; online: boolean | null;
+  /** Whether its external lens answers, where it has one. */
+  lens?: boolean;
   /** Camera Priority: the camera first, or its post processor, as the camera reports it; null when it reports none. */
   priority?: 'camera' | 'post' | null };
 const steps: Partial<Record<Command, CyanViewCameraParameterStep>> = {
@@ -171,7 +173,7 @@ export class CameraControl {
   private planRefresh?: Promise<void>;
   private planRefreshAgain = false;
   private lifetime?: AbortSignal;
-  constructor(private repository: PlanRepository, private context: ModuleContext, private sample: boolean,
+  constructor(private repository: ShowRepository, private context: ModuleContext, private sample: boolean,
     private changed: () => void, private options: ControlOptions = {}) {
     this.selection = new ControlSelection(context.services!, sample, this.plan, () => this.emit(), error => {
       context.log({ level: 'error', stage: 'control-selection', message: message(error).slice(0, 1000) });
@@ -302,7 +304,7 @@ export class CameraControl {
   state() {
     const { enabled, singleSwitch } = this.selection.value();
     // keys and pressed tell the page's setup tour that a key uses Cyanview and that one has been pressed.
-    const value = { enabled, singleSwitch, controllers: this.controllerStatuses(), cameras: this.cameraStatuses(), cameraChanges: { ...this.cameraChanges }, keys: this.subscriptions.length, pressed: this.pressed, panelSettings: this.panelSettingsState() };
+    const value = { enabled, singleSwitch, controllers: this.controllerStatuses(), cameras: this.cameraStatuses(), systems: this.systems(), cameraChanges: { ...this.cameraChanges }, keys: this.subscriptions.length, pressed: this.pressed, panelSettings: this.panelSettingsState() };
     const text = JSON.stringify(value);
     if (text !== this.stateText) { this.stateText = text; this.stateSequence += 1; }
     return { ...value, epoch: this.epoch, sequence: this.stateSequence };
@@ -452,6 +454,8 @@ export class CameraControl {
   private controllerStatuses() {
     return Object.fromEntries([...this.sessions].map(([id, session]) => [id, session.snapshot().reachable]));
   }
+  /** When each controller started and what it runs, for the ones that say. */
+  private systems() { return Object.fromEntries([...this.sessions].flatMap(([id, session]) => { const system = session.system?.(); return system ? [[id, system]] : []; })); }
   private cameraStatuses() {
     const statuses: Record<string, CameraStatus> = {};
     for (const row of this.plan.cameras) {
@@ -483,9 +487,9 @@ export class CameraControl {
     if (connection.phase !== 'ready') return unavailable(connection.lastError ?? 'Connecting to the controller');
     let target: CyanViewCameraTarget;
     try { target = session.captureCamera(Number(row.number), String(row.elementKey ?? '')); } catch (error) { return unavailable(message(error)); }
-    const { observation } = target;
+    const { observation } = target, lens = observation.lensOnline === null || observation.lensOnline === undefined ? {} : { lens: observation.lensOnline };
     const connected = this.withoutRio(reportedConnection(observation), [row]);
-    if (connected !== 'online') return unavailable(connected === 'rio-offline' ? 'RIO offline' : 'Camera offline', false);
+    if (connected !== 'online') return { ...unavailable(connected === 'rio-offline' ? 'RIO offline' : 'Camera offline', false), ...lens };
     const trustworthy = this.recording.usableObservation(`${row.device}/${target.address}`, target, observation);
     const known = trustworthy && observation.recording !== null;
     const last = this.results.get(row.id);
@@ -493,7 +497,7 @@ export class CameraControl {
     const text = !trustworthy ? 'Waiting for fresh camera state' : observation.recording === null ? 'Waiting for camera status'
       : observation.recordingLocked ? 'Recording locked' : last && last.number === row.number ? last.message : 'Ready';
     const priority = observation.procPriority === null ? null : (observation.procPriority & PROC_CAMERA_FIRST) === 0 ? 'camera' as const : 'post' as const;
-    return { recording: !known ? 'unknown' : observation.recording ? 'recording' : 'stopped', available: true, message: text.slice(0, 256), online: true, ...(priority ? { priority } : {}) };
+    return { recording: !known ? 'unknown' : observation.recording ? 'recording' : 'stopped', available: true, message: text.slice(0, 256), online: true, ...lens, ...(priority ? { priority } : {}) };
   }
   private note(rows: readonly RecordValue[], text: string) {
     for (const row of rows) this.results.set(row.id, { number: row.number, message: text });

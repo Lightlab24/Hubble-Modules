@@ -47,7 +47,7 @@ export const localCommands: readonly string[] = ['toggle-camera-enabled', 'enabl
  * Select, deselect or toggle the RCP panel's group with `<panel>/rcp/action/set/group`. The panel keeps a name of up to
  * 15 characters, takes an empty one as no group, and reports it at `rcp/status/volatile/group` (not retained). A panel is
  * in one group at most, so Deselect group leaves whichever it is in, and Toggle group deselects when the panel reports
- * that group. Decoded from the panel's firmware (26.11.1rc1, the same key in rc4) and seen on RCP 76-108 when its
+ * that group. Decoded from the panel's firmware (26.11.1rc1, the same key in rc4) and seen on RCP 22-108 when its
  * operator picked group All (Dec 6 2026).
  */
 export const groupCommands: readonly string[] = ['select-group-all', 'select-group', 'deselect-group', 'toggle-group'];
@@ -65,7 +65,7 @@ export const ndCommands: readonly string[] = ['nd-in-enabled-cameras', 'nd-out-e
  * column. A camera keeps one `proc_priority` number, whose bits the RCP panel's Proc/VP4 › Priority page shows as
  * checkboxes ticked while the bit is off: bit 1 (2) Use post processor, bit 2 (4) Camera has priority over post
  * processor. The panel flips a bit and publishes the number to `camhead/action/set/proc_priority`. Decoded from the
- * panel's firmware, 26.11.1rc4 (on RCP 76-108) and rc1, Dec 7 2026; every camera on RCP 76-108 reported 4.
+ * panel's firmware, 26.11.1rc4 (on RCP 22-108) and rc1, Dec 7 2026; every camera on RCP 22-108 reported 4.
  */
 export const PROC_USE_POST = 2, PROC_CAMERA_FIRST = 4;
 /** Step the base gain of every checked camera that reports one: Up to High, Down to Low on a two-base camera. */

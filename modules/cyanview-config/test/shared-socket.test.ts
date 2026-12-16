@@ -8,7 +8,11 @@ import { broker, closeBrokers } from './control-broker.js';
 import { CyanviewClient } from '../src/transport.js';
 import { RcpSession } from '../src/control/rcp-session.js';
 import type { RecordValue } from '../src/model.js';
-import type { ServiceOptions } from '../src/service.js';
+import { ownSocket } from '../src/operations.js';
+import { ChoiceCatalogs } from '../src/choice-catalogs.js';
+import * as edit from '../src/plan/edits.js';
+import { changesOf } from '../src/plan/status.js';
+import { CyanviewService, type ServiceOptions } from '../src/service.js';
 
 const live = { retryMs: [20, 40], settleMs: 10, connectMs: 500 };
 async function waitFor(condition: () => boolean, what: string) {
@@ -31,6 +35,15 @@ async function managed(liveConfig: ServiceOptions['liveConfig'] = live) {
   await waitFor(() => fake.sockets.size === 1 && count(f, id) === 1, 'The controller has its settings socket held and its first configuration counted');
   const row = (key: string) => snapshot.cameras.find(camera => camera.elementKey === key)!;
   return { fake, f, id, row, close: async () => { await f.instance.dispose(); await fake.close(); } };
+}
+/** The worker's service on its own, with that controller saved and its settings socket held. */
+async function serviceOn(fake: FakeController, options: ServiceOptions = {}) {
+  const f = fixture(), closed = new AbortController(), snapshot = fake.snapshot(), id = String(snapshot.device.id);
+  const { plan } = await f.repository.writeOld(null, { formatVersion: 1, devices: [snapshot.device], cameras: snapshot.cameras, lans: snapshot.lans, uiState: null }, f.signal);
+  const service = new CyanviewService(f.repository, new ChoiceCatalogs(f.context.services!, false), () => undefined, closed.signal, { client: fake.client, neighbors: async () => [], liveConfig: live, ...options });
+  service.watch(plan);
+  await waitFor(() => !!service.held.lend({ id }), 'The settings socket is held');
+  return { service, id, row: plan.cameras[0]!, close: async () => { service.dispose(); closed.abort(); await f.instance.dispose(); } };
 }
 
 test('a lent socket is the same socket: its borrower can use it and can’t close it', async () => {
@@ -64,11 +77,9 @@ test('a send goes down the socket already held on the controller, which stays he
   const s = await managed();
   try {
     const held = [...s.fake.sockets][0], opened = s.fake.opened;
-    const reply = await s.f.call('send', { items: [
-      { kind: 'camera', item: { ...s.row('c1'), name: 'Wide' }, fields: ['name'] },
-      { kind: 'camera', item: { ...s.row('c2'), name: 'Close' }, fields: ['name'] },
-    ] });
-    assert.deepEqual(reply.results.map((result: RecordValue) => [result.verified, result.error]), [[true, undefined], [true, undefined]]);
+    await s.f.edit(plan => edit.setSetting(edit.setSetting(plan, s.row('c1').id, 'name', 'Wide'), s.row('c2').id, 'name', 'Close'));
+    const reply = await s.f.send();
+    assert.deepEqual([reply.failed, changesOf(reply.plan)], [{}, []]);
     assert.equal(s.fake.config.Camera.c1.Name, 'Wide');
     assert.equal(s.fake.config.Camera.c2.Name, 'Close');
     assert.equal(s.fake.opened - opened, 0, 'The send opened no socket of its own');
@@ -78,11 +89,14 @@ test('a send goes down the socket already held on the controller, which stays he
     s.fake.config.Camera.c1.Name = 'Renamed elsewhere'; s.fake.broadcast();
     await waitFor(() => count(s.f, s.id) > before, 'A later change from outside is still reported');
     // A new camera and its delete go the same way.
-    const added = await s.f.call('send', { items: [{ kind: 'camera', item: { id: 'new-1', device: s.id, number: '3', name: 'Jib', model: 'Venice-IP', ip: '10.20.20.3', lens: 'None' }, fields: ['number', 'name', 'model', 'ip'] }] });
-    assert.equal(added.results[0].verified, true, JSON.stringify(added.results[0]));
-    const key = String(added.results[0].elementKey);
-    const removed = await s.f.call('send', { items: [{ kind: 'camera', deleting: true, item: { id: 'new-1', device: s.id, elementKey: key, number: '3', name: 'Jib' }, fields: [] }] });
-    assert.equal(removed.results[0].deleted, true, JSON.stringify(removed.results[0]));
+    await s.f.edit(plan => edit.assign(edit.addCamera(plan, { id: 'new-1', number: '3', name: 'Jib', settings: { model: 'Venice-IP', ip: '10.20.20.3', lens: 'None' }, type: 'RIO' }), 'new-1', s.id));
+    const added = await s.f.send();
+    assert.deepEqual(added.failed, {});
+    const key = added.plan.cameras.find(row => row.id === 'new-1')!.confirmed!.key;
+    assert.equal(s.fake.config.Camera[key].Name, 'Jib');
+    await s.f.edit(plan => edit.deleteCamera(plan, 'new-1'));
+    const removed = await s.f.send();
+    assert.deepEqual([removed.failed, removed.plan.removals, s.fake.config.Camera[key]], [{}, [], undefined]);
     assert.equal(settings(s.fake), 1, 'Every send used the one settings socket');
     assert.deepEqual([...s.fake.sockets], [held]);
   } finally { await s.close(); }
@@ -93,8 +107,9 @@ test('a held socket that has gone quiet is not lent, and the send opens its own 
   const s = await managed({ ...live, lendQuietMs: -1 });
   try {
     const held = [...s.fake.sockets][0], opened = settings(s.fake);
-    const reply = await s.f.call('send', { items: [{ kind: 'camera', item: { ...s.row('c1'), name: 'Wide' }, fields: ['name'] }] });
-    assert.equal(reply.results[0].verified, true);
+    await s.f.edit(plan => edit.setSetting(plan, s.row('c1').id, 'name', 'Wide'));
+    const reply = await s.f.send();
+    assert.deepEqual([reply.failed, s.fake.config.Camera.c1.Name], [{}, 'Wide']);
     assert.equal(settings(s.fake) - opened, 1, 'The send opened one socket of its own');
     await waitFor(() => s.fake.sockets.size === 1, 'and closed it afterwards');
     assert.deepEqual([...s.fake.sockets], [held], 'The held socket was left alone');
@@ -102,17 +117,19 @@ test('a held socket that has gone quiet is not lent, and the send opens its own 
 });
 
 test('a read that waited its turn on the socket gives back what the controller has when it answers', async () => {
-  const s = await managed();
+  const fake = new FakeController(); await fake.start();
+  fake.config.Camera.c1 = { Number: '1', Name: 'Cam 1', Model: 'Sony - Venice-IP' };
+  const { service, id, close } = await serviceOn(fake);
   try {
     // The controller is slow with its answer, as when a send is ahead of the read on the same socket.
-    s.fake.optionDelayMs = 150;
-    const reading = s.f.call('refresh', { devices: [s.id], live: true });
+    fake.optionDelayMs = 150;
+    const reading = service.refresh(AbortSignal.timeout(5000), [id], true);
     await delay(40);
-    s.fake.config.Camera.c1.Name = 'Changed while it waited'; s.fake.broadcast();
+    fake.config.Camera.c1.Name = 'Changed while it waited'; fake.broadcast();
     const reply = await reading;
-    assert.equal(reply.snapshots[0].cameras.find((row: RecordValue) => row.elementKey === 'c1').name, 'Changed while it waited');
-    assert.equal(settings(s.fake), 1, 'It read the held socket throughout');
-  } finally { s.fake.optionDelayMs = 0; await s.close(); }
+    assert.equal(reply.snapshots[0]!.cameras.find((row: RecordValue) => row.elementKey === 'c1')!.name, 'Changed while it waited');
+    assert.equal(settings(fake), 1, 'It read the held socket throughout');
+  } finally { fake.optionDelayMs = 0; await close(); await fake.close(); }
 });
 
 test('a dropdown’s list is asked for over the held socket', async () => {
@@ -127,32 +144,29 @@ test('a dropdown’s list is asked for over the held socket', async () => {
 });
 
 test('while work has a socket of its own on a controller, and for a moment after, the held one isn’t lent', async () => {
-  const fake = new FakeController();
-  await fake.start();
+  const fake = new FakeController(); await fake.start();
   fake.config.Camera.c1 = { Number: '1', Name: 'Cam 1', Model: 'Sony - Venice-IP', IP: '10.20.20.1', Port: '80', Enabled: '1' };
-  const f = fixture({}, { client: fake.client, liveConfig: live, ownSettleMs: 150 });
+  const { service, id, row, close } = await serviceOn(fake, { ownSettleMs: 150 });
+  const list = () => service.optionsFor({ device: id, rowId: row.id, field: 'Model' }, AbortSignal.timeout(5000));
   try {
-    await f.instance.start();
-    const snapshot = fake.snapshot(), id = String(snapshot.device.id), row = snapshot.cameras[0]!;
-    await f.call('save-plan', { revision: null, plan: { formatVersion: 1, devices: [snapshot.device], cameras: snapshot.cameras, lans: snapshot.lans, uiState: null } });
-    await waitFor(() => fake.sockets.size === 1, 'The settings socket is held');
-    // A send of one row by itself opens its own socket, as it always has, and checks the result on another.
-    const single = await f.call('send', { kind: 'camera', item: { ...row, name: 'Wide' }, fields: ['name'] });
-    assert.equal(single.verified, true);
-    const afterOwn = settings(fake);
-    assert.ok(afterOwn >= 2, 'That send used sockets of its own');
-    // Straight after, the held socket could be a moment behind that send, so the next piece of work opens its own too.
-    await f.call('options', { device: id, rowId: row.id, field: 'Model' });
-    assert.equal(settings(fake) - afterOwn, 1, 'The list was asked for over a new socket');
+    const before = settings(fake);
+    await list();
+    assert.equal(settings(fake) - before, 0, 'With nothing else going on, the list is asked for over the held socket');
+    // As a send that couldn't borrow the held socket does.
+    const own = await ownSocket(service.held, fake.client, { id, base: '10.192.1.10' }, AbortSignal.timeout(5000));
+    await list();
+    assert.equal(settings(fake) - before, 2, 'The list was asked for over a new socket while that work goes on');
+    own.close();
+    // Straight after, the held socket could be a moment behind that work, so the next piece opens its own too.
+    await list();
+    assert.equal(settings(fake) - before, 3);
     // Once the controller has had time to report everywhere, work goes back to the held socket.
     await delay(200);
     const settled = settings(fake);
-    await f.call('options', { device: id, rowId: row.id, field: 'Model' });
-    const reply = await f.call('send', { items: [{ kind: 'camera', item: { ...row, name: 'Wider' }, fields: ['name'] }] });
-    assert.equal(reply.results[0].verified, true);
-    assert.equal(settings(fake) - settled, 0, 'The list and the send used the held socket again');
-    assert.equal(fake.config.Camera[String(row.elementKey)].Name, 'Wider');
-  } finally { await f.instance.dispose(); await fake.close(); }
+    assert.ok(service.held.lend({ id }));
+    await list();
+    assert.equal(settings(fake) - settled, 0, 'The list used the held socket again');
+  } finally { await close(); await fake.close(); }
 });
 
 // A RIO camera copied to a Master RCP, and the Master's copy copied on to a downstream RCP, every socket held.
@@ -186,13 +200,14 @@ async function chain(options: ServiceOptions = {}, hang?: { leaf: boolean }) {
   await session.instance.start();
   const snapshots = devices.map((device, index) => device.snapshot(addresses[index]));
   const [source, receiver, downstream] = snapshots.map(snapshot => String(snapshot.device.id)) as [string, string, string];
-  await session.call('save-plan', { revision: null, plan: { formatVersion: 1, devices: snapshots.map(snapshot => snapshot.device), cameras: snapshots.flatMap(snapshot => snapshot.cameras), lans: [], uiState: null } });
+  await session.call('save-plan', { revision: null, plan: { formatVersion: 1, devices: snapshots.map(snapshot => snapshot.device), cameras: snapshots.flatMap(snapshot => snapshot.cameras), lans: snapshots.flatMap(snapshot => snapshot.lans), uiState: null } });
   await waitFor(() => devices.every(device => device.sockets.size === 1), 'Every controller has its settings socket held');
-  const added = await session.call('remi-send', { receiver, items: [{ id: 'original', kind: 'camera', source, key: 'original', enable: true, address: '10.20.101.200' }] });
-  assert.equal(added.results[0].verified, true, JSON.stringify(added.results[0]));
+  const wide = String(snapshots[0]!.cameras[0]!.id);
+  await session.edit(plan => edit.setCopy(edit.setCopy(edit.setMaster(plan, receiver), wide, 'master', true), wide, downstream, true));
+  const sent = await session.send();
+  assert.deepEqual([sent.failed, changesOf(sent.plan)], [{}, []]);
+  assert.deepEqual(sent.plan.cameras[0]!.confirmed!.links, { [receiver]: source, [downstream]: receiver });
   const masterCopy = Object.keys(master.config.Camera)[0]!;
-  const attached = await session.call('remi-send', { receiver: downstream, items: [{ id: masterCopy, kind: 'camera', source: receiver, key: masterCopy, enable: true }] });
-  assert.equal(attached.results[0].verified, true, JSON.stringify(attached.results[0]));
   const leafCopy = Object.keys(leaf.config.Camera)[0]!;
   writes.length = 0;
   const enabled = () => [rio.config.Camera.original.Enabled, master.config.Camera[masterCopy].Enabled, leaf.config.Camera[leafCopy].Enabled].join('');

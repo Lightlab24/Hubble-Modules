@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { gzipSync } from 'node:zlib';
 import { fixture } from './helpers.js';
 import { cleanProjectName, freeProjectName, packProject, startingPlan, unpackProject } from '../src/projects.js';
 import { documentDefinitions } from '../src/repository.js';
 import { isProjectChanged } from '../src/save-conflict.js';
 import type { Plan, RecordValue } from '../src/model.js';
+import { convertPlan } from '../src/plan/convert.js';
+import * as edit from '../src/plan/edits.js';
+import { lanOf, nameOf } from '../src/plan/derive.js';
+import type { ShowPlan } from '../src/plan/types.js';
 
 // Projects (0.5.0): whole Cyanview setups that are switched between. The open project is the saved plan itself, the
 // others are kept compressed, and opening one puts it in the plan's place. Nothing here reaches a controller: every
@@ -23,7 +28,9 @@ async function started(plan?: Plan, settings: RecordValue = {}) {
   if (plan) { const read = await session.call('read-plan'); await session.call('save-plan', { revision: read.revision, plan, load: read.projectLoad }); }
   return session;
 }
-const saved = async (session: Awaited<ReturnType<typeof started>>) => (await session.call('read-plan')) as { revision: string | null; projectLoad: number; plan: Plan };
+const saved = async (session: Awaited<ReturnType<typeof started>>) => (await session.call('read-plan')) as { revision: string | null; projectLoad: number; plan: ShowPlan };
+/** The LAN IP typed for each controller. */
+const addresses = (plan: ShowPlan) => plan.controllers.map(row => row.lanIp === undefined ? '' : lanOf(plan, row));
 
 test('the four project documents fit inside the 64 a module may declare', () => {
   const ids = documentDefinitions().map(definition => definition.id);
@@ -62,8 +69,8 @@ test('a new empty project opens with nothing in it, and opening the first one ag
     assert.equal(made.load, 1);
     const empty = await saved(session);
     assert.equal(empty.projectLoad, 1);
-    assert.deepEqual([empty.plan.devices.length, empty.plan.cameras.length, empty.plan.lans.length], [0, 0, 0]);
-    assert.equal(empty.plan.master, undefined);
+    assert.deepEqual([empty.plan.controllers.length, empty.plan.cameras.length, empty.plan.removals.length], [0, 0, 0]);
+    assert.equal(empty.plan.master.id, '');
     // Saved devices belong to every project.
     assert.equal(empty.plan.savedDevices?.[0]?.serial, 'CY-RCP-1-20');
     assert.equal(made.projects[0].devices, 2);
@@ -73,12 +80,12 @@ test('a new empty project opens with nothing in it, and opening the first one ag
     assert.equal(open(back), 'Project 1');
     assert.equal(back.load, 2);
     const restored = await saved(session);
-    assert.deepEqual(restored.plan.devices.map(device => device.id), ['CY-RCP-1-20', 'CY-RCP-1-21']);
-    assert.deepEqual(restored.plan.cameras.map(row => [row.id, row.name, row.elementKey]), goats().cameras.map(row => [row.id, row.name, row.elementKey]));
-    assert.deepEqual(restored.plan.lans.map(row => row.planned), ['10.20.100.1/16']);
+    assert.deepEqual(restored.plan.controllers.map(row => row.id), ['CY-RCP-1-20', 'CY-RCP-1-21']);
+    assert.deepEqual(restored.plan.cameras.map(row => [row.id, row.number, row.name, row.settings.ip, row.confirmed?.key]), goats().cameras.map(row => [row.id, row.number, row.name, row.ip, row.elementKey]));
+    assert.deepEqual(addresses(restored.plan), ['10.20.100.1/16', '']);
     assert.deepEqual(restored.plan.master, { id: 'CY-RCP-1-20', autoAdd: true });
-    // Each controller is marked, so the page compares it with the project the first time it reads it.
-    assert.ok(restored.plan.devices.every(device => device.projectOpened === true));
+    // Each controller is marked, so it is compared with the project the first time it is read.
+    assert.ok(restored.plan.controllers.every(row => row.info.projectOpened === true));
     // Opening the project that is already open does nothing.
     const again = await session.call('projects', { op: 'open', id: first });
     assert.equal(again.placed, false);
@@ -95,9 +102,9 @@ test('a page still holding the project that was open before cannot save over the
     await assert.rejects(() => session.call('save-plan', { revision: now.revision, plan: held.plan, load: held.projectLoad }), error => isProjectChanged(error));
     assert.equal((await saved(session)).plan.cameras.length, 0, 'the open project is untouched');
     // The page that read the open project saves as always.
-    const mine = { ...now.plan, devices: [rcp(3)] };
+    const mine = edit.addRcp(now.plan, 'planned-rcp', 3);
     await session.call('save-plan', { revision: now.revision, plan: mine, load: now.projectLoad });
-    assert.deepEqual((await saved(session)).plan.devices.map(device => device.id), ['CY-RCP-1-22']);
+    assert.deepEqual((await saved(session)).plan.controllers.map(row => [row.id, row.number]), [['planned-rcp', 3]]);
   } finally { await session.instance.dispose?.(); }
 });
 
@@ -146,9 +153,9 @@ test('the same devices, no cameras: the devices and their addresses come along, 
     const first = (await session.call('projects', { op: 'list' })).current;
     await session.call('projects', { op: 'new', name: 'Arena Show', kind: 'devices' });
     const fresh = await saved(session);
-    assert.deepEqual(fresh.plan.devices.map(device => device.name), ['RCP 1', 'RCP 2']);
+    assert.deepEqual(fresh.plan.controllers.map(row => nameOf(fresh.plan, row)), ['RCP 1', 'RCP 2']);
     assert.equal(fresh.plan.cameras.length, 0);
-    assert.deepEqual(fresh.plan.lans.map(row => row.planned), ['10.20.100.1/16']);
+    assert.deepEqual(addresses(fresh.plan), ['10.20.100.1/16', '']);
     assert.deepEqual(fresh.plan.master, { id: 'CY-RCP-1-20', autoAdd: true });
     assert.deepEqual((session.records.get('camera-control')!.value as RecordValue).enabled, {});
     await session.call('projects', { op: 'open', id: first });
@@ -216,7 +223,7 @@ test('deleting the open project opens the next one, and the only project is repl
     const last = await session.call('projects', { op: 'delete', id: back.current });
     assert.deepEqual(names(last), ['Project 1']);
     assert.notEqual(last.current, back.current);
-    assert.equal((await saved(session)).plan.devices.length, 0);
+    assert.equal((await saved(session)).plan.controllers.length, 0);
     const undone = await session.call('projects', { op: 'undo', token: last.undo });
     assert.deepEqual(names(undone), ['Project 1'], 'the empty stand-in goes when the project comes back');
     assert.equal(undone.current, back.current);
@@ -232,7 +239,7 @@ test('clearing the open project empties it and keeps its name, and Undo puts it 
     assert.deepEqual(names(cleared), ['Project 1']);
     assert.deepEqual([cleared.projects[0].devices, cleared.projects[0].cameras, cleared.projects[0].master], [0, 0, '']);
     const empty = await saved(session);
-    assert.deepEqual([empty.plan.devices.length, empty.plan.cameras.length, empty.plan.lans.length, empty.plan.master], [0, 0, 0, undefined]);
+    assert.deepEqual([empty.plan.controllers.length, empty.plan.cameras.length, empty.plan.removals.length, empty.plan.master.id], [0, 0, 0, '']);
     const back = await session.call('projects', { op: 'undo', token: cleared.undo });
     assert.deepEqual([back.projects[0].devices, back.projects[0].cameras, back.projects[0].master], [2, 3, 'RCP 1']);
     assert.equal((await saved(session)).plan.cameras.length, 3);
@@ -284,14 +291,25 @@ test('the projects survive a restart of the worker, and the worker publishes the
 });
 
 test('a project packs small, reads back whole, and a damaged one is refused', () => {
-  const plan = { ...goats(), cameras: Array.from({ length: 200 }, (_, index) => camera('CY-RCP-1-20', index + 1)) } as Plan;
-  const text = packProject({ plan, remi: { links: [], refreshes: [], creates: [] }, selection: { enabled: { a: true }, singleSwitch: {} } });
+  const plan = convertPlan({ ...goats(), cameras: Array.from({ length: 200 }, (_, index) => camera('CY-RCP-1-20', index + 1)) } as Plan);
+  const text = packProject({ plan, selection: { enabled: { a: true }, singleSwitch: {} } });
   assert.ok(text.length < JSON.stringify(plan).length / 4, 'compressed to under a quarter');
   const back = unpackProject(text);
   assert.equal(back.plan.cameras.length, 200);
+  for (const [part, value] of Object.entries(plan)) assert.deepEqual(back.plan[part as keyof ShowPlan], JSON.parse(JSON.stringify(value)), part);
   assert.deepEqual(back.selection.enabled, { a: true });
   assert.throws(() => unpackProject(text.slice(0, 40)), /could not be read/);
   assert.throws(() => unpackProject(undefined), /could not be read/);
+});
+
+test('a project kept by an earlier version is converted when it is read, with every camera and tick', () => {
+  const kept = gzipSync(Buffer.from(JSON.stringify({ plan: goats(), remi: { links: [], refreshes: [], creates: [] }, selection: { enabled: { 'CY-RCP-1-20:camera:1': true }, singleSwitch: {} } }), 'utf8')).toString('base64');
+  const { plan, selection } = unpackProject(kept);
+  assert.equal(plan.formatVersion, 2);
+  assert.deepEqual(plan.cameras.map(row => [row.id, row.number, row.name, row.settings.ip, row.confirmed?.controller, row.confirmed?.key]), goats().cameras.map(row => [row.id, row.number, row.name, row.ip, row.device, row.elementKey]));
+  assert.deepEqual(addresses(plan), ['10.20.100.1/16', '']);
+  assert.deepEqual(plan.master, { id: 'CY-RCP-1-20', autoAdd: true });
+  assert.deepEqual(selection.enabled, { 'CY-RCP-1-20:camera:1': true });
 });
 
 test('project names are trimmed, limited and made different', () => {
@@ -303,12 +321,15 @@ test('project names are trimmed, limited and made different', () => {
 });
 
 test('a project that starts with the same devices drops what belonged to the cameras', () => {
-  const from = { ...goats(), uiState: { privateContent: { revision: 6, ui: { sendMode: 'Manual' }, remiDrafts: { a: 1 }, remiView: { unassigned: [{ id: 'x', device: '' }], cleared: ['y'], panelOpen: true } } } } as Plan;
-  const devices = startingPlan(from, 'devices');
+  const from = convertPlan({ ...goats(), uiState: { privateContent: { revision: 6, ui: { sendMode: 'Manual' }, remiDrafts: { a: 1 }, remiView: { unassigned: [{ id: 'x', device: '' }], cleared: ['y'], panelOpen: true } } } } as Plan);
+  assert.equal(from.cameras.length, 4, 'the one with no device is one of the cameras');
+  const devices = startingPlan({ ...from, controllers: from.controllers.map(row => ({ ...row, clearFirst: true as const })), removals: [{ controller: 'CY-RCP-1-20', key: 'old', number: '9', name: 'Old', copies: {} }], waiting: ['x'] }, 'devices');
   assert.equal(devices.cameras.length, 0);
-  assert.equal(devices.devices.length, 2);
+  assert.equal(devices.controllers.length, 2);
+  assert.ok(devices.controllers.every(row => !row.clearFirst), 'nothing that was to be cleared or deleted comes along');
+  assert.deepEqual([devices.removals, devices.waiting, devices.history], [[], [], []]);
   assert.equal(devices.savedDevices, undefined, 'saved devices stay with the plan that is open');
   assert.deepEqual(devices.uiState, { privateContent: { revision: 6, ui: { sendMode: 'Manual' }, remiView: { panelOpen: true } } });
   const empty = startingPlan(from, 'empty');
-  assert.deepEqual([empty.devices.length, empty.lans.length, empty.master], [0, 0, undefined]);
+  assert.deepEqual([empty.controllers.length, empty.cameras.length, empty.master.id], [0, 0, '']);
 });

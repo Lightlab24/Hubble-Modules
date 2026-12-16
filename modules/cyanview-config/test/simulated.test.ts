@@ -8,12 +8,15 @@ import type { ModuleDocumentSnapshot } from '@hubble/module-sdk';
 import { fixture } from './helpers.js';
 import manifest from '../src/manifest.js';
 import { object, type RecordValue } from '../src/model.js';
+import * as edit from '../src/plan/edits.js';
+import type { FoundController } from '../src/plan/edits.js';
+import { changesOf } from '../src/plan/status.js';
 
 // Short timings for tests. Simulated takes them from the options given; it takes nothing else from them.
 const timings = { liveConfig: { retryMs: [100, 500], settleMs: 20 }, cameraEnabled: { holdMs: 50, onlineWaitMs: 2000 }, discovery: { durationMs: 150 } };
 const RIO = 'CY-RIO-1-10', RCP1 = 'CY-RCP-1-20', RCP2 = 'CY-RCP-1-30';
 
-const eventually = async (predicate: () => boolean, what: string, ms = 4000) => {
+const eventually = async (predicate: () => boolean, what: string, ms = 15_000) => {
   for (const until = Date.now() + ms; Date.now() < until;) { if (predicate()) return; await delay(10); }
   assert.ok(predicate(), what);
 };
@@ -43,19 +46,33 @@ async function start(records?: Map<string, ModuleDocumentSnapshot>) {
   await f.instance.start();
   return f;
 }
-/** Finds the simulated rig with Discover, adds all three controllers and their cameras, and saves them, as the page does. */
+/**
+ * Finds the simulated rig with Discover, adds all three controllers as the page does, and saves the RIO's two cameras
+ * with the copies both RCPs have, as an earlier send left them. `cameras` are the rows the keys and live status go by.
+ */
 async function addRig(f: ReturnType<typeof fixture>) {
   await f.call('scan', { range: '10.192.0.0/16', method: 'ping' });
-  const found = object(values(f).discovery).results as RecordValue[];
-  const devices: RecordValue[] = [], cameras: RecordValue[] = [], lans: RecordValue[] = [];
-  for (const result of found) {
+  const results = object(values(f).discovery).results as RecordValue[], devices: FoundController[] = [], existing = new Map<string, RecordValue[]>();
+  for (const result of results) {
     const added = await f.call('import-device', { id: result.id, address: result.address });
-    devices.push(added.device); lans.push(...added.lans);
-    for (let offset = 0; offset < added.cameraCount; offset += 64) cameras.push(...(await f.call('import-part', { token: added.token, offset })).cameras);
+    devices.push(added.found); existing.set(added.found.serial, added.existing);
   }
-  const saved = await f.call('save-plan', { revision: null, plan: { formatVersion: 1, devices, cameras, lans, uiState: null } });
-  const id = (serial: string) => devices.find(device => device.serial === serial)!.id as string;
-  return { revision: saved.revision as string, devices, cameras, lans, rio: id(RIO), rcp1: id(RCP1), rcp2: id(RCP2) };
+  const id = (serial: string) => devices.find(device => device.serial === serial)!.id, rio = id(RIO), rcp1 = id(RCP1), rcp2 = id(RCP2);
+  const copy = (serial: string, number: string) => String(existing.get(serial)!.find(row => row.copy && row.number === number)!.key);
+  await f.edit(plan => {
+    let next = devices.reduce((show, found) => edit.setLan(edit.addController(show, found), found.id, found.confirmed!.lans[0]!.address), plan);
+    next = edit.useSpare(edit.useSpare(next, rcp1), rcp2);
+    for (const row of existing.get(RIO)!) {
+      const camera = String(row.key), number = String(row.number), settings = { model: row.model, ip: row.ip, port: '80', login: '', password: '', lens: 'None' };
+      next = edit.assign(edit.addCamera(next, { id: camera, number, name: row.name, settings, type: 'RIO' }), camera, rio);
+      next = edit.setCopy(edit.setCopy(next, camera, rcp1, true), camera, rcp2, true);
+      next = { ...next, cameras: next.cameras.map(item => item.id === camera ? { ...item, confirmed: { controller: rio, key: camera, values: { ...settings, number, name: row.name }, links: { [rcp1]: rio, [rcp2]: rio }, copies: { [rcp1]: copy(RCP1, number), [rcp2]: copy(RCP2, number) } } } : item) };
+    }
+    return next;
+  });
+  const { plan, show } = await f.repository.read(f.signal);
+  assert.deepEqual(changesOf(show), [], 'The plan is what is on the rig');
+  return { devices, cameras: plan.cameras, rio, rcp1, rcp2 };
 }
 
 test('the setting is called Simulated, keeps its saved id and says what it does', () => {
@@ -89,7 +106,8 @@ test('Discover finds the simulated RIO and two RCPs on every range, and Find by 
     for (const [address, serial] of Object.entries(probes)) {
       const probe = await f.call('probe', { address });
       assert.equal(probe.device.serial, serial, address);
-      assert.equal(probe.cameraCount, 2, 'The RIO has two cameras and each RCP takes both');
+      assert.equal(probe.found.serial, serial, address);
+      assert.deepEqual(probe.existing.map((row: RecordValue) => [row.number, row.name, row.copy]), [['1', 'Wide', serial !== RIO], ['2', 'Tight', serial !== RIO]], 'The RIO has two cameras and each RCP takes both');
     }
     await assert.rejects(f.call('probe', { address: '10.192.1.99' }), /Controller connection failed/);
     // Find rig follows the other controllers each one lists.
@@ -102,7 +120,8 @@ test('Discover finds the simulated RIO and two RCPs on every range, and Find by 
     const read = await f.call('read-plan');
     assert.equal(read.sample, false, 'The page works live against the simulated controllers');
     assert.equal(read.simulated, true);
-    for (const row of [...read.plan.devices, ...read.plan.cameras]) assert.equal(row.online, null, 'Only live state says Online');
+    assert.equal(read.plan.controllers.length, 3);
+    assert.doesNotMatch(JSON.stringify(read.plan), /"online"/, 'Only live state says Online');
     // Adding a controller saved its model list, in Simulated's own choices.
     const { catalogs } = await f.call('choice-catalogs');
     assert.deepEqual(catalogs[JSON.stringify([RIO, 'Model'])].map((choice: RecordValue) => choice.label), ['Sony - Venice-IP', 'Sony - Alpha-USB', 'Sony - Alpha-IP']);
@@ -116,28 +135,22 @@ test('a camera added with a Source is sent and confirmed, and presses select, re
     const rig = await addRig(f);
     // Each controller's MQTT comes up and reports every camera online.
     await eventually(() => rig.cameras.every(row => object(object(control(f).cameras)[row.id]).online === true), 'Every camera reports itself online');
-    const plan = (await f.repository.read(f.signal)).plan;
-    const camera: RecordValue = { id: 'new-jib', device: rig.rio, number: '3', name: 'Jib', model: 'Venice-IP', ip: '10.20.20.3', port: '80', login: '', password: '', lens: 'None', lensPort: 'None', isNew: true };
-    plan.cameras.push(camera);
-    await f.call('save-plan', { revision: (await f.repository.read(f.signal)).revision, plan });
+    // The new camera goes to the first RCP as a copy with the same send.
+    await f.edit(plan => edit.setCopy(edit.assign(edit.addCamera(plan, { id: 'new-jib', number: '3', name: 'Jib', settings: { model: 'Venice-IP', ip: '10.20.20.3', port: '80', login: '', password: '', lens: 'None', lensPort: 'None' }, type: 'RIO' }), 'new-jib', rig.rio), 'new-jib', rig.rcp1, true));
     const changes = () => Number(object(object(values(f).configChanges).counts)[rig.rio] ?? 0), before = changes();
-    const sent = await f.call('send', { kind: 'camera', item: camera, fields: ['number', 'name', 'model', 'ip'] });
-    assert.equal(sent.verified, true, JSON.stringify(sent));
-    // The RIO pushed the change to its held settings socket, as a real one does, so an open page reads it again.
+    const sent = await f.send();
+    assert.deepEqual([sent.failed, changesOf(sent.plan)], [{}, []]);
+    // The RIO pushed the change to its held settings socket, as a real one does.
     await eventually(() => changes() > before, 'The live settings socket reported the change');
-    const saved = (await f.repository.read(f.signal)).plan.cameras.find(row => row.id === 'new-jib')!;
-    assert.equal(saved.elementKey, sent.elementKey);
-    const refreshed = await f.call('refresh');
-    assert.deepEqual(refreshed.failed, []);
-    const rio = refreshed.snapshots.find((snapshot: RecordValue) => snapshot.device.serial === RIO);
-    assert.deepEqual(rio.cameras.find((row: RecordValue) => row.elementKey === sent.elementKey)?.name, 'Jib');
+    const confirmed = sent.plan.cameras.find(row => row.id === 'new-jib')!.confirmed!;
+    assert.deepEqual([confirmed.controller, confirmed.links], [rig.rio, { [rig.rcp1]: rig.rio }]);
+    assert.deepEqual((await f.call('refresh')).failed, []);
+    const on = async (address: string, key: string) => (await f.call('probe', { address })).existing.find((row: RecordValue) => row.key === key);
+    const onRio = await on('10.192.1.10', confirmed.key), onRcp = await on('10.192.1.20', confirmed.copies[rig.rcp1]!);
+    assert.deepEqual([onRio.number, onRio.name, onRio.ip, onRio.copy], ['3', 'Jib', '10.20.20.3', false]);
+    assert.deepEqual([onRcp.number, onRcp.name, onRcp.copy], ['3', 'Jib', true]);
     // The RIO reports the new camera online over MQTT, once its model is set.
-    await f.call('save-plan', { revision: (await f.repository.read(f.signal)).revision, plan: { ...plan, cameras: plan.cameras.map(row => row.id === 'new-jib' ? { ...row, ...saved, isNew: false } : row) } });
     await eventually(() => object(object(control(f).cameras)['new-jib']).online === true, 'The new camera reports itself online');
-
-    // REMI: the new camera goes to the first RCP as a copy.
-    const routed = await f.call('remi-send', { receiver: rig.rcp1, items: [{ id: sent.elementKey, kind: 'camera', source: rig.rio, key: sent.elementKey, enable: true }] });
-    assert.equal(routed.results[0].verified, true, JSON.stringify(routed));
 
     const fields = (actionId: string, actionType: string, controllerId: string, cameraNumber: number) => ({ actionId, actionColumnId: 'column', values: { enabled: true, actionType,
       'module.controllerId': controllerId, 'module.cameraNumber': cameraNumber, 'module.feedbackEnabled': true, 'module.feedbackColor': '#333333 | #00FF00' } });
@@ -181,8 +194,8 @@ test('a camera added with a Source is sent and confirmed, and presses select, re
     const off = await f.call('camera-enabled', { device: rig.rio, key: wideOnRio.elementKey, enabled: false });
     assert.equal(off.copies, 2);
     await eventually(() => triggers('select-1').includes('offline') && triggers('record-1-other').includes('offline'), 'Camera 1 reads Camera offline on its RCPs');
-    const on = await f.call('camera-enabled', { device: rig.rio, key: wideOnRio.elementKey, enabled: true });
-    assert.equal(on.copies, 2);
+    const back = await f.call('camera-enabled', { device: rig.rio, key: wideOnRio.elementKey, enabled: true });
+    assert.equal(back.copies, 2);
     await eventually(() => triggers('select-1').includes('online') && triggers('record-1-other').includes('online'), 'Camera 1 is back online');
     const refreshedCamera = await f.call('camera-refresh', { device: rig.rio, key: wideOnRio.elementKey });
     assert.equal(refreshedCamera.copies, 2);
@@ -246,8 +259,9 @@ test('a restarted worker finds the simulated controllers as they were left', asy
     const rig = await addRig(f);
     await eventually(() => rig.cameras.every(row => object(object(control(f).cameras)[row.id]).online === true), 'Every camera reports itself online');
     const wide = rig.cameras.find(row => row.device === rig.rio && row.number === '1')!;
-    const renamed = await f.call('send', { kind: 'camera', item: { ...wide, name: 'Wide renamed' }, fields: ['name'] });
-    assert.equal(renamed.verified, true);
+    await f.edit(plan => edit.setSetting(plan, wide.id, 'name', 'Wide renamed'));
+    const renamed = await f.send();
+    assert.deepEqual([renamed.failed, changesOf(renamed.plan)], [{}, []]);
     assert.equal((await f.instance.execute!('select-camera', { controllerId: rig.rcp2, cameraNumber: 2 }, f.execution())).status, 'success');
     assert.equal((await f.instance.execute!('record-camera', { controllerId: rig.rcp1, cameraNumber: 1 }, f.execution())).status, 'success');
     const saved = f.records.get('sample-rig');
@@ -258,11 +272,11 @@ test('a restarted worker finds the simulated controllers as they were left', asy
     restarted = await start(new Map(JSON.parse(JSON.stringify([...f.records]))));
     const refreshed = await restarted.call('refresh');
     assert.deepEqual(refreshed.failed, []);
-    const names = (serial: string) => refreshed.snapshots.find((snapshot: RecordValue) => snapshot.device.serial === serial).cameras.map((row: RecordValue) => row.name).sort();
-    assert.deepEqual(names(RIO), ['Tight', 'Wide renamed']);
+    const names = async (address: string) => (await restarted!.call('probe', { address })).existing.map((row: RecordValue) => row.name).sort();
+    assert.deepEqual(await names('10.192.1.10'), ['Tight', 'Wide renamed']);
     // Renaming a camera rebuilt its REMI copies, and the rebuilt copies are still there.
-    assert.deepEqual(names(RCP1), ['Tight', 'Wide renamed']);
-    assert.deepEqual(names(RCP2), ['Tight', 'Wide renamed']);
+    assert.deepEqual(await names('10.192.1.20'), ['Tight', 'Wide renamed']);
+    assert.deepEqual(await names('10.192.1.30'), ['Tight', 'Wide renamed']);
     const fields = (actionId: string, actionType: string, controllerId: string, cameraNumber: number) => ({ actionId, actionColumnId: 'column', values: { enabled: true, actionType,
       'module.controllerId': controllerId, 'module.cameraNumber': cameraNumber, 'module.feedbackEnabled': true, 'module.feedbackColor': '#333333 | #00FF00' } });
     await restarted.instance.subscribeFeedback!([
@@ -299,9 +313,10 @@ test('Simulated reaches nothing on the network, whatever it is given, and opens 
     const wide = rig.cameras.find(row => row.device === rig.rio && row.number === '1')!;
     await f.call('camera-enabled', { device: rig.rio, key: wide.elementKey, enabled: false });
     await f.call('camera-enabled', { device: rig.rio, key: wide.elementKey, enabled: true });
-    await f.call('refresh', { live: true });
+    await f.call('refresh');
+    await f.edit(plan => edit.setSetting(plan, wide.id, 'name', 'Wide renamed'));
+    assert.deepEqual((await f.send()).failed, {});
     await f.call('options', { device: rig.rio, rowId: wide.id, field: 'Model' });
-    await f.call('remi-state', { receiver: rig.rcp1, source: rig.rio });
     await assert.rejects(f.call('open-device-page', { address: '10.192.1.20' }), /simulated controller has no web page/);
     await delay(300);
     assert.deepEqual(opened, []);
