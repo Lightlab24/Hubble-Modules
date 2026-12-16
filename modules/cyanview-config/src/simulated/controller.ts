@@ -34,8 +34,16 @@ export class SimulatedController {
   /** The path of every socket opened, in order: `/ws/ui` is a settings socket, `/ws` a read of the element list. */
   paths: string[] = [];
   failProperty = '';
+  /** How long each answer takes, so a test can watch a send. */
+  slowMs = 0;
   dropCreateReply = false;
+  /** LAN IPs that were made and have been given nothing yet. */
+  readonly unsavedLans = new Set<string>();
   dropDeleteReply = false;
+  /** Goes off the network on the nth write from now: `before` it is done, or after it with no answer. */
+  loseAt: { writes: number; before: boolean } | undefined;
+  /** Told when `loseAt` has taken it off, so a test can bring it back. */
+  onLost?: () => void;
   /** The controller says no to deleting a camera, as one that is busy with it does. */
   refuseCameraDeletes = false;
   wrongIdentity = false;
@@ -77,6 +85,12 @@ export class SimulatedController {
     this.unreachable = !reachable;
     if (!reachable) for (const socket of this.sockets) socket.terminate();
   }
+  /** Addresses as they were last saved. One that was written and never saved doesn't come back after a power loss. */
+  private savedAddresses = new Map<string, RecordValue>();
+  losePower() {
+    for (const [key, row] of this.savedAddresses) { if (this.config.IP[key]) this.config.IP[key] = structuredClone(row); }
+    this.setReachable(false);
+  }
   /** Whether one of this controller's addresses is this one. */
   answers(address: string | null) { return !this.unreachable && Object.values(object(this.config.IP)).some(row => object(row).IP === address); }
   /** A new settings socket from the module, at one of this controller's addresses. */
@@ -102,6 +116,15 @@ export class SimulatedController {
       if (message.type !== 'action_request') return;
       if (this.history) this.actions.push(structuredClone(message.request));
       this.onAction?.(structuredClone(message.request));
+      if (this.loseAt && --this.loseAt.writes <= 0) {
+        const { before } = this.loseAt;
+        this.loseAt = undefined;
+        if (!before) this.apply(message.request);
+        this.losePower(); this.changed?.(); this.onLost?.();
+        return;
+      }
+      // As RIO 33-156 did on Dec 16, 2026: deleting a LAN IP that was made and never saved is answered, and not reported.
+      const unreported = !!message.request.delete && this.unsavedLans.has(message.request.delete[0]);
       const result = this.apply(message.request);
       if (this.dropCreateReply && message.request.new) { this.dropCreateReply = false; this.broadcast(); this.changed?.(); return; }
       if (this.dropDeleteReply && message.request.delete) { this.dropDeleteReply = false; ws.terminate(); this.changed?.(); return; }
@@ -109,6 +132,7 @@ export class SimulatedController {
       const echo = message.request.update ? { update: { changes: message.request.update.changes, key: message.request.update.key } } : message.request;
       const reply = () => {
         if (ws.readyState === OPEN) ws.send(JSON.stringify({ type: 'action_reply', request: echo, payload: result }));
+        if (unreported) { this.changed?.(); return; }
         if (this.remiFleet) this.remiFleet.publish();
         else if (this.pushDelayMs) { const config = structuredClone(this.config); setTimeout(() => { for (const socket of this.sockets) if (socket.readyState === OPEN) socket.send(JSON.stringify({ type: 'config_data', payload: config })); }, this.pushDelayMs); }
         else this.broadcast();
@@ -116,6 +140,7 @@ export class SimulatedController {
       };
       if (this.holdAction && message.request[this.holdAction]) this.heldActionReplies.push(reply);
       else if (this.replyDelayProperty && message.request.update?.changes?.[this.replyDelayProperty] !== undefined) setTimeout(reply, this.replyDelayMs);
+      else if (this.slowMs) setTimeout(reply, this.slowMs);
       else reply();
     });
   }
@@ -179,13 +204,15 @@ export class SimulatedController {
     if (request.new) {
       const key = randomUUID().slice(0, 8);
       if (request.new[0] === 'CyElement.Camera') {
-        this.config.Camera[key] = { Number: '0', Name: '', Model: '', LensModel: '', LensParams: '', Interface: { device: 'SN', port: '*' } };
+        this.config.Camera[key] = { Number: '0', Name: '', Enabled: '1', Model: '', LensModel: '', LensParams: '', Interface: { device: 'SN', port: '*' } };
         this.endpoints.set('endpoint-' + randomUUID().slice(0, 8), key); this.lenses.set('lens-' + randomUUID().slice(0, 8), key);
-      } else if (request.new[0] === 'CyElement.LanIp') this.config.IP[key] = { IP: '', Interface: 'LAN1', mask: '16', Type: 'LAN', ReadOnly: false, NoDelete: false };
+      } else if (request.new[0] === 'CyElement.LanIp') this.config.IP[key] = { IP: '', Interface: 'LAN1', mask: '16', Type: 'LAN', ReadOnly: false, NoDelete: false }, this.unsavedLans.add(key);
       else return ['error', 'unsupported'];
       return ['ok', key];
     }
-    if (request.delete) { const key = request.delete[0], address = this.config.IP[key]?.IP; delete this.config.Camera[key]; delete this.config.IP[key]; this.links.delete(key); this.addressGone(address); return ['ok', key]; }
+    // As the test RIO answered on Dec 15, 2026: one element to a delete, and one that has gone isn't found.
+    if (request.delete && request.delete.length !== 1) return ['error', 'wrong request'];
+    if (request.delete) { const key = request.delete[0]; if (!this.config.Camera[key] && !this.config.IP[key] && !this.links.has(key)) return ['error', 'not found']; const address = this.config.IP[key]?.IP; delete this.config.Camera[key]; delete this.config.IP[key]; this.savedAddresses.delete(key); this.links.delete(key); this.addressGone(address); return ['ok', key]; }
     if (request.connect) {
       const [port, lens] = request.connect, camera = this.lenses.get(lens);
       if (!camera) return ['error', 'bad parameters'];
@@ -193,7 +220,7 @@ export class SimulatedController {
       const link = randomUUID().slice(0, 8); this.links.set(link, camera); return ['ok', link];
     }
     if (request.update) {
-      const { key, changes } = request.update;
+      const { key, changes } = request.update; this.unsavedLans.delete(key);
       if (this.failProperty && Object.hasOwn(changes, this.failProperty)) return ['error', 'bad parameters'];
       const camera = this.config.Camera[key];
       if (camera) for (const [field, value] of Object.entries(changes)) {
@@ -202,8 +229,8 @@ export class SimulatedController {
       }
       else if (this.endpoints.has(key)) { const target = this.config.Camera[this.endpoints.get(key)!]; for (const [field, value] of Object.entries(changes)) { if (field === 'content') target.Interface = { device: 'SN', port: value }; else target[({ ip: 'IP', port: 'Port', login: 'Login', password: 'Password' } as RecordValue)[field] ?? field] = value; } }
       else if (this.lenses.has(key)) { const target = this.config.Camera[this.lenses.get(key)!]; if (changes.model !== undefined) target.LensModel = changes.model === '' ? '' : this.lensChoices.find(([, id]) => id === changes.model)?.[0] ?? ''; if (changes.params !== undefined) target.LensParams = changes.params; }
-      else if (this.config.IP[key]) { const address = this.config.IP[key].IP; for (const [field, value] of Object.entries(changes)) this.config.IP[key][({ ip: 'IP', interface: 'Interface', dhcp: 'DHCP', dns: 'DNS1', dns2: 'DNS2', gateway: 'Gateway' } as RecordValue)[field] ?? field] = field === 'dhcp' ? value === 'yes' : value; if (this.config.IP[key].IP !== address) this.addressGone(address); }
-      else return ['error', 'unknown element'];
+      else if (this.config.IP[key]) { const address = this.config.IP[key].IP; for (const [field, value] of Object.entries(changes)) this.config.IP[key][({ ip: 'IP', interface: 'Interface', dhcp: 'DHCP', dns: 'DNS1', dns2: 'DNS2', gateway: 'Gateway' } as RecordValue)[field] ?? field] = field === 'dhcp' ? value === 'yes' : value; if (changes.where === 'etc') { delete this.config.IP[key].where; this.savedAddresses.set(key, structuredClone(this.config.IP[key])); } if (this.config.IP[key].IP !== address) this.addressGone(address); }
+      else return ['error', 'not found'];
       return ['ok', key];
     }
     return ['error', 'unsupported'];

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { FakeController, fixture, planFor } from './helpers.js';
 import { ConfigurationOperations } from '../src/operations.js';
 import { baseRow, normalizeSnapshot } from '../src/normalize.js';
+import * as edit from '../src/plan/edits.js';
 import type { RecordValue } from '../src/model.js';
 
 // An RCP as Cyanview lists it: its base address ReadOnly and NoDelete, its WAN NoDelete only, and the LAN
@@ -44,8 +45,8 @@ test('the base address is the serial’s own, never a WAN or a LAN address that 
 test('a LAN address inside 10.192 can be replaced like any other, while the base stays protected', async () => {
   const fake = rcp(); fake.config.IP.old.IP = '10.192.200.5'; await fake.start(); const f = fixture();
   try {
-    const plan = planFor(fake); await f.repository.write(null, plan, f.signal);
-    const operations = new ConfigurationOperations(f.repository, fake.client);
+    const plan = planFor(fake); await f.oldRepository.write(null, plan, f.signal);
+    const operations = new ConfigurationOperations(f.oldRepository, fake.client);
     const old = plan.lans.find(row => row.elementKey === 'old')!;
     const result = await operations.run({ kind: 'lan', item: { ...old, operation: 'Replace', planned: '10.20.101.201/16' }, fields: ['planned'] }, f.signal);
     assert.equal(result.verified, true);
@@ -62,8 +63,8 @@ test('A clear deletes every LAN address and leaves the WAN Static with nothing s
     const plan = planFor(fake);
     // Hubble reached it by its LAN address, which is one of those going.
     plan.devices[0]!.address = '10.20.101.200';
-    await f.repository.write(null, plan, f.signal);
-    const operations = new ConfigurationOperations(f.repository, fake.client), steps: string[] = [];
+    await f.oldRepository.write(null, plan, f.signal);
+    const operations = new ConfigurationOperations(f.oldRepository, fake.client), steps: string[] = [];
     fake.origins.length = 0;
     const result = await operations.clearNetwork({ device: plan.devices[0]!.id }, f.signal, (_id, done, total) => steps.push(done + '/' + total));
     assert.equal(result.deleted, 3);
@@ -79,7 +80,7 @@ test('A clear deletes every LAN address and leaves the WAN Static with nothing s
     assert.equal(fake.config.IP.wan.DNS1, '');
     assert.deepEqual(fake.actions.filter(action => action.delete).map(action => action.delete[0]).sort(), ['old', 'second', 'third']);
 
-    const saved = (await f.repository.read(f.signal)).plan;
+    const saved = (await f.oldRepository.read(f.signal)).plan;
     assert.deepEqual(saved.lans.map(row => row.elementKey).sort(), ['protected', 'wan']);
     assert.equal(saved.lans.find(row => row.elementKey === 'wan')!.current, '');
     assert.equal(saved.devices[0]!.address, '10.192.1.10');
@@ -100,10 +101,10 @@ test('A clear deletes every LAN address and leaves the WAN Static with nothing s
 test('A clear takes a Gateway’s LAN addresses and WAN the same way, over its base address', async () => {
   const fake = rcp(); fake.config.Product = { Serial: 'CY-GATEWAY-1-10', Name: 'GATEWAY', MaxCam: 'unlimited' }; await fake.start(); const f = fixture();
   try {
-    const plan = planFor(fake); await f.repository.write(null, plan, f.signal);
+    const plan = planFor(fake); await f.oldRepository.write(null, plan, f.signal);
     assert.equal(plan.devices[0]!.kind, 'Gateway');
     fake.origins.length = 0;
-    const result = await new ConfigurationOperations(f.repository, fake.client).clearNetwork({ device: plan.devices[0]!.id }, f.signal);
+    const result = await new ConfigurationOperations(f.oldRepository, fake.client).clearNetwork({ device: plan.devices[0]!.id }, f.signal);
     assert.equal(result.deleted, 3);
     assert.equal(result.wan, true);
     assert.ok(fake.origins.length && fake.origins.every(origin => origin === 'http://10.192.1.10'), 'everything went over the base address: ' + fake.origins.join());
@@ -114,8 +115,8 @@ test('A clear takes a Gateway’s LAN addresses and WAN the same way, over its b
 test('a WAN on DHCP is only switched off, and each part of a clear can be left out', async () => {
   const fake = rcp({ DHCP: true, IP: '', mask: '' }); await fake.start(); const f = fixture();
   try {
-    const plan = planFor(fake); await f.repository.write(null, plan, f.signal);
-    const operations = new ConfigurationOperations(f.repository, fake.client);
+    const plan = planFor(fake); await f.oldRepository.write(null, plan, f.signal);
+    const operations = new ConfigurationOperations(f.oldRepository, fake.client);
     await operations.clearNetwork({ device: plan.devices[0]!.id, lans: false }, f.signal);
     assert.deepEqual(fake.actions, [{ update: { changes: { dhcp: 'no' }, key: 'wan' } }]);
     assert.equal(Object.keys(fake.config.IP).length, 5, 'no LAN address was deleted');
@@ -131,14 +132,14 @@ test('A clear changes nothing on a RIO, or on an RCP whose base address doesn’
   const quiet = rcp(); quiet.config.IP.protected.IP = '10.192.9.9'; await quiet.start();
   const f = fixture();
   try {
-    const rioPlan = planFor(rio); await f.repository.write(null, rioPlan, f.signal);
-    await assert.rejects(() => new ConfigurationOperations(f.repository, rio.client).clearNetwork({ device: rioPlan.devices[0]!.id }, f.signal), /Only RCPs and Gateways are cleared/);
+    const rioPlan = planFor(rio); await f.oldRepository.write(null, rioPlan, f.signal);
+    await assert.rejects(() => new ConfigurationOperations(f.oldRepository, rio.client).clearNetwork({ device: rioPlan.devices[0]!.id }, f.signal), /Only RCPs and Gateways are cleared/);
     assert.equal(rio.actions.length, 0);
 
     // CY-RCP-1-10's own address is 10.192.1.10, which this one doesn't answer on.
     const quietPlan = planFor(quiet); quietPlan.devices[0]!.address = '10.20.101.200';
-    await f.repository.write((await f.repository.read(f.signal)).revision, quietPlan, f.signal);
-    await assert.rejects(() => new ConfigurationOperations(f.repository, quiet.client).clearNetwork({ device: quietPlan.devices[0]!.id }, f.signal), /didn’t answer on its base address 10\.192\.1\.10/);
+    await f.oldRepository.write((await f.oldRepository.read(f.signal)).revision, quietPlan, f.signal);
+    await assert.rejects(() => new ConfigurationOperations(f.oldRepository, quiet.client).clearNetwork({ device: quietPlan.devices[0]!.id }, f.signal), /didn’t answer on its base address 10\.192\.1\.10/);
     assert.equal(quiet.actions.length, 0);
     assert.equal(Object.keys(quiet.config.IP).length, 5);
   } finally { await f.instance.dispose(); await rio.close(); await quiet.close(); }
@@ -147,8 +148,8 @@ test('A clear changes nothing on a RIO, or on an RCP whose base address doesn’
 test('a clear waits for a send already working on the same RCP', async () => {
   const fake = rcp(); await fake.start(); const f = fixture();
   try {
-    const plan = planFor(fake); await f.repository.write(null, plan, f.signal);
-    const operations = new ConfigurationOperations(f.repository, fake.client), order: string[] = [];
+    const plan = planFor(fake); await f.oldRepository.write(null, plan, f.signal);
+    const operations = new ConfigurationOperations(f.oldRepository, fake.client), order: string[] = [];
     fake.onAction = request => order.push(request.delete ? 'delete' : request.new ? 'new' : 'update');
     const added = { id: 'added', device: plan.devices[0]!.id, type: 'LAN', iface: 'LAN1', current: '', planned: '10.20.101.250/16', operation: 'Add', pending: true };
     const sending = operations.run({ kind: 'lan', item: added, fields: ['planned'] }, f.signal);
@@ -160,16 +161,28 @@ test('a clear waits for a send already working on the same RCP', async () => {
   } finally { await f.instance.dispose(); await fake.close(); }
 });
 
-test('the page hears how far a clear has got, and the command saves what it cleared', async () => {
+test('clearing an RCP takes its cameras and every LAN IP but the one it is to have, leaves its WAN alone, and is saved', async () => {
   const fake = rcp(); await fake.start();
+  fake.addCamera('one', { Number: '1', Name: 'One', Model: 'Sony - Venice-IP', IP: '10.20.100.101', Port: '80', Login: '', Password: '' });
   const f = fixture({}, { client: fake.client }); await f.instance.start();
   try {
-    const plan = planFor(fake); await f.call('save-plan', { revision: null, plan });
-    const id = plan.devices[0]!.id, result = await f.call('clear-network', { device: id, lans: true, wan: true });
-    assert.equal(result.deleted, 3);
-    const steps = f.states.map((state: any) => state.values?.networkClears?.[id]).filter(Boolean).map((step: RecordValue) => step.done + '/' + step.total);
-    assert.deepEqual([...new Set(steps)], ['0/4', '1/4', '2/4', '3/4', '4/4']);
-    assert.deepEqual((f.states.at(-1) as any).values.networkClears, {}, 'nothing is left showing once it is done');
-    assert.deepEqual(Object.keys(fake.config.IP).sort(), ['protected', 'wan']);
+    const plan = planFor(fake); plan.devices[0]!.number = 1; await f.call('save-plan', { revision: null, plan });
+    const id = plan.devices[0]!.id, wan = structuredClone(fake.config.IP.wan);
+    await f.edit(show => edit.clearController(show, id));
+    fake.origins.length = 0;
+    const sent = await f.send();
+    assert.deepEqual(sent.failed, {});
+    assert.ok(f.states.some((state: any) => state.values?.send?.controllers?.[id]?.active), 'The page hears what it is doing');
+    assert.ok(fake.origins.length && fake.origins.every(origin => origin === 'http://10.192.1.10'), 'everything went over the base address: ' + fake.origins.join());
+    assert.deepEqual(fake.config.Camera, {});
+    assert.deepEqual(Object.values(fake.config.IP as RecordValue).filter(row => row.Type === 'LAN').map(row => row.IP + '/' + row.mask), ['10.20.101.201/16']);
+    assert.deepEqual(fake.config.IP.protected, { IP: '10.192.1.10', Interface: 'LAN1', Type: 'Local', mask: '16', ReadOnly: true, NoDelete: true });
+    assert.deepEqual(fake.config.IP.wan, wan);
+    assert.equal(sent.plan.controllers[0]!.clearFirst, undefined);
+    assert.deepEqual(sent.plan.controllers[0]!.confirmed!.lans.map(row => row.address), ['10.20.101.201/16']);
+    // A second send finds nothing to do and writes nothing.
+    fake.actions.length = 0;
+    await f.send();
+    assert.equal(fake.actions.length, 0);
   } finally { await f.instance.dispose(); await fake.close(); }
 });

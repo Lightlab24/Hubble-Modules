@@ -1,6 +1,7 @@
 import { CyanviewClient } from './transport.js';
-import { ConfigurationOperations, lentSocket, ownSocket, type ClientFactory, type HeldControllers } from './operations.js';
-import { PlanRepository } from './repository.js';
+import { lentSocket, ownSocket, type ClientFactory, type HeldControllers } from './operations.js';
+import type { ShowRepository } from './plan/repository.js';
+import type { PlanRepository } from './repository.js';
 import { Discovery, type DiscoveryMethod, type DiscoveryOptions } from './discovery.js';
 import { normalizeSnapshot, optionEntries } from './normalize.js';
 import { baseFromSerial, object, savedDeviceAddresses, validIp, type Plan, type RecordValue } from './model.js';
@@ -14,8 +15,9 @@ import { LiveConfig, type ConfigObserver, type LiveConfigOptions } from './live-
 import type { OpenDevicePage, RevealFile } from './open-page.js';
 import type { CaptureServiceOptions } from './support-capture/service.js';
 import type { FirmwareReach } from './firmware.js';
+import type { SendTiming } from './send/run.js';
 
-export type ServiceOptions = { client?: ClientFactory; reachable?: (address: string, signal: AbortSignal) => Promise<boolean>; discovery?: DiscoveryOptions; neighbors?: (signal: AbortSignal) => Promise<string[]>; control?: ControlOptions;
+export type ServiceOptions = { /** Waits while sending, which a test shortens. */ sending?: Partial<SendTiming>; client?: ClientFactory; reachable?: (address: string, signal: AbortSignal) => Promise<boolean>; discovery?: DiscoveryOptions; neighbors?: (signal: AbortSignal) => Promise<string[]>; control?: ControlOptions;
   /** Each managed controller's held settings socket. False holds none, for tests that count sockets. */
   liveConfig?: LiveConfigOptions | false;
   cameraEnabled?: CameraEnabledOptions;
@@ -35,9 +37,7 @@ export { baseFromSerial };
 const safeDevice = (device: RecordValue) => Object.fromEntries(['id', 'serial', 'name', 'kind', 'base', 'alias', 'address', 'online', 'lastSeen', 'addresses', 'capacity'].filter(key => device[key] !== undefined).map(key => [key, device[key]]));
 export class CyanviewService {
   private client: ClientFactory;
-  private operations: ConfigurationOperations;
   /** Told each camera created on a controller, once it is verified there. */
-  set onCameraCreated(listener: ((id: string) => void) | undefined) { this.operations.onCameraCreated = listener; }
   readonly remi: RemiOperations;
   // Bumped when a controller is removed, so a read already under way can't bring it back.
   private generations = new Map<string, number>();
@@ -74,10 +74,10 @@ export class CyanviewService {
     watched: device => !!this.live?.watching(String(device.id)),
     down: device => !!this.live?.watching(String(device.id)) && !this.live.connection(String(device.id)) && this.mqttDown(String(device.id)),
   };
-  constructor(private repository: PlanRepository, private choiceCatalogs: ChoiceCatalogs, private publish: (values: RecordValue) => void, private lifetime: AbortSignal, private options: ServiceOptions = {}) {
+  constructor(private repository: ShowRepository, private choiceCatalogs: ChoiceCatalogs, private publish: (values: RecordValue) => void, private lifetime: AbortSignal, private options: ServiceOptions = {}) {
     this.client = options.client ?? (address => new CyanviewClient(address));
-    this.remi = new RemiOperations(repository, this.client, this.held, options.lookReachMs);
-    this.operations = new ConfigurationOperations(repository, this.client, this.remi, this.held);
+    // It only reads here: finding a camera's copies, for Camera Enabled, and what a copy comes from.
+    this.remi = new RemiOperations(repository as unknown as PlanRepository, this.client, this.held, options.lookReachMs);
     if (options.liveConfig !== false) this.live = new LiveConfig(this.client, () => this.emit(), options.liveConfig);
     this.discovery = new Discovery(async (address, signal) => {
       const snapshot = await this.snapshot(address, signal, false);
@@ -102,6 +102,8 @@ export class CyanviewService {
     });
   }
   state() { return { observations: this.observations, discovery: this.discovery.progress, lookupResults: [...this.lookups.values()], configChanges: this.live?.state() ?? null, networkClears: Object.fromEntries(this.networkClears) }; }
+  /** Told what a controller said whenever one is read. */
+  onRead?: (device: string, config: RecordValue) => void;
   /** Says whether a controller's MQTT link is down, which with no settings socket either means it isn't answering at all. */
   followMqtt(down: (id: string) => boolean) { this.mqttDown = down; }
   /** Keeps a settings socket open on each managed controller, so a change made anywhere shows up without Refresh all. */
@@ -142,7 +144,7 @@ export class CyanviewService {
       // The questions above wait their turn on the socket, behind a send that is using it. If the controller
       // reported a change meanwhile, what was read at the start is already old, so it is read again: what
       // goes back is what the controller has now.
-      if (client.config === config || attempt === 2) return snapshot;
+      if (client.config === config || attempt === 2) { this.onRead?.(String(snapshot.device.id), config); return snapshot; }
     }
   }
   private noteNeighbours(config: RecordValue) {
@@ -277,14 +279,6 @@ export class CyanviewService {
     } finally { client.close(); }
     const saved = await this.choiceCatalogs.save(field, catalog.key, catalog.entries, signal).catch(() => false);
     return { ...catalog, saved };
-  }
-  send(input: RecordValue, signal: AbortSignal) { return this.operations.run(input, signal); }
-  /** Clearing a box: deletes an RCP's LAN addresses and leaves its WAN Static with nothing set, reporting each one as it goes. */
-  async clearNetwork(input: RecordValue, signal: AbortSignal) {
-    const id = String(input.device ?? '');
-    try {
-      return await this.operations.clearNetwork(input, signal, (device, done, total) => { this.networkClears.set(device, { done, total }); this.emit(); });
-    } finally { this.networkClears.delete(id); this.emit(); }
   }
   dispose() { this.stopped = true; this.discovery.dispose(); this.live?.dispose(); }
 }

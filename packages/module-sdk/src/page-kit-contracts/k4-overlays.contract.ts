@@ -240,6 +240,17 @@ export interface MenuItem {
   readonly checked?: boolean | undefined
   /** Quiet words at the trailing edge: a shortcut or a value. */
   readonly note?: string | undefined
+  /**
+   * How what the item names is doing, such as a device that is online
+   * (`module-choice-status-v1`). Hubble draws a dot in the tone before the label, and the text
+   * at the trailing edge, after the note, unless the tone is healthy.
+   */
+  readonly status?:
+    | {
+        readonly tone: 'healthy' | 'attention' | 'failure' | 'off' | 'simulated'
+        readonly text: string
+      }
+    | undefined
   /** Why the item cannot be chosen now. It stays reachable and the reason is its note. */
   readonly disabledReason?: string | undefined
   /**

@@ -6,10 +6,18 @@ import { PresentationLedger } from './presentation-ledger.js';
 import { lensConnectionShown, lensConnectionTarget, lensConnectionValue, portLabel } from './lens-connection.js';
 import { nextSetupGuideProgress, parseSetupGuideProgress, setupGuideStartsItself, setupGuideSteps } from './setup-guide-model.js';
 import { addressPatternProblem, deviceKinds, deviceNumber, fillAddress, fillName, firstNumberIn, highestNumber, initialDefaults, numberFromName, validateDefaults } from './defaults-model.js';
-import { same as samePlanValue } from './plan-merge.js';
+import { mergeShows, samePlans } from './plan/merge.js';
+import { emptyShow } from './plan/types.js';
+import { camerasOn, hostOf, hubbleAddress, lanOf, nameOf as showName, numberOf as controllerNumber, shortSerial, spoken as spokenName } from './plan/derive.js';
+import { addController, addRcp, adoptCamera, assign as assignCamera, clearController, deleteCamera as deletePlanCamera, dropLan, EditRefused, keepSheetValues, noLan, numberController, remembered, removeController, renameController, replace as replaceController, restoreToController, setAddresses, setAutoMaster, setCameraLan, setCopy, setExtraLans, setLan, setMaster as setPlanMaster, setType, setWan, share as shareController, swap as swapControllers, swapNumbers, take as takeController, unassign as unassignCamera, useControllerValues, useSpare } from './plan/edits.js';
+import { cameraDifference } from './plan/status.js';
+import { holds, limitOf, typedTwice } from './plan/problems.js';
+import { interrupts, only as scopeOf } from './send/steps.js';
+import { baseFromSerial } from './model.js';
+import { addressHolder, cameraNotSent, cameraRows, cancelled as cancelledChange, changeGroups, controllerChoices as planControllerChoices, controllerText, deviceRows as planDeviceRows, kept as keptRows, lanText, list as listWords, many as countOf, needsController, remiCell, remiColumns as remiReceivers, portText, settingWord, syncText, typeLabels } from './page/rows.js';
 import { windowParts, windowPartOfTab, windowPartTabs } from './window-parts.js';
 import { confirm as hubbleConfirm, mountMeter as hubbleMeter, mountSegmented as hubbleSegmented, mountStepper as hubbleStepper, mountSwitch as hubbleSwitch, showToast as hubbleToast } from '@hubble/module-sdk/controls';
-import { mountDialog, mountMenu, mountPopover, mountSidePanel, sheetChoicesValue, sheetChosenValues } from '@hubble/module-sdk/page-kit';
+import { mountDialog, mountMenu, mountPopover, mountSidePanel, promptForm, sheetChoicesValue, sheetChosenValues } from '@hubble/module-sdk/page-kit';
 import { mountSlider as hubbleSlider } from '@hubble/module-sdk/slider-controls';
 import { SECTIONS as PANEL_SECTIONS, SETTINGS as PANEL_SETTINGS, SETTING_BY_ID as PANEL_SETTING_BY_ID, choicesFor as panelChoicesFor, copyPlan as panelCopyPlan, encodeValue as panelEncodeValue, firmwareFamily as panelFirmwareFamily, presetPlan as panelPresetPlan, presetValues as panelPresetValues, readSetting as panelReadSetting, unreportedKey as panelUnreportedKey } from './panel-settings/model.js';
 import { stopReasonText as captureStopReasonText } from './support-capture/protocol.js';
@@ -30,34 +38,12 @@ prepareSpreadsheetRuntime();
   const icons=()=>{if(globalThis.lucide)globalThis.lucide.createIcons({attrs:{width:15,height:15}});};
   const ui={density:'Comfortable',networkAdvanced:false,cameraCredentials:true,lensColumns:true,cameraCore:true,serials:false,sendMode:'Manual'};
   const lensModels=['None','DC Motors','B4 Generic','B4 Fuji','Canon Remote','Cyan Motors','Tilta - Nucleus-M','Tilta - Nucleus-M II','Tilta - Nano-II','ARRI - cforce','DJI - Ronin CAN','cmotion cGate'];
-  const devices = [
-    { id:'rcp1', name:'RCP 01', kind:'RCP', serial:'CY-RCP-10-54', base:'10.192.10.54', alias:'10.20.101.200', online:true },
-    { id:'rcp2', name:'RCP 02', kind:'RCP', serial:'CY-RCP-10-55', base:'10.192.10.55', alias:'', online:true },
-    { id:'rio1', name:'RIO 01', kind:'RIO', serial:'CY-RIO-54-19', base:'10.192.54.19', alias:'10.20.100.13', online:true },
-    { id:'rio2', name:'RIO 02', kind:'RIO', serial:'CY-RIO-90-153', base:'10.192.90.153', alias:'10.20.101.108', online:true },
-    { id:'rio3', name:'RIO 03', kind:'RIO', serial:'CY-RIO-24-87', base:'10.192.24.87', alias:'10.20.101.110', online:false },
-  ];
-  let lans = [
-    { id:'lan1', device:'rcp1', type:'LAN', iface:'LAN1', current:'10.20.101.200/16', planned:'10.20.101.200/16', operation:'Keep', result:'In sync', dhcp:false, gateway:'', dns1:'', dns2:'' },
-    { id:'lan2', device:'rcp2', type:'LAN', iface:'LAN1', current:'', planned:'10.20.101.201/16', operation:'Add', result:'Pending', dhcp:false, gateway:'', dns1:'', dns2:'' },
-    { id:'lan3', device:'rio1', type:'LAN', iface:'LAN1', current:'10.20.100.13/16', planned:'10.20.101.106/16', operation:'Replace', result:'Pending', dhcp:false, gateway:'', dns1:'', dns2:'' },
-    { id:'lan4', device:'rio2', type:'LAN', iface:'LAN1', current:'10.20.101.108/16', planned:'10.20.101.108/16', operation:'Keep', result:'In sync', dhcp:false, gateway:'', dns1:'', dns2:'' },
-    { id:'lan5', device:'rio3', type:'LAN', iface:'LAN1', current:'10.20.101.110/16', planned:'10.20.101.110/16', operation:'Keep', result:'Last seen', dhcp:false, gateway:'', dns1:'', dns2:'' },
-    { id:'wan1', device:'rio2', type:'WAN', iface:'LAN1', current:'DHCP', planned:'DHCP', operation:'Keep', result:'In sync', dhcp:true, gateway:'', dns1:'', dns2:'' },
-  ];
-  let cameras = [
-    { id:'cam1', device:'rcp1', number:'1', name:'Venice 2 — tight', model:'Venice-IP', ip:'10.20.100.101', lens:'B4 Generic', lensPort:'RIO 01 : 1', online:true, pending:false, result:'In sync', port:'80', login:'admin', password:'demo' },
-    { id:'cam2', device:'rcp1', number:'2', name:'Venice 2 — wide', model:'Venice-IP', ip:'10.20.100.102', lens:'B4 Generic', lensPort:'RIO 01 : 2', online:true, pending:true, result:'Pending', port:'80', login:'admin', password:'demo' },
-    { id:'cam3', device:'rcp1', number:'3', name:'Venice 2 — handheld', model:'Venice-IP', ip:'10.20.100.103', lens:'None', lensPort:'None', online:true, pending:false, result:'In sync', port:'80', login:'admin', password:'demo' },
-    { id:'cam4', device:'rcp2', number:'1', name:'Venice 2 — tight', model:'Venice-IP', ip:'10.20.100.101', lens:'None', lensPort:'None', online:true, pending:false, result:'In sync', port:'80', login:'admin', password:'demo' },
-    { id:'cam5', device:'rcp2', number:'2', name:'Venice 2 — wide', model:'Venice-IP', ip:'10.20.100.102', lens:'None', lensPort:'None', online:true, pending:false, result:'In sync', port:'80', login:'admin', password:'demo' },
-    { id:'cam6', device:'rio1', number:'11', name:'FX3 — remote', model:'Alpha-USB', ip:'', lens:'B4 Generic', lensPort:'RIO 01 : 1', online:false, pending:false, result:'In sync', port:'', login:'', password:'' },
-    { id:'cam7', device:'rio2', number:'9', name:'FX3 — lens test', model:'Alpha-USB', ip:'', lens:'B4 Generic', lensPort:'RIO 02 : 1', online:false, pending:false, result:'In sync', port:'', login:'', password:'' },
-    { id:'cam8', device:'rcp1', number:'4', name:'Venice 2 — reverse', model:'Venice-IP', ip:'10.20.100.104', lens:'None', lensPort:'None', online:true, pending:false, result:'In sync', port:'80', login:'admin', password:'demo' },
-  ];
+  // The controllers and cameras as the sheets draw them, from the plan (ui-plan.js).
+  const devices = [];
+  let lans = [], cameras = [];
 
   let tab='cameras',results=[],scanTimer=null,reviewItems=[];
-  const openControllers=new Set(['rcp1']);
+  const openControllers=new Set();
   let deviceOrder=devices.map(d=>d.id),draggedDevice=null;
   const orderedDevices=()=>[...deviceOrder.map(id=>devices.find(d=>d.id===id)).filter(Boolean),...devices.filter(d=>!deviceOrder.includes(d.id))];
   const selectedResults=new Set();
@@ -121,7 +107,7 @@ prepareSpreadsheetRuntime();
   }
   let lastSavedPrivateContent='';
   function remember(){
-    try{const snapshot={modelContent:{activeTab:tab,layout:'Fleet LAN sheet',cameraOrganization:'Expandable spreadsheet per RCP/RIO',sendMode:ui.sendMode,sendModeScope:'Camera/lens and LAN',density:ui.density,lensColumns:ui.lensColumns,deviceOrder:orderedDevices().slice(0,16).map(d=>d.name),lensPresentation:'Inline Iris, Zoom and Focus column groups',axisGroups:axisGroups('rcp1'),reordering:'Drag handles with Alt+Up/Down keyboard support',columnVisibility:'Individual column checkboxes per sheet',hiddenCameraColumns:[...hiddenCameraColumns('rcp1')],hiddenLanColumns:[...hiddenLanColumns],remiSharing:'Managed camera sources'},privateContent:{revision:6,hiddenCameraColumnsByDevice:Object.fromEntries(Object.entries(hiddenCameraColumnsByDevice).map(([id,fields])=>[id,[...fields]])),hiddenLanColumns:[...hiddenLanColumns],tab,ui:{...ui},axisGroupsByDevice:JSON.parse(JSON.stringify(axisGroupsByDevice)),deviceOrder:orderedDevices().map(d=>d.id),openControllers:[...openControllers],cameraSortByDevice:JSON.parse(JSON.stringify(cameraSortByDevice)),cameraLayouts:saveCameraLayouts(),cameraSheetsByDevice:saveCameraSheets(),remiDrafts:saveRemiDrafts(),remiView:saveRemiView(),scanRange:$('scan-range').value,deviceFilter:$('device-filter').value}};lastSavedPrivateContent=JSON.stringify(snapshot.privateContent);if(capturingUiState)return snapshot;if(moduleBridge){return persistPlan(snapshot);}const p=window.openai?.setWidgetState?.(snapshot);if(p?.catch)p.catch(()=>{});}catch{}
+    try{const snapshot={modelContent:{activeTab:tab,layout:'Fleet LAN sheet',cameraOrganization:'Expandable spreadsheet per RCP/RIO',sendMode:ui.sendMode,sendModeScope:'Camera/lens and LAN',density:ui.density,lensColumns:ui.lensColumns,deviceOrder:orderedDevices().slice(0,16).map(d=>d.name),lensPresentation:'Inline Iris, Zoom and Focus column groups',reordering:'Drag handles with Alt+Up/Down keyboard support',columnVisibility:'Individual column checkboxes per sheet',hiddenCameraColumns:[...hiddenCameraColumns('rcp1')],hiddenLanColumns:[...hiddenLanColumns],remiSharing:'Managed camera sources'},privateContent:{revision:6,hiddenCameraColumnsByDevice:Object.fromEntries(Object.entries(hiddenCameraColumnsByDevice).map(([id,fields])=>[id,[...fields]])),hiddenLanColumns:[...hiddenLanColumns],tab,ui:{...ui},axisGroupsByDevice:JSON.parse(JSON.stringify(axisGroupsByDevice)),deviceOrder:orderedDevices().map(d=>d.id),openControllers:[...openControllers],cameraSortByDevice:JSON.parse(JSON.stringify(cameraSortByDevice)),cameraLayouts:saveCameraLayouts(),cameraSheetsByDevice:saveCameraSheets(),remiDrafts:saveRemiDrafts(),remiView:saveRemiView(),scanRange:$('scan-range').value,deviceFilter:$('device-filter').value}};lastSavedPrivateContent=JSON.stringify(snapshot.privateContent);if(capturingUiState)return snapshot;if(moduleBridge){return persistPlan(snapshot);}const p=window.openai?.setWidgetState?.(snapshot);if(p?.catch)p.catch(()=>{});}catch{}
   }
   function syncFilter(){const select=$('device-filter'),old=select.value;select.innerHTML='<option value="all">All devices</option>'+options(orderedDevices().map(d=>({id:d.id,label:d.name+' · '+d.serial})),old);select.value=devices.some(d=>d.id===old)?old:'all';}
   function syncOrganization(){
@@ -155,14 +141,11 @@ prepareSpreadsheetRuntime();
     // What the header's status says: how many of the controllers answer. The dot is green only when every one does;
     // none at all is off, not healthy.
     const online=devices.filter(d=>d.online).length,live=$('live-summary');
-    setText(live,online+' of '+devices.length+(devices.length===1?' device online':' devices online')+uncheckedCount(devices,' · '));
+    setText(live,devices.length?online+' of '+devices.length+' online':'No controllers');
     setAttr(live,'data-tone',!devices.length?'off':online===devices.length?'healthy':'attention');
     // The installed module's look (owner decision 15): grey words, and a still dot in the tone's colour. Hubble's status
     // colours attention's words amber; its dot is still when healthy, breathing only while busy (decision 31).
     setAttr(live,'data-hubble-own',"The controllers' count keeps the installed module's look (owner decision 15): grey words, and a still dot in the state's colour");
-    const waiting=inFlight?inFlight+' sending · '+Math.max(0,nl+nc-inFlight)+' not sent':nl+nc?(nl+nc)+((nl+nc)===1?' change':' changes')+' not sent':'All changes verified';
-    setText($('pending-summary'),waiting);
-    setAttr($('pending-summary'),'data-tone',nl+nc?'attention':null);
     setText($('saved-label'),(moduleBridge?.preview||!moduleBridge?'Sample data · ':persistence==='saving'?'Saving… · ':persistence==='failed'?'Changes not saved · ':persistence==='draft'?'Unsaved edits · ':moduleBridge.simulated?'Simulated · ':'Workspace saved · ')+ui.sendMode);
     setAttr($('saved-label'),'data-tone',persistence==='failed'?'failure':null);
     action('add-lan').disabled=!devices.length;
@@ -182,7 +165,7 @@ prepareSpreadsheetRuntime();
   function setSendMode(mode){if(ui.sendMode===mode)return;ui.sendMode=mode;syncSummary();remember();}
   void hubbleSegmented({root:root.querySelector('[data-slot="send-mode"]'),label:'Send mode',layout:'inline',getState:()=>({value:ui.sendMode,options:[{value:'Manual',label:'Manual'},{value:'Auto send',label:'Auto send'}]}),onValueChange:setSendMode}).then(mounted=>{sendModeControl=mounted;});
   function paintItem(item){
-    root.querySelectorAll('[data-sync-id="'+item.id+'"]').forEach(el=>el.innerHTML=resultMark(syncResult(item)));
+    paintSync();
     // A camera has a row on each sheet it shows on: the Cameras sheet and, under Devices › By controller, its
     // controller's own sheet. Each is marked.
     for(const row of root.querySelectorAll('tr[data-id="'+item.id+'"]')){
@@ -257,11 +240,11 @@ prepareSpreadsheetRuntime();
   }
   // # is wide enough for Hubble's heading with its sort arrow, and Priority for its heading's All Camera | Post switch.
   function cameraGrid(rows,deviceId){rows=sortCameraRows(rows,deviceId);
-    let columns=[{id:'row',label:'',width:26,frozen:0},{id:'number',label:'#',width:52,frozen:50},{id:'name',label:'Camera name',width:160,frozen:78}];
-    columns.push({id:'model',label:'Camera model',width:120},{id:'ip',label:'Camera IP / interface',width:142});
-    columns.push({id:'port',label:'Port',width:55},{id:'login',label:'Username',width:88},{id:'password',label:'Password',width:96});
+    let columns=[{id:'row',label:'',width:26,frozen:0},{id:'number',label:'#',width:52,frozen:50},{id:'name',label:'Name',width:deviceId===cameraSetupSheet?136:160,frozen:78}];
+    columns.push({id:'model',label:'Model',width:deviceId===cameraSetupSheet?104:120},{id:'ip',label:'Camera IP',width:deviceId===cameraSetupSheet?122:142});
+    columns.push({id:'port',label:'Port',width:68},{id:'login',label:'Username',width:102},{id:'password',label:'Password',width:104});
     // Camera Control Enabled is on no sheet (asked Dec 11 and 15, 2026): the setting is kept, unseen.
-    columns.push({id:'control',label:'Control',width:104},{id:'cameraEnabled',label:'Camera Enabled',width:236},{id:'priority',label:'Priority',width:250},{id:'recording',label:'Recording',width:96},{id:'cameraStatus',label:'Recording status',width:200});
+    columns.push({id:'control',label:'Camera',width:104},{id:'cameraEnabled',label:'Camera Enabled',width:236},{id:'priority',label:'Priority',width:250},{id:'recording',label:'Recording',width:96},{id:'cameraStatus',label:'Recording status',width:200});
     columns.push({id:'lens',label:'Lens model',width:126},{id:'connection',label:'Lens connection',width:116});
     for (const axis of ['iris', 'zoom', 'focus']) {
       columns.push(...cameraAxisColumns(deviceId, axis));
@@ -269,12 +252,12 @@ prepareSpreadsheetRuntime();
     // The Source or Master RCP goes after the settings people paste as a block, and the frozen
     // columns keep the delete button on screen however far the sheet scrolls.
     if (deviceId !== allCamerasSheet) {
-      columns.splice(columns.findIndex(column => column.id === 'password') + 1, 0, ...(deviceId === cameraSetupSheet ? [{ id: 'sourceType', label: 'Type', width: 96 }, { id: 'source', label: 'Device', width: 190 }] : [{ id: 'remiMaster', label: 'Master RCP', width: 130 }]));
-      columns.splice(columns.findIndex(column => column.id === 'name') + 1, 0, { id: 'remove', label: '', width: 58, tool: true, frozen: 0 });
+      columns.splice(columns.findIndex(column => column.id === 'password') + 1, 0, ...(deviceId === cameraSetupSheet ? [{ id: 'sourceType', label: 'Type', width: 84 }, { id: 'source', label: 'Controller', width: 190 }, { id: 'lan', label: 'LAN IP', width: 124 }] : [{ id: 'remiMaster', label: 'Master RCP', width: 130 }]));
+      if (deviceId !== cameraSetupSheet) columns.splice(columns.findIndex(column => column.id === 'name') + 1, 0, { id: 'remove', label: '', width: 58, tool: true, frozen: 0 });
     }
-    columns.push({ id: 'sync', label: 'Sync', width: 70 });
-    if (deviceId === allCamerasSheet) columns = arrangeAllCameraColumns(columns);
-    if (deviceId === cameraSetupSheet) columns = arrangeSetupColumns(columns);
+    columns.push({ id: 'sync', label: 'Sync', width: deviceId === cameraSetupSheet ? 206 : 70 });
+    // On Configuration a row begins with its camera's number, and its bin is in its name's cell.
+    if (deviceId === cameraSetupSheet) columns = arrangeSetupColumns(cameraSheetView(deviceId) === 'columns' ? columns : columns.filter(column => column.id !== 'row'));
     columns = columns.filter(column => column.id === 'row' || column.group || column.tool || cameraColumnVisible(deviceId, column.id));
     if (deviceId === cameraSetupSheet) columns = finishSetupColumns(columns);
     let frozenLeft = 0;
@@ -292,7 +275,7 @@ prepareSpreadsheetRuntime();
     function cell(camera,column){
       if(column.gap)return '<td aria-hidden="true" '+SPREADSHEET_LANE_ATTRIBUTES.gap+'></td>';
       if(column.placeholder)return '<td class="hc-empty-axis" aria-hidden="true"></td>';
-      if(column.tool)return removeCell(camera,column,deviceId);
+      if(column.tool)return column.id==='addRcp'?'<td class="hc-empty-axis" aria-hidden="true"></td>':removeCell(camera,column,deviceId);
       const p=lensCapabilities(camera),field=column.id,changed=camera.dirty.has(cameraField(camera,field))||routeChanged(camera,field),inactive=isLensSetting(field)&&!lensFieldUsed(camera,field)&&!irisSwapCell(camera,field);
       let content='',attrs=' data-column="'+field+'"'+(field==='row'?' role="rowheader" aria-label="Camera '+esc(camera.number)+'" data-hubble-row-number':' role="gridcell"'+cameraCellPosition(deviceId,camera.id,field)),classes=[];
       if(column.frozen!==undefined){classes.push('hc-camera-frozen');attrs+=frozenMark(column);}
@@ -300,10 +283,10 @@ prepareSpreadsheetRuntime();
       if(field==='row')classes.push('hc-camera-row-gutter');
       else if(field==='controlEnabled'){classes.push('hc-check');content=cameraControlCell(camera);}
       else if(isAssignmentField(field)){if(field.startsWith('remi:'))classes.push('hc-check');content=assignmentCell(camera,field,deviceId);}
-      else if(field==='number'||field==='name')content=inputCell(camera,field,camera[field]);
+      else if(field==='number'||field==='name')content=inputCell(camera,field,camera[field])+(field==='name'&&deviceId===cameraSetupSheet?rowBin(camera):'');
       else if(field==='model')content=cameraChoiceCell(camera,field);
       else if(field==='ip')content=camera.model==='Alpha-USB'?cameraChoiceCell(camera,'usb'):inputCell(camera,'ip',camera.ip,'hc-mono');
-      else if(field==='control')content=status(camera.online);
+      else if(field==='control')content=cameraStateCell(camera);
       else if(field==='cameraEnabled')content=cameraEnabledCell(camera);
       else if(field==='priority')content=cameraPriorityCell(camera);
       else if(field==='recording')content=cameraRecordingCell(camera.id);
@@ -318,8 +301,8 @@ prepareSpreadsheetRuntime();
       else if(field.endsWith('Torque'))content=cameraChoiceCell(camera,field,inactive);
       else if(field.endsWith('Direction'))content=cameraChoiceCell(camera,field,inactive);
       else if(isLensSetting(field))content=inputCell(camera,field,camera[field],'hc-mono',inactive);
-      else if(['port','login','password'].includes(field))content=inputCell(camera,field,camera[field],field==='port'?'hc-mono':'',camera.model==='Alpha-USB');
-      else if(field==='sync'){attrs+=' data-sync-id="'+camera.id+'"';content=resultMark(syncResult(camera));}
+      else if(['port','login','password'].includes(field))content=inputCell(camera,field,field==='password'&&camera.password?'••••':field==='port'?cameraPort(camera):camera[field],field==='port'?'hc-mono'+(camera.port?'':' hc-route-none'):'',camera.model==='Alpha-USB');
+      else if(field==='sync'){attrs+=' data-sync-id="'+camera.id+'"';content=syncMarkup(camera);}
       return '<td'+attrs+(classes.length?' class="'+classes.join(' ')+'"':'')+'>'+content+'</td>';
     }
     if(cameraSheetView(deviceId)==='columns')return flippedCameraGrid(rows,columns,deviceId,cell);
@@ -340,7 +323,7 @@ prepareSpreadsheetRuntime();
     }).join('');syncSummary();icons();
     for(const [id,left] of scrolls){const scroll=root.querySelector('[data-controller="'+id+'"] .hc-scroll');if(scroll)scroll.scrollLeft=left;}
   }
-  function setTab(next,save=true){if(next==='discovery')next='devices';tab=next;root.querySelectorAll('[data-tab]').forEach(el=>setAttr(el,'aria-selected',String(el.dataset.tab===next)));for(const id of ['devices','setup','cameras','assignment'])root.querySelector('#hc-'+id).hidden=id!==next;refreshCameraSheets();if(save)remember();}
+  function setTab(next,save=true){if(next==='discovery')next='devices';tab=next;root.querySelectorAll('[data-tab]').forEach(el=>setAttr(el,'aria-selected',String(el.dataset.tab===next)));for(const id of ['devices','setup','cameras'])root.querySelector('#hc-'+id).hidden=id!==next;refreshCameraSheets();if(save)remember();}
   const ipv4=s=>/^\d{1,3}(\.\d{1,3}){3}$/.test(s)&&s.split('.').every(x=>Number(x)<=255);
   function valid(item,kind,fields=[]){
     if(kind==='lan'){if(item.operation==='Delete'||item.type==='WAN'&&(item.dhcp||!String(item.planned||'').trim()))return '';const parts=String(item.planned).split('/');return parts.length===2&&ipv4(parts[0])&&/^\d{1,2}$/.test(parts[1])&&Number(parts[1])<=32?'':'Invalid IP';}
@@ -354,7 +337,7 @@ prepareSpreadsheetRuntime();
     for(const axis of new Set(filled.map(lensAxisForField).filter(Boolean)))if(axisDefinitions[axis].some(definition=>lensFieldUsed(item,definition.id)&&!item[definition.id]))return 'Incomplete';
     if(p.ip&&!ipv4(item.lensIp))return 'Incomplete';return '';
   }
-/*#include ui-send-workflows.js*/  function showReview(items,kind,deleting=false){
+  function showReview(items,kind,deleting=false){
     if(!items.length)return;reviewItems=items.map(i=>i.id);
     const remiRemoval=deleting&&importedCamera(items[0]);
     const title=deleting?(remiRemoval?'Remove REMI camera':'Delete camera from device'):kind==='lan'?'Send LAN changes':'Send camera changes';
@@ -373,16 +356,14 @@ prepareSpreadsheetRuntime();
   /** How far a scan has got, as Hubble's progress bar beside the scan's words. */
   function paintScanProgress(percent){const bar=$('scan-progress');bar.hidden=percent===null;if(percent!==null)bar.value=percent;}
   function startScan(){
-    if(moduleBridge&&!moduleBridge.preview){startLiveScan();return;}
+    
     if(scanTimer)return;const range=$('scan-range').value==='custom'?$('custom-range').value.trim():$('scan-range').value;
     const parts=range.split('/');if(!ipv4(parts[0])||!/^\d{1,2}$/.test(parts[1]||'')||Number(parts[1])<16||Number(parts[1])>32){refuseField($('custom-range'),'Not a network range. Enter one such as 10.20.101.0/24.');$('custom-range').focus();return;}
     const candidates=[...devices.filter(d=>['rcp1','rio1','rio2'].includes(d.id)),{id:'rcp3',name:'RCP 03',kind:'RCP',serial:'CY-RCP-10-56',base:'10.192.10.56',alias:'10.20.101.202',online:true},{id:'rio4',name:'RIO 04',kind:'RIO',serial:'CY-RIO-62-21',base:'10.192.62.21',alias:'10.20.101.111',online:true}].map(d=>({...d,base:range.startsWith('10.20')?(d.alias||d.base):d.base,alias:range.startsWith('10.20')?d.base:d.alias}));
     let tick=0;const total=Math.max(1,2**(32-Number(parts[1]))-(Number(parts[1])<31?2:0));results=[];selectedResults.clear();action('scan').disabled=true;action('stop-scan').hidden=false;$('scan-label').textContent='Scanning '+range;
     scanTimer=setInterval(()=>{tick++;const percent=Math.min(tick*10,100);paintScanProgress(percent);$('scan-addresses').textContent=Math.round(total*percent/100).toLocaleString()+' / '+total.toLocaleString();results=candidates.slice(0,Math.min(5,Math.ceil(tick/2)));results.forEach(r=>{if(!devices.some(d=>d.serial===r.serial))selectedResults.add(r.id);});renderResults();if(percent===100){clearInterval(scanTimer);scanTimer=null;action('scan').disabled=false;action('stop-scan').hidden=true;paintScanProgress(null);$('scan-label').textContent='Scan complete · '+range;remember();}},240);
   }
-  function addResults(){if(moduleBridge&&!moduleBridge.preview){void addLiveResults();return;}let count=0;for(const r of results)if(selectedResults.has(r.id)&&!devices.some(d=>d.serial===r.serial)){const d={...r};if(d.base.startsWith('10.20.')&&d.alias.startsWith('10.192.')){const before=d.base;d.base=d.alias;d.alias=before;}devices.push(d);count++;lans.push({id:'lan-'+d.id,device:d.id,type:'LAN',iface:'LAN1',current:d.alias?d.alias+'/16':'',planned:d.alias?d.alias+'/16':'',operation:'Keep',pending:false,result:'In sync',dhcp:false,gateway:'',dns1:'',dns2:'',dirty:new Set(),revision:0,jobs:0});}selectedResults.clear();syncFilter();renderResults();renderLans();renderCameras();toast(count+' devices added');remember();}
-  // A device looked up by its address, as typed into the Devices sheet's new row.
-  function probeIP(ip){if(moduleBridge&&!moduleBridge.preview)return probeLiveIP(ip);if(!ipv4(ip)){deviceAddNote='Not an IPv4 address. Enter one such as 10.20.101.200.';renderDeviceSheet();return;}const existing=devices.find(d=>d.base===ip||d.alias===ip),parts=ip.split('.'),candidate=existing||{id:'manual-'+parts.join('-'),name:'RCP '+String(devices.filter(d=>d.kind==='RCP').length+1).padStart(2,'0'),kind:'RCP',serial:'CY-RCP-'+parts.slice(2).join('-'),base:ip,alias:'',online:true};if(!results.some(r=>r.serial===candidate.serial))results.push({...candidate});if(!existing)selectedResults.add(candidate.id);$('scan-label').textContent='Device lookup complete · '+ip;renderResults();remember();}
+  function addResults(){let count=0;for(const r of results)if(selectedResults.has(r.id)&&!devices.some(d=>d.serial===r.serial)){const d={...r};if(d.base.startsWith('10.20.')&&d.alias.startsWith('10.192.')){const before=d.base;d.base=d.alias;d.alias=before;}devices.push(d);count++;lans.push({id:'lan-'+d.id,device:d.id,type:'LAN',iface:'LAN1',current:d.alias?d.alias+'/16':'',planned:d.alias?d.alias+'/16':'',operation:'Keep',pending:false,result:'In sync',dhcp:false,gateway:'',dns1:'',dns2:'',dirty:new Set(),revision:0,jobs:0});}selectedResults.clear();syncFilter();renderResults();renderLans();renderCameras();toast(count+' devices added');remember();}
 /*#include ui-sheet-edits.js*/  function updateDesign(){renderLans();renderCameras();remember();}
   function restore(snapshot){const data=snapshot?.privateContent;if(!data||![2,3,4,5,6].includes(data.revision))return;if(data.ui)for(const k of Object.keys(ui))if(typeof data.ui[k]===typeof ui[k])ui[k]=data.ui[k];if(data.revision<5){ui.cameraCore=true;ui.cameraCredentials=true;}restoreColumnVisibility(data);restoreCameraSorting(data);restoreCameraLayouts(data);restoreRemiDrafts(data);restoreRemiView(data);if(data.axisGroupsByDevice&&typeof data.axisGroupsByDevice==='object'){for(const [id,groups] of Object.entries(data.axisGroupsByDevice)){if(!sheetOwner(id)||!groups||typeof groups!=='object')continue;for(const axis of [...cameraAxes,...(id===cameraSetupSheet?foldingSetupLanes:[])])if(typeof groups[axis]==='boolean')axisGroups(id)[axis]=groups[axis];}}restoreCameraSheets(data);if(Array.isArray(data.deviceOrder)){const known=new Set(devices.map(d=>d.id));deviceOrder=[...new Set(data.deviceOrder.filter(id=>known.has(id)))];devices.forEach(d=>{if(!deviceOrder.includes(d.id))deviceOrder.push(d.id);});}if(Array.isArray(data.openControllers)){openControllers.clear();data.openControllers.forEach(id=>{if(device(id))openControllers.add(id);});}if(['devices','discovery','setup','cameras','assignment'].includes(data.tab))setTab(data.tab,false);if(['','10.192.0.0/16','10.20.0.0/16','custom'].includes(data.scanRange))$('scan-range').value=data.scanRange;$('custom-range').hidden=$('scan-range').value!=='custom';action('scan').disabled=!$('scan-range').value;syncFilter();if(data.deviceFilter==='all'||devices.some(item=>item.id===data.deviceFilter))$('device-filter').value=data.deviceFilter;renderLans();renderCameras();}
   root.addEventListener('click',event=>{
@@ -395,7 +376,7 @@ prepareSpreadsheetRuntime();
       case 'delete-controller':reviewCameraDeletion(activeCamera((b.closest('[data-controller]')??root.querySelector('[data-controller="'+CSS.escape(b.dataset.id)+'"]'))?.querySelector('table[data-camera-device]')));break;
       case 'review-lan':showReview(pendingLans(),'lan');break;
       case 'close-modal':closePageDialog();break;
-      case 'confirm-send':{const kind=b.dataset.kind,items=(kind==='lan'?lans:cameras).filter(i=>reviewItems.includes(i.id));closePageDialog();if(kind==='camera'&&b.dataset.delete==='true')deleteReviewedCamera(items[0]);else sendItems(items,kind);break;}
+      case 'confirm-send':{const kind=b.dataset.kind,items=(kind==='lan'?lans:cameras).filter(i=>reviewItems.includes(i.id));closePageDialog();break;}
       case 'add-lan':addLan();break;
       case 'scan':startScan();break;
       case 'stop-scan':if(moduleBridge&&!moduleBridge.preview)void moduleBridge.stopScan().catch(error=>failureToast(error.message||'Discover could not be stopped'));if(scanTimer)clearInterval(scanTimer);scanTimer=null;action('scan').disabled=false;action('stop-scan').hidden=true;paintScanProgress(null);$('scan-label').textContent='Scan stopped · partial results';break;
@@ -410,42 +391,31 @@ prepareSpreadsheetRuntime();
   root.addEventListener('input',event=>{const el=event.target;if(!el.dataset?.row||el.type==='checkbox'||el.closest('table[data-camera-device]'))return;persistence='draft';saveSequence++;const isLan=!!el.closest('table[data-lan-device]'),item=(isLan?lans:cameras).find(i=>i.id===el.dataset.row);if(!item)return;if(!isLan&&isLensSetting(el.dataset.field)&&!lensFieldUsed(item,el.dataset.field))return;item[el.dataset.field]=el.value;item.dirty.add(el.dataset.field);item.pending=true;item.result='Pending';if(isLan){if(item.operation==='Keep')item.operation=item.current?'Replace':'Add';}paintItem(item);});
   root.addEventListener('change',event=>{const el=event.target;if(el===$('device-filter')){renderLans();remember();return;}if(el===$('scan-range')){$('custom-range').hidden=el.value!=='custom';action('scan').disabled=!el.value;remember();return;}if(el.dataset.row&&el.dataset.field&&!el.closest('table[data-camera-device]'))commitCell(el);});
   root.addEventListener('keydown',event=>{if(event.target.dataset?.row&&event.key==='Enter'){event.preventDefault();event.target.blur();}});
+/*#include ui-plan.js*/
 /*#include ui-hubble-controls.js*/
 /*#include ui-firmware.js*/
 /*#include ui-camera-control.js*/
-/*#include ui-device-workflows.js*/
+/*#include ui-devices.js*/
+/*#include ui-controllers.js*/
+/*#include ui-controller-panel.js*/
 /*#include ui-camera-grid-layout.js*/
 /*#include ui-camera-sheets.js*/
 /*#include ui-camera-sorting.js*/
-/*#include ui-backend-hooks.js*/
-/*#include ui-remi-workflows.js*/
 /*#include ui-lens-axes.js*/
 /*#include ui-camera-choices.js*/
 /*#include ui-sheet-history.js*/
+/*#include ui-sending.js*/
 /*#include ui-camera-workbook.js*/
-/*#include ui-camera-assignment.js*/
+/*#include ui-cells.js*/
 /*#include ui-camera-enabled.js*/
 /*#include ui-camera-priority.js*/
-/*#include ui-rig.js*/
-/*#include ui-device-sheet.js*/
-/*#include ui-box-clear.js*/
 /*#include ui-camera-count.js*/
-/*#include ui-camera-clear.js*/
 /*#include ui-text-size.js*/
-/*#include ui-saved-lists.js*/
 /*#include ui-defaults.js*/
-/*#include ui-master.js*/
-/*#include ui-blank-devices.js*/
-/*#include ui-prep-assign.js*/
-/*#include ui-number-conflicts.js*/
-/*#include ui-device-grid.js*/
-/*#include ui-device-swap.js*/
-/*#include ui-box-off-name.js*/
 /*#include ui-sheet-zoom.js*/
 /*#include ui-defaults-grid.js*/
 /*#include ui-feedback-defaults.js*/
 /*#include ui-setup-guide.js*/
-/*#include ui-plan-follow.js*/
 /*#include ui-projects.js*/
 /*#include ui-panel-settings.js*/
 /*#include ui-panel-presets.js*/

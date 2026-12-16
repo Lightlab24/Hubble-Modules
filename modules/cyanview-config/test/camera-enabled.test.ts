@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { FakeController, FakeRemiFleet, fixture } from './helpers.js';
-import type { RecordValue } from '../src/model.js';
+import { object, type RecordValue } from '../src/model.js';
+import * as edit from '../src/plan/edits.js';
+import { changesOf } from '../src/plan/status.js';
 
 // A RIO camera copied to a Master RCP, and the Master's copy copied on to a downstream RCP.
 async function chain(live = false) {
@@ -27,17 +29,18 @@ async function chain(live = false) {
   await session.instance.start();
   const snapshots = devices.map((device, index) => device.snapshot(addresses[index]));
   const [source, receiver, downstream] = snapshots.map(snapshot => String(snapshot.device.id)) as [string, string, string];
-  await session.call('save-plan', { revision: null, plan: { formatVersion: 1, devices: snapshots.map(snapshot => snapshot.device), cameras: snapshots.flatMap(snapshot => snapshot.cameras), lans: [], uiState: null } });
-  const added = await session.call('remi-send', { receiver, items: [{ id: 'original', kind: 'camera', source, key: 'original', enable: true, address: '10.20.101.200' }] });
-  assert.equal(added.results[0].verified, true);
+  await session.call('save-plan', { revision: null, plan: { formatVersion: 1, devices: snapshots.map(snapshot => snapshot.device), cameras: snapshots.flatMap(snapshot => snapshot.cameras), lans: snapshots.flatMap(snapshot => snapshot.lans), uiState: null } });
+  const wide = String(snapshots[0]!.cameras.find(row => row.elementKey === 'original')!.id);
+  await session.edit(plan => edit.setCopy(edit.setCopy(edit.setMaster(plan, receiver), wide, 'master', true), wide, downstream, true));
+  const sent = await session.send();
+  assert.deepEqual([sent.failed, changesOf(sent.plan)], [{}, []]);
+  assert.deepEqual(sent.plan.cameras.find(row => row.id === wide)!.confirmed!.links, { [receiver]: source, [downstream]: receiver });
   const masterCopy = Object.keys(master.config.Camera)[0]!;
-  const attached = await session.call('remi-send', { receiver: downstream, items: [{ id: masterCopy, kind: 'camera', source: receiver, key: masterCopy, enable: true }] });
-  assert.equal(attached.results[0].verified, true);
   const leafCopy = Object.keys(leaf.config.Camera)[0]!;
   writes.length = 0;
   const enabled = () => [rio.config.Camera.original.Enabled, master.config.Camera[masterCopy].Enabled, leaf.config.Camera[leafCopy].Enabled].join('');
   const close = async () => { await session.instance.dispose(); await Promise.all(devices.map(device => device.close())); };
-  return { rio, master, leaf, session, source, receiver, downstream, masterCopy, leafCopy, writes, enabled, close };
+  return { snapshots: () => devices.map((device, index) => device.snapshot(addresses[index])), rio, master, leaf, session, source, receiver, downstream, masterCopy, leafCopy, writes, enabled, close };
 }
 async function waitFor(condition: () => boolean, what: string) {
   for (let attempt = 0; attempt < 400 && !condition(); attempt++) await delay(5);
@@ -54,9 +57,11 @@ test('a refresh switches the camera off and on, then each copy down the chain, n
     assert.equal(s.enabled(), '111');
     assert.equal(s.rio.config.Camera.other.Enabled, '1', 'Other cameras are left alone');
     // Each row reads the controller's own Enabled.
-    const read = await s.session.call('refresh');
-    const rows = read.snapshots.flatMap((snapshot: RecordValue) => snapshot.cameras);
-    assert.ok(rows.length >= 4 && rows.every((row: RecordValue) => row.cameraEnabled === true));
+    const rows = s.snapshots().flatMap(snapshot => snapshot.cameras);
+    assert.ok(rows.length >= 4 && rows.every(row => row.cameraEnabled === true));
+    assert.deepEqual((await s.session.call('refresh')).failed, []);
+    const told = () => object(object(object(object(s.session.states.at(-1)).values).observed).enabled);
+    await waitFor(() => Object.keys(told()).length === 2 && Object.values(told()).every(value => value === true), 'The page is told each camera’s own Enabled');
   } finally { await s.close(); }
 });
 

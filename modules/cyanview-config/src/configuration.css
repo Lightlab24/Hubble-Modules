@@ -1,0 +1,190 @@
+/* The Configuration page as the approved mock-up draws it (Dec 15, 2026). Hubble draws the sheets, lanes, buttons, fields,
+   menus and dialogs. What is here is where the page puts them, and the few pieces Hubble has none of. */
+
+/* Header: the project, how many controllers answer, then how a send is going, Not sent, the mode and Send all. */
+#cyanview-design .hc-module-header [data-hubble-page-header-status] { margin-left: 2px; }
+#cyanview-design .cv-send-progress { display: inline-flex; align-items: center; gap: 10px; min-width: 0; font-size: 12px; white-space: nowrap; color: var(--hubble-text); }
+#cyanview-design .cv-send-progress b { color: var(--hubble-text-strong); font-weight: 600; }
+#cyanview-design .cv-send-progress progress { width: 130px; }
+#cyanview-design .hc-pending-toggle[data-pending="true"]::after { color: var(--hubble-not-sent-ink); }
+
+#cyanview-design .cv-tabs-row { min-width: 0; max-width: 100vw; }
+#cyanview-design .cv-send-progress { flex: 0 1 auto; overflow: hidden; }
+
+/* A control whose name is said but not drawn: what is beside it says it already. */
+#cyanview-design .cv-bare span:has(> span[id]:only-child) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#cyanview-design .cv-bare { position: relative; }
+#cyanview-design .cv-dim { color: var(--hubble-text-secondary); font-weight: 400; }
+#cyanview-design .cv-warn { color: var(--hubble-not-sent-ink); }
+#cyanview-design .cv-bad { color: var(--hubble-failure); }
+
+/* The Cameras and Devices lines. */
+#cyanview-design .cv-part-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hubble-text-secondary); font-size: 12px; }
+#cyanview-design .cv-part-text:empty { display: none; }
+#cyanview-design .cv-part-text[data-tone="wait"] { color: var(--hubble-not-sent-ink); }
+#cyanview-design .cv-chip { flex: none; height: 26px; padding: 0 11px; border: 0; border-radius: 13px; font: inherit; font-size: 11.5px; font-weight: 500; white-space: nowrap; cursor: pointer; background: var(--hubble-not-sent-fill); color: var(--hubble-not-sent-ink); }
+#cyanview-design .cv-chip[aria-pressed="true"] { outline: 1.5px solid var(--hubble-not-sent-ink); outline-offset: -1.5px; }
+#cyanview-design .cv-part-head > [data-strip] { flex: none; }
+#cyanview-design .cv-view-menu { display: grid; gap: 4px; }
+#cyanview-design .cv-view-menu[hidden] { display: none; }
+#cyanview-design .cv-view-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; font-size: 13px; color: var(--hubble-text); }
+
+/* The Cameras sheet. */
+#cyanview-design .hc-grid[data-camera-device] .hc-status { background: none; }
+#cyanview-design .hc-cell-note { margin-left: 6px; color: var(--hubble-text-field-name); font-size: 12px; }
+#cyanview-design .hc-choice-ask > button { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 11px; border: 1px solid var(--hubble-button-other-line); border-radius: 12px; background: var(--hubble-button-other); color: var(--hubble-button-other-ink); font: inherit; font-size: 11.5px; font-weight: 500; vertical-align: middle; cursor: pointer; }
+#cyanview-design .hc-choice-ask > button .hc-icon { width: 13px; height: 13px; }
+#cyanview-design td:hover > .hc-choice-ask > button { border-color: var(--hubble-button-other-line-strong); background: var(--hubble-button-other-hover); }
+#cyanview-design [data-drag-controller], #cyanview-design [data-drag-found] { cursor: grab; }
+#cyanview-design .cv-drag-label { position: fixed; z-index: 60; top: 0; left: 0; padding: 4px 10px; border: 1px solid var(--hubble-line-strong); border-radius: 7px; background: var(--hubble-raised); color: var(--hubble-text-strong); font-size: 12px; pointer-events: none; }
+#cyanview-design [data-cv-drop] { outline: 2px solid var(--hubble-selection); outline-offset: -2px; background: var(--hubble-lane-range); }
+#cyanview-design td[data-column="name"] > .cv-row-bin { position: absolute; top: 50%; right: 4px; translate: 0 -50%; visibility: hidden; background: var(--hubble-lane-hover); }
+#cyanview-design tr:hover > td[data-column="name"] > .cv-row-bin, #cyanview-design .cv-row-bin:focus-visible { visibility: visible; }
+#cyanview-design .cv-row-bin .hc-icon { width: 14px; height: 14px; }
+#cyanview-design .hc-remi-heading { max-width: 100%; height: auto; line-height: 1.5; padding: 0 6px; border: 0; border-radius: 5px; background: none; cursor: pointer; overflow: hidden; text-overflow: ellipsis; }
+#cyanview-design .hc-remi-heading, #cyanview-design .cv-remi-name { color: inherit; font: inherit; }
+#cyanview-design thead :is(.hc-remi-heading, .cv-remi-name) { display: block; width: 100%; text-align: center; }
+#cyanview-design .hc-grid[data-camera-device] td:is([data-column="remiMaster"], [data-column^="remi:"]) > .hc-route-none { display: block; width: 100%; text-align: center; }
+#cyanview-design .hc-remi-heading:is(:hover, [aria-expanded="true"]) { background: var(--hubble-lane-hover); color: var(--hubble-text-strong); }
+#cyanview-design .hc-remi-heading.hc-needs { color: var(--hubble-not-sent-ink); }
+#cyanview-design .hc-grid[data-camera-device] thead th:is([data-field-header="remiMaster"], [data-field-header^="remi:"]) { text-align: center; }
+#cyanview-design .hc-grid[data-camera-device] td:is([data-column="remiMaster"], [data-column^="remi:"]) { text-align: center; }
+#cyanview-design .hc-grid[data-camera-device] thead th[data-add-rcp] { padding: 0; text-align: center; text-overflow: clip; }
+/* Which controller is the Master is chosen in the Controller lane's header, after the lane's name. */
+#cyanview-design .cv-master-pick { position: absolute; left: 108px; top: 7px; display: inline-flex; align-items: center; gap: 12px; height: 24px; max-width: calc(100% - 120px); padding: 0 9px; border: 1px solid var(--hubble-field-edge); border-radius: 7px; background: var(--hubble-lane); color: var(--hubble-text-strong); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+#cyanview-design .hc-camera-section-rest > .cv-master-pick { position: static; vertical-align: middle; margin: 0 8px 0 10px; }
+#cyanview-design .cv-master-pick:hover { border-color: var(--hubble-text-field-name); }
+#cyanview-design th[data-camera-lane="remi"] [role="switch"] { order: 1; }
+#cyanview-design .cv-master-pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#cyanview-design .cv-master-pick i { flex: none; border: 4px solid transparent; border-top: 6px solid currentColor; border-bottom: 0; }
+#cyanview-design .cv-sync { position: absolute; inset: 0; display: grid; align-content: center; gap: 4px; padding: 0 10px; border: 0; background: none; color: var(--hubble-text-secondary); font: inherit; font-size: .923em; text-align: left; }
+#cyanview-design button.cv-sync { cursor: pointer; }
+#cyanview-design .cv-sync > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#cyanview-design .cv-sync[data-tone="go"] { color: var(--hubble-text-strong); }
+#cyanview-design .cv-sync[data-tone="wait"] { color: var(--hubble-not-sent-ink); }
+#cyanview-design .cv-sync[data-tone="bad"] { color: var(--hubble-failure); }
+#cyanview-design .cv-sync[data-tone="ask"] { color: var(--hubble-text); }
+#cyanview-design .cv-segs { display: grid; grid-auto-flow: column; gap: 3px; margin-right: 4px; }
+#cyanview-design .cv-segs i { height: 3px; border-radius: 2px; background: var(--hubble-line-strong); }
+#cyanview-design .cv-segs i.d { background: var(--hubble-healthy); }
+#cyanview-design .cv-segs i.a { background: linear-gradient(90deg, var(--hubble-healthy) var(--cv-part, 0%), var(--hubble-not-sent-ink) 0); }
+#cyanview-design .cv-segs[data-hubble-own] i.a { animation: cv-sending var(--hubble-motion-breathe) ease-in-out infinite; }
+#cyanview-design .cv-segs i.x { background: var(--hubble-failure); }
+#cyanview-design .cv-writing[data-hubble-own] { position: absolute; inset: 0; pointer-events: none; background: var(--hubble-sheet); opacity: 0; animation: cv-writing var(--hubble-motion-breathe) ease-in-out infinite; }
+@keyframes cv-sending { 50% { opacity: .5; } }
+@keyframes cv-writing { 50% { opacity: .5; } }
+#cyanview-design .cv-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0 0 12px; font-size: 12px; }
+#cyanview-design .cv-facts dt { color: var(--hubble-text-secondary); }
+#cyanview-design .cv-facts dd { margin: 0; color: var(--hubble-text-strong); }
+#cyanview-design .cv-for-camera { display: grid; gap: 2px; }
+#cyanview-design .cv-for-camera .cv-for-list { max-height: 320px; overflow-y: auto; }
+#cyanview-design .cv-for-camera .cv-add-row { margin: 0; }
+#cyanview-design .cv-for-camera .cv-add-note:empty { display: none; }
+#cyanview-design .cv-for-camera .cv-pop-item small { color: var(--hubble-text-secondary); }
+/* The dot Hubble's own lists draw before a name that has a status. */
+#cyanview-design .cv-line-dot { flex: none; width: 6px; height: 6px; margin-right: 9px; border-radius: 50%; background: var(--hubble-status-dot-off); }
+#cyanview-design .cv-line-dot[data-tone="healthy"] { background: var(--hubble-status-dot-healthy); }
+#cyanview-design .cv-line-dot[data-tone="failure"] { background: var(--hubble-status-dot-failure); }
+#cyanview-design .cv-pop-item small.cv-bad { color: var(--hubble-failure); }
+#cyanview-design .cv-empty { display: grid; justify-items: center; gap: 6px; width: 100%; padding: 46px 20px; color: var(--hubble-text-secondary); text-align: center; }
+#cyanview-design .cv-empty b { color: var(--hubble-text-strong); font-weight: 600; }
+#cyanview-design .cv-empty > div { display: flex; gap: 8px; margin-top: 8px; }
+
+/* The Devices sheet. */
+#cyanview-design .cv-devices { min-width: 0; table-layout: fixed; isolation: isolate; margin: var(--hubble-lane-gap); }
+#cyanview-design .cv-devices thead th { color: var(--hubble-text-field-name); font-size: 11px; font-weight: 400; }
+#cyanview-design .cv-devices td[data-hubble-column="sync"], #cyanview-design .cv-devices tr[data-device-found] td:not([data-hubble-frozen]) { position: relative; }
+#cyanview-design .cv-devices tr[data-stale] > .cv-fades > * { opacity: .6; }
+#cyanview-design .cv-devices td.cv-quiet { color: var(--hubble-text-secondary); }
+#cyanview-design .cv-devices td > small, #cyanview-design .cv-cell-link small { color: var(--hubble-text-field-name); }
+#cyanview-design .cv-devices td > [data-hubble-tag] { margin-left: 8px; }
+#cyanview-design .cv-devices tr[data-device-found] td { padding: 0 var(--hubble-sheet-cell-padding, 10px); }
+#cyanview-design .cv-devices tr[data-device-found] td.cv-buttons { padding: 0 6px; }
+#cyanview-design .cv-devices tr[data-device-found] td > [data-hubble-tag] { margin-left: 0; }
+#cyanview-design .cv-devices td.cv-gear { padding: 0; text-align: center; }
+#cyanview-design .cv-devices tr[data-device-section] td { position: relative; }
+#cyanview-design .cv-devices .cv-add-all { position: absolute; left: 210px; bottom: 3px; }
+#cyanview-design .cv-cell-link { width: 100%; height: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+
+/* Lists that hang from a button or stand in a dialog. */
+#cyanview-design .cv-pop-title { margin: 0; padding: 8px 0 3px; color: var(--hubble-text-field-name); font-size: 11px; font-weight: 400; }
+#cyanview-design .cv-pop-note { margin: 0; color: var(--hubble-text-secondary); font-size: 12px; }
+#cyanview-design .cv-pop-foot { display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--hubble-line-strong); }
+#cyanview-design .cv-pop-item { display: flex; align-items: center; border: 0; background: none; color: var(--hubble-text); font: inherit; cursor: pointer; justify-content: flex-start; width: 100%; height: 32px; padding: 0 9px; border-radius: 4px; font-size: 13px; font-weight: 400; text-align: left; }
+#cyanview-design .cv-pop-item:hover { background: var(--hubble-selected); }
+#cyanview-design .cv-pop-item.cv-danger { color: var(--hubble-button-danger-ink); }
+#cyanview-design .cv-pop-item small { margin-left: auto; padding-left: 14px; color: var(--hubble-text-secondary); font-size: 12px; }
+#cyanview-design .cv-steps { display: grid; margin: 0; padding: 0; list-style: none; }
+#cyanview-design .cv-steps li { display: grid; grid-template-columns: 20px 1fr auto; gap: 0 6px; padding: 5px 2px; color: var(--hubble-text-secondary); font-size: 12.5px; }
+#cyanview-design .cv-steps li[data-tone="active"] { color: var(--hubble-text-strong); }
+#cyanview-design .cv-steps li[data-tone="failed"] { color: var(--hubble-failure); }
+#cyanview-design .cv-steps small { color: var(--hubble-text-field-name); font-size: inherit; }
+#cyanview-design .hc-pending-list { max-height: min(56vh, 480px); overflow: auto; border-top: 0; }
+#cyanview-design .hc-pending-group { padding: 6px 0; border-top: 1px solid var(--hubble-line); }
+#cyanview-design .hc-pending-group:first-child { border-top: 0; }
+#cyanview-design .hc-pending-group > header { display: flex; align-items: center; gap: 6px; min-height: 28px; }
+#cyanview-design .hc-pending-group > header strong { color: var(--hubble-text-strong); font-weight: 600; }
+#cyanview-design .hc-pending-group ul { margin: 0; padding: 0; list-style: none; }
+#cyanview-design .hc-pending-line { display: flex; align-items: center; gap: 8px; min-height: 26px; color: var(--hubble-text-secondary); }
+#cyanview-design .hc-pending-line .hc-pending-values { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#cyanview-design .hc-pending-line > button { margin-left: auto; }
+#cyanview-design .hc-pending-line strong { color: var(--hubble-not-sent-ink); font-weight: 500; }
+
+/* Add a controller, Assign and Swap. */
+#cyanview-design .cv-add-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+#cyanview-design .cv-add-row input[data-hubble-field] { flex: 1; min-width: 0; }
+#cyanview-design .cv-add-row select[data-hubble-field] { width: auto; }
+#cyanview-design .cv-add-note { min-height: 17px; margin: 0; color: var(--hubble-text-secondary); font-size: 12px; line-height: 17px; }
+#cyanview-design [data-tone="bad"]:is(.cv-add-note, .cv-side-note) { color: var(--hubble-failure); }
+#cyanview-design [data-tone="good"].cv-side-note { color: var(--hubble-tag-healthy-ink); }
+#cyanview-design .cv-add-list { margin: 0; padding: 0; list-style: none; }
+#cyanview-design .cv-add-list li { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 3px 0 9px; border-radius: 4px; font-size: 13px; }
+#cyanview-design .cv-add-list li:hover { background: var(--hubble-hover); }
+#cyanview-design .cv-add-list b, #cyanview-design .cv-card b, #cyanview-design .cv-option b { color: var(--hubble-text-strong); font-weight: 600; }
+#cyanview-design .cv-card { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--hubble-line-strong); border-radius: 7px; font-size: 13px; line-height: 1.5; }
+#cyanview-design .cv-assign fieldset { margin: 0; padding: 0; border: 0; }
+#cyanview-design .cv-option { display: grid; grid-template-columns: 22px 170px 1fr auto; align-items: center; gap: 0 4px; min-height: 34px; padding: 0 8px; border-radius: 4px; font-size: 13px; cursor: pointer; }
+#cyanview-design .cv-option:hover { background: var(--hubble-hover); }
+#cyanview-design .cv-option:has(:checked) { background: var(--hubble-selected); }
+#cyanview-design .cv-option b { font-weight: 500; }
+#cyanview-design .cv-option span { color: var(--hubble-text-secondary); }
+#cyanview-design .cv-option input { margin: 0; accent-color: var(--hubble-text-strong); }
+#cyanview-design .cv-assign [data-role="assign-summary"] .cv-card { margin: 12px 0 0; }
+#cyanview-design .cv-choice { display: inline-flex; margin-top: 8px; border: 1px solid var(--hubble-segment-line); border-radius: 13px; background: var(--hubble-segment-track); }
+#cyanview-design .cv-choice button { height: 24px; padding: 0 10px; border: 0; border-radius: 12px; background: none; font: inherit; font-size: 11.5px; font-weight: 500; cursor: pointer; color: var(--hubble-segment-ink); }
+#cyanview-design .cv-choice button[aria-checked="true"] { background: var(--hubble-segment-selected); color: var(--hubble-text-strong); }
+#cyanview-design .cv-swap { width: 100%; margin: 0 0 10px; border: 1px solid var(--hubble-line-strong); border-radius: 7px; border-spacing: 0; overflow: hidden; font-size: 13px; }
+#cyanview-design .cv-swap :is(th, td) { padding: 8px 11px; text-align: left; vertical-align: top; font-weight: 400; }
+#cyanview-design .cv-swap thead th { padding: 6px 11px; background: var(--hubble-sheet-header); color: var(--hubble-text-field-name); font-size: 11px; }
+#cyanview-design .cv-swap :is(tbody th, b) { color: var(--hubble-text-strong); font-weight: 600; }
+#cyanview-design .cv-swap small { display: block; color: var(--hubble-text-secondary); font-size: 12px; }
+#cyanview-design .cv-order { display: grid; gap: 5px; margin: 0; padding: 0 0 0 20px; color: var(--hubble-text-secondary); font-size: 13px; }
+
+/* The side panel. */
+#cyanview-design .cv-side { font-size: 13px; line-height: 1.45; }
+#cyanview-design .cv-side h3 { margin: 16px 0 7px; color: var(--hubble-text-strong); font-size: 12px; font-weight: 600; }
+#cyanview-design .cv-side h3:first-child { margin-top: 2px; }
+#cyanview-design .cv-side p { margin: 0 0 6px; font-size: 12px; }
+#cyanview-design .cv-side-switch { display: flex; align-items: center; justify-content: space-between; }
+#cyanview-design .cv-side-list { margin: 0; padding: 0; list-style: none; }
+#cyanview-design .cv-side-list li { display: flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 0 0 4px; border-radius: 4px; }
+#cyanview-design .cv-side-list li:hover { background: var(--hubble-hover); }
+#cyanview-design .cv-side-list li > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#cyanview-design .cv-fields { display: grid; gap: 6px; margin: 8px 0; }
+#cyanview-design .cv-fields label { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 8px; color: var(--hubble-text-secondary); font-size: 12px; }
+#cyanview-design .cv-fields label > span { display: flex; align-items: center; min-width: 0; }
+#cyanview-design .cv-fields input { flex: 1; min-width: 0; width: 100%; }
+#cyanview-design .cv-side-note { min-height: 17px; color: var(--hubble-text-secondary); }
+#cyanview-design .cv-side-buttons { display: flex; gap: 6px; }
+#cyanview-design .cv-history { display: grid; grid-template-columns: 48px 1fr; gap: 9px 8px; }
+#cyanview-design .cv-history h3 { grid-column: 1 / -1; margin: 8px 0 0; }
+#cyanview-design .cv-history time { color: var(--hubble-text-field-name); font-size: 12px; font-variant-numeric: tabular-nums; }
+#cyanview-design .cv-history small { display: block; color: var(--hubble-text-field-name); font-size: 12px; }
+#cyanview-design .cv-history small.cv-warn { color: var(--hubble-not-sent-ink); }
+
+/* The cameras take what their rows need, up to a little over half the page, and the devices take the rest. */
+#cyanview-design .cv-sheet-work .cv-config-parts:not([data-devices-sized]) > [data-role="setup-group"]:not([data-part-folded]) { flex: 0 1 auto; max-height: 64%; }
+#cyanview-design .cv-sheet-work .cv-config-parts:not([data-devices-sized]) > [data-role="device-sheet-group"]:not([data-part-folded]) { flex: 1 1 0; max-height: none; min-height: 168px; }
+#cyanview-design .cv-sheet-work .cv-config-parts:not([data-devices-sized]) > [data-part-folded][data-role="setup-group"] { flex: none; }
+/* The tabs give way to what stands at the row's end: Hubble folds them when both don't fit. */
+#cyanview-design .cv-tabs-row > [data-role="header-actions"] { flex: none; }

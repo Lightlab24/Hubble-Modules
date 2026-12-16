@@ -416,7 +416,7 @@ test('a worker that stops removes every copy of a file before it goes, sent or s
   await rm(dir, { recursive: true, force: true });
 });
 
-// Gateway 1 (CY-GATEWAY-10-54, Dec 4, 2026): the real Gateway package's sw-description (cy-gateway-pc-x86-64-cyanos-26.11.1rc4.swu),
+// Gateway 1 (CY-GATEWAY-20-54, Dec 4, 2026): the real Gateway package's sw-description (cy-gateway-pc-x86-64-cyanos-26.11.1rc4.swu),
 // and the page its own System Update page served on port 8080, with its machine and boot ids replaced.
 const gatewayDescription = await readFile(path.resolve('test/fixtures/firmware/sw-description-gateway.txt'));
 const gatewayVersionPage = await readFile(path.resolve('test/fixtures/firmware/version-gateway.html'), 'utf8');

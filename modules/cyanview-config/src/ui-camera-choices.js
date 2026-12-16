@@ -33,8 +33,7 @@
   }
   // The RIO a camera's lens plugs into: the one it is on, or the one it waits for that isn't here yet.
   function cameraRio(camera){
-    const blank=cameraBlankDevice(camera);
-    if(blank)return blank.kind==='RIO';
+    if(!camera?.device)return planCamera(camera?.id)?.type==='RIO';
     const controller=device(camera?.device);
     return !!controller&&(/^CY-RIO-/i.test(String(controller.serial??''))||controller.kind==='RIO');
   }

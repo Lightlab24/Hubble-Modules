@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { addSimulatedRig } from './plan-controls.js';
 import { choose } from './guide-controls.js';
 
 // Panel settings presets (0.6.11, asked for Dec 4, 2026), against Simulated's two RCPs: CY-RCP-1-20 runs 26.11.1rc1
@@ -18,11 +19,7 @@ async function simulatedRig(page: Page, request: APIRequestContext) {
   await request.post('/__reset', { data: { simulated: true } });
   await page.goto('/'); const f = ui(page);
   await expect(f.locator('[data-role="saved-label"]')).toContainText('Simulated');
-  await choose(f, 'Network range', '10.192.0.0/16');
-  await f.getByRole('button', { name: 'Discover', exact: true }).click();
-  await expect(f.locator('[data-role="device-sheet"] tr[data-device-found]')).toHaveCount(3);
-  await f.locator('[data-action="add-all-found"]').click();
-  await expect(f.locator('[data-role="devices-part-name"]')).toHaveAttribute('data-hubble-count', '3');
+  await addSimulatedRig(f);
   return panelTab(page);
 }
 
@@ -89,8 +86,8 @@ test('a preset saved from one RCP is kept with the workspace and applied to anot
   await expect(cell(f, 'button_10', 'CY-RCP-1-20')).toHaveText('IP Configuration');
   await expect(cell(f, 'button_10', 'CY-RCP-1-20')).toHaveClass(/hc-changed/);
   await expect(cell(f, 'button_7', 'CY-RCP-1-20')).toHaveText('Filters');
-  await f.locator('.hc-panel:not([hidden]) [data-hubble-strip="toolbar"] [data-action="toggle-pending-sends"]').click();
-  await f.locator('[data-action="send-all-pending"]').click();
+  await f.locator('[data-action="toggle-pending-sends"]').click();
+  await f.locator('header [data-action="send-all-pending"]').click();
   await expect(cell(f, 'button_10', 'CY-RCP-1-20')).not.toHaveClass(/hc-changed/);
   await expect(cell(f, 'button_10', 'CY-RCP-1-20')).toHaveText('IP Configuration');
   await expect(cell(f, 'lcd_brightness', 'CY-RCP-1-20').locator('.hubble-slider-value')).toHaveText('25');

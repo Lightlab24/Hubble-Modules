@@ -8,6 +8,8 @@ import { RcpSession } from '../src/control/rcp-session.js';
 import { RecordingCoordinator } from '../src/control/recording-coordinator.js';
 import { feedbackTimeout } from '../src/control/service.js';
 import { matrix } from '../src/control/matrix.js';
+import * as edit from '../src/plan/edits.js';
+import { copyRowId } from '../src/plan/view.js';
 import { commands, localCommands } from '../src/control/config.js';
 import manifest from '../src/manifest.js';
 import { createModuleDocumentClient, moduleMatrixMatches, ModulePromptSchema, parseModuleMatrixValue, resolveModuleMatrixField } from '@hubble/module-sdk';
@@ -117,8 +119,9 @@ test('named choices are offline, distinguish duplicate names, filter camera numb
     const query = (provider: string, draft = {}) => s.f.instance.discoverChoices!({ version: 2, provider, draft, search: '', cursor: null, limit: 128, requestRevision: 1 }, { signal: s.f.signal });
     // Master RCP is first in the list, then each controller.
     const controllers = { choices: (await query('control-controllers')).choices.slice(1) };
-    assert.equal(controllers.choices.length, 2);
-    assert.notEqual(controllers.choices[0]!.label, controllers.choices[1]!.label);
+    // Both are named Same label, so each is listed by its serial. The RIO is also RIO 1, after the camera on it.
+    assert.deepEqual(controllers.choices.map(choice => choice.id), ['RIO 1', s.ids[0], s.ids[1]]);
+    assert.equal(new Set(controllers.choices.map(choice => choice.label)).size, 3);
     assert.equal((await query('control-controllers', { actionType: 'select-camera' })).choices.length, 2);
     const cameras = await query('control-cameras', { 'module.controllerId': s.ids[1]! });
     assert.deepEqual(cameras.choices.map(choice => choice.values?.['module.cameraNumber']), [1, 2]);
@@ -343,11 +346,11 @@ test('a key whose controller is typed text shows the controller it reaches, and 
     // Dec 10, 2026: the cell "should just be RCP 1 not whatever it autofills to". Every key reads the controller's name
     // alone, where it read Truck · CY-RCP-1-20, whether it follows the name or is held to the box.
     assert.deepEqual(keys.slice(1).map(([actionId]) => label(actionId)), ['Truck', 'Truck', 'Truck', 'Truck', 'Truck', 'Truck', 'Truck']);
-    // A controller with no name reads its serial, since that is all there is. Text that gave its old name, alone or
+    // A controller with no name typed reads the one Defaults makes of its number. Text that gave its old name, alone or
     // inside a list label, names nothing now, so those cells show what they hold.
     s.plan.devices[1]!.name = 'CY-RCP-1-20'; await s.save();
-    await until('while it has no name', () => label('rcp-key') === 'CY-RCP-1-20');
-    assert.deepEqual(keys.slice(1).map(([actionId]) => label(actionId)), ['CY-RCP-1-20', undefined, 'CY-RCP-1-20', 'CY-RCP-1-20', undefined, undefined, 'CY-RCP-1-20']);
+    await until('while it has no name', () => label('rcp-key') === 'RCP 2');
+    assert.deepEqual(keys.slice(1).map(([actionId]) => label(actionId)), ['RCP 2', undefined, 'RCP 2', 'RCP 2', undefined, undefined, 'RCP 2']);
     s.plan.devices[1]!.name = 'Truck'; await s.save();
     await until('named again', () => keys.slice(1).every(([actionId]) => label(actionId) === 'Truck'));
     s.plan.master = { id: s.ids[0]!, autoAdd: false }; await s.save();
@@ -1176,10 +1179,19 @@ const planSettled = async (s: Awaited<ReturnType<typeof fleet>>) => {
     return still;
   }, 600);
 };
-/** Another editor's change to the plan's main document alone: the second controller stops being one. */
+/**
+ * Another editor takes the second controller and its cameras out of the plan. The rows are written here and now. The plan
+ * changes when what comes back is called and the main document, the one that is watched, is written.
+ */
 const retireSecondController = async (s: Awaited<ReturnType<typeof fleet>>) => {
   const documents = createModuleDocumentClient(s.f.context.services!), root = await documents.read(s.f.repository.root, s.f.signal), value = object(root.value);
-  return documents.write(root, { ...value, devices: (value.devices as Record<string, unknown>[]).map((device, index) => index === 1 ? { ...device, kind: 'Camera' } : device) } as never, s.f.signal);
+  const rows = async (kind: string, keep: (row: RecordValue) => boolean) => {
+    const part = await documents.read(`${s.f.repository.root}-${kind}${value.cameraBank}-0`, s.f.signal), kept = (part.value as RecordValue[]).filter(keep);
+    await documents.write(part, kept as never, s.f.signal);
+    return kept.length;
+  };
+  const cameraCount = await rows('c', row => row.controller !== s.ids[1]), lanCount = await rows('l', row => row.id !== s.ids[1]);
+  return () => documents.write(root, { ...value, cameraCount, lanCount } as never, s.f.signal);
 };
 
 test('a press acts on the plan in memory: a tick, Single switch, Enable All and Select camera read no saved plan first', async () => {
@@ -1212,7 +1224,7 @@ test('a plan saved by another editor reaches the next press through the watch, w
     const current = await s.f.repository.read(s.f.signal);
     const row = current.plan.cameras.find(row => row.device === s.ids[0] && Number(row.number) === 2)!;
     row.number = '3';
-    await s.f.repository.write(current.revision, current.plan, s.f.signal);
+    await s.f.repository.writeOld(current.revision, current.plan, s.f.signal);
     await planSettled(s);
     const from = s.f.requests.length;
     const tick = await s.run('toggle-camera-enabled', 0, 3);
@@ -1230,8 +1242,7 @@ test('a press that arrives while a reported save is still being read waits for i
     await planSettled(s);
     const root = s.f.repository.root;
     // The read of the changed plan gets as far as its camera rows and stops there.
-    const release = s.f.holdReads(root + '-c');
-    const saved = await retireSecondController(s);
+    const retire = await retireSecondController(s), release = s.f.holdReads(root + '-c'), saved = await retire();
     await eventually(() => s.f.watchingAfter(root, saved.revision));
     const from = s.f.requests.length;
     let settled = false;
@@ -1244,8 +1255,8 @@ test('a press that arrives while a reported save is still being read waits for i
     // On the plan it had before, this press would have ticked the second controller's cameras.
     assert.equal(result.status, 'failure');
     assert.match(String((result as { message?: string }).message), /Choose a named Cyanview controller/);
-    // One read served the watch and the press: all that was left of it was its closing check of the main document.
-    assert.deepEqual(s.f.planReads(from), [root]);
+    // One read served the watch and the press: all that was left of it was the controllers and its closing check of the main document.
+    assert.deepEqual(s.f.planReads(from), [root + '-l1-0', root]);
     assert.deepEqual((await s.state()).enabled, {});
   } finally { await s.close(); }
 });
@@ -1256,8 +1267,9 @@ test('a reported save that can’t be read is not papered over: the press says w
     await planSettled(s);
     const root = s.f.repository.root;
     // The read behind the watch fails, and so does the press's own.
+    const retire = await retireSecondController(s);
     s.f.failNextReads(root + '-c', 2);
-    const saved = await retireSecondController(s);
+    const saved = await retire();
     await eventually(() => s.f.watchingAfter(root, saved.revision) && s.f.failedReadsLeft() === 1);
     await delay(10);
     const refused = await s.run('enable-all-cameras', 1);
@@ -1279,13 +1291,14 @@ test('while Hubble refuses to watch the saved plan every press reads it first, a
     await planSettled(s);
     const root = s.f.repository.root;
     // The next two watches are refused: the one after this change, and the first retry.
+    const retire = await retireSecondController(s);
     s.f.refusePlanWatches(2);
-    const saved = await retireSecondController(s);
+    const saved = await retire();
     await eventually(() => s.f.requests.filter(request => request.method === 'watch' && request.id === root).length >= 2 && !s.f.watchingAfter(root, saved.revision));
     await delay(10);
     let from = s.f.requests.length;
     assert.equal((await s.run('toggle-camera-enabled', 0, 1)).status, 'success');
-    assert.deepEqual(s.f.planReads(from), [root, root + '-c1-0', root], 'a press with nothing watching must read the saved plan');
+    assert.deepEqual(s.f.planReads(from), [root, root + '-c1-0', root + '-l1-0', root], 'a press with nothing watching must read the saved plan');
     // A lasting refusal would be logged; two in a row are not.
     assert.equal(s.f.traces.filter(entry => object(entry).stage === 'control-plan').length, 0);
     await planSettled(s);
@@ -1304,7 +1317,7 @@ test('a watch that goes quiet without failing is caught: a press has the plan re
     const current = await s.f.repository.read(s.f.signal);
     const row = current.plan.cameras.find(row => row.device === s.ids[0] && Number(row.number) === 2)!;
     row.number = '3';
-    await s.f.repository.write(current.revision, current.plan, s.f.signal);
+    await s.f.repository.writeOld(current.revision, current.plan, s.f.signal);
     await delay(20);
     // Nothing told the module, so this press still goes by the plan it has. It starts a read behind itself.
     const from = s.f.requests.length;
@@ -1460,8 +1473,8 @@ test('after a worker restart nothing reads Offline before it has been tried, and
       assert.deepEqual(Object.values(cameraControl(f).controllers), [null, null]);
       assert.ok(Object.values(object(cameraControl(f).cameras)).every(row => object(row).online === null));
       const { plan } = await f.call('read-plan');
-      assert.ok(plan.devices.length && plan.cameras.length);
-      for (const row of [...plan.devices, ...plan.cameras]) assert.equal(row.online, null);
+      assert.ok(plan.controllers.length && plan.cameras.length);
+      for (const row of [...plan.controllers, ...plan.cameras]) assert.equal(row.online ?? (row.info ?? row.settings).online ?? null, null);
       assert.deepEqual([s.a.opened, s.b.opened], opened, 'No WebSocket');
     } finally { await f.instance.dispose(); }
   } finally { await s.close(); }
@@ -1602,7 +1615,7 @@ test('exposure commands retain variable ND, ISO, reported Base Gain and exact VE
 });
 
 test('Matrix execution and feedback use the same quick group and clear device feedback on disconnect', async () => {
-  const s = await fleet();
+  const s = await fleet({ secondPanel: true });
   try {
     const fields = { actionId: 'row-one', actionColumnId: 'column-one', values: { enabled: true, actionType: 'toggle-camera-enabled',
       'module.controllerId': s.ids[0]!, 'module.cameraNumber': 1, 'module.feedbackEnabled': true, 'module.feedbackColor': '#333333 | #00FF00' } };
@@ -1615,11 +1628,12 @@ test('Matrix execution and feedback use the same quick group and clear device fe
     await eventually(() => s.sessions[0]?.snapshot().phase === 'ready');
     s.networks[0]!.send('unit/RCP/rcp/status/volatile/active_camera', 'a');
     await eventually(() => object(s.f.feedback.at(-1)).state === 'active');
-    s.plan.devices[0]!.base='10.192.1.99';s.plan.devices[0]!.address='10.192.1.99';await s.save();
+    // Another RCP in its place, which the rig's second broker stands in for.
+    Object.assign(s.plan.devices[0]!,{serial:'CY-RCP-1-99',base:'10.192.1.99',address:'10.192.1.99'});await s.save();
     await eventually(()=>s.sessions.at(-1)!.definition.host==='10.192.1.99'&&s.sessions.at(-1)!.snapshot().phase==='ready');
-    s.networks[0]!.send('unit/RCP/rcp/status/volatile/active_camera','a');
+    s.networks[1]!.send('unit/RCP/rcp/status/volatile/active_camera','a');
     await eventually(()=>object(s.f.feedback.at(-1)).state==='active');
-    s.networks[0]!.disconnect();
+    s.networks[1]!.disconnect();
     await eventually(() => object(s.f.feedback.at(-1)).state === 'unavailable');
     assert.equal(object(s.f.feedback.at(-1)).appearance?.backgroundColor, null);
   } finally { await s.close(); }
@@ -1725,8 +1739,8 @@ test('a camera row for a camera no controller has reads Not configured, never On
     const row = (id: string, actionType: string, controllerId: string, cameraNumber: number) => ({ id: 'camera-control', fields: { actionId: id, actionColumnId: 'column-one',
       values: { enabled: true, actionType, 'module.controllerId': controllerId, 'module.cameraNumber': cameraNumber, 'module.feedbackEnabled': true, 'module.feedbackColor': '#333333 | #00FF00' } } });
     const rows = [row('named-6', 'toggle-camera-enabled', s.ids[0]!, 6), row('record-6', 'record-camera', s.ids[0]!, 6), row('any-7', 'toggle-camera-enabled', '', 7), row('named-1', 'toggle-camera-enabled', s.ids[0]!, 1),
-      // A controller the setup doesn't have (Nov 18 2026: CY-RCP-76-108), and a Select camera key with none named.
-      row('ghost-1', 'select-camera', 'CY-RCP-76-108', 1), row('loose-1', 'select-camera', '', 1)];
+      // A controller the setup doesn't have (Nov 18 2026: CY-RCP-22-108), and a Select camera key with none named.
+      row('ghost-1', 'select-camera', 'CY-RCP-22-108', 1), row('loose-1', 'select-camera', '', 1)];
     const triggers = (id: string) => JSON.stringify(object(object([...s.f.feedback].reverse().find(item => object(object(item).fields).actionId === id)).appearance).triggers);
     await s.f.instance.subscribeFeedback!(rows, { signal: s.f.signal });
     await eventually(() => s.sessions.length === 2 && s.sessions.every(session => session.snapshot().phase === 'ready'));
@@ -1795,12 +1809,12 @@ for (const hostFeatures of [['module-matrix-summary-v1', 'module-matrix-cell-sta
     }
     assert.equal(staleOn('named-1'), 'null', 'A camera that is reached is not dimmed');
     await eventually(() => triggers('named-1') === '["online"]');
-    if (tight) assert.deepEqual(live()[tight.id], { recording: 'unknown', available: false, message: 'RIO offline', online: false });
+    if (tight) assert.deepEqual(live()[copyRowId(s.ids[0]!, s.ids[1] + ':camera:b')], { recording: 'unknown', available: false, message: 'RIO offline', online: false });
     // The RIO comes back with no camera on it.
     s.networks[0]!.send('unit/b/camhead/status/volatile/control', 'offline', true);
     await eventually(() => triggers('named-2') === '["offline"]');
     if (details) await eventually(() => staleOn('named-2') === JSON.stringify({ reason: 'Camera offline' }));
-    if (tight) assert.equal(live()[tight.id]?.message, 'Camera offline');
+    if (tight) assert.equal(live()[copyRowId(s.ids[0]!, s.ids[1] + ':camera:b')]?.message, 'Camera offline');
     // A row with none named takes the furthest any controller gets: the second still has no report.
     await eventually(() => triggers('any-2') === '["offline"]');
     // The camera is plugged in.
@@ -1989,7 +2003,7 @@ test('Camera Priority from Camera Configuration sets each camera’s proc_priori
     // A camera that reports no priority is sent nothing.
     assert.deepEqual(await send(true, wide!), [{ cameraId: wide!.id, ok: false, message: 'This camera hasn’t reported a post processor priority', later: true }]);
     assert.equal(network.commands.length, 0);
-    // What every camera on RCP 76-108 reported (Dec 7 2026): 4, the post processor first.
+    // What every camera on RCP 22-108 reported (Dec 7 2026): 4, the post processor first.
     network.send('unit/a/camhead/status/volatile/proc_priority', '4', true);
     await eventually(() => s.sessions[0]!.cameraObservations().some(camera => camera.address === 'unit/a' && camera.procPriority === 4));
     assert.equal(object(object(object(await s.state()).cameras)[wide!.id]).priority, 'post');
@@ -2045,15 +2059,15 @@ test('a Camera Priority chosen before a camera is online is put on it when it re
 });
 
 test('a camera this Hubble creates takes Camera Priority from Defaults once it reports in, and one already set that way is sent nothing', async () => {
-  const s = await fleet();
+  const s = await fleet({ networkRows: true });
   try {
     const network = s.networks[0]!;
     await eventually(() => s.sessions[0]?.snapshot().phase === 'ready');
     const create = async (id: string, number: string) => {
-      const current = await s.f.repository.read(s.f.signal), camera: RecordValue = { id, device: s.ids[0]!, number, name: 'New ' + number, model: 'Venice-IP', ip: '', port: '', login: '', password: '', lens: 'None', lensPort: 'None', isNew: true };
-      await s.f.call('save-plan', { revision: current.revision, plan: { ...current.plan, cameras: [...current.plan.cameras, camera] } });
-      const sent = object(await s.f.call('send', { items: [{ kind: 'camera', item: camera, fields: ['number', 'name', 'model', 'ip'] }] }));
-      assert.equal(object((sent.results as unknown[])[0]).verified, true, JSON.stringify(sent));
+      await s.f.edit(plan => edit.assign(edit.addCamera(plan, { id, number, name: 'New ' + number, settings: { model: 'Venice-IP', ip: '', port: '', login: '', password: '', lens: 'None', lensPort: 'None' }, type: 'RCP' }), id, s.ids[0]!));
+      const sent = await s.f.send({ cameras: [id] });
+      assert.deepEqual(sent.failed, {});
+      assert.equal(sent.plan.cameras.find(row => row.id === id)!.confirmed!.controller, s.ids[0]);
     };
     // Defaults as a workspace starts: the post processor first. The new camera comes up with the camera first.
     await create('new-3', '3');
@@ -2316,7 +2330,7 @@ test('Select group Custom sends the Camera cell’s group to the RCP panel, ligh
     await eventually(() => latest().state === 'unavailable');
     assert.ok(!triggers()?.includes('selected'));
 
-    // The press is the panel's own topic, as RCP 76-108 reported group All when its operator picked it.
+    // The press is the panel's own topic, as RCP 22-108 reported group All when its operator picked it.
     const selected = await matrixPress('select-group', ' All ');
     assert.equal(selected.status, 'success', JSON.stringify(selected));
     assert.deepEqual(sent(), [['unit/RCP/rcp/action/set/group', 'All']]);
@@ -2531,7 +2545,7 @@ test('the Group list offers the groups the controller’s cameras report, All fi
       search: '', cursor: null, limit: 128, requestRevision: 1 }, { signal: s.f.signal }));
     const before = await query(s.ids[0]!);
     assert.deepEqual(before.choices.map(choice => [choice.id, choice.label]), [['All', 'All']], 'Nothing reported yet: All alone');
-    // As RCP 76-108 reported them: "All,1" on some cameras and "All" on others. A deleted camera's groups don't count.
+    // As RCP 22-108 reported them: "All,1" on some cameras and "All" on others. A deleted camera's groups don't count.
     s.networks[0]!.send('unit/a/camhead/status/volatile/groups', '1,All');
     s.networks[0]!.send('unit/b/camhead/status/volatile/groups', 'All');
     s.networks[0]!.send('unit/gone/camhead/status/volatile/groups', 'All,2');
@@ -2611,4 +2625,36 @@ test('after an unclean stop, old state is not trusted: explicit commands still g
     toggle.observation.recordingSequence++;
     assert.equal((await second.record(toggle.target, 'start')).outcome, 'success'); assert.deepEqual(toggle.sent, ['RecToggle']);
   } finally { await second.dispose(); }
+});
+
+test('a lens and an uptime a controller reports reach the page, and deleted cameras take up no room', async () => {
+  const s = await fleet();
+  try {
+    const control = () => object(object(object(s.f.states.at(-1)).values).cameraControl), [wide] = s.plan.cameras, network = s.networks[0]!, id = s.ids[0]!;
+    await eventually(() => control().cameras?.[wide!.id]?.online === true);
+    assert.equal('lens' in control().cameras[wide!.id], false, 'A camera that reports no lens says nothing of one');
+    network.send('unit/a/camhead/status/volatile/lens/control', 'offline');
+    await eventually(() => control().cameras?.[wide!.id]?.lens === false);
+    network.send('unit/a/camhead/status/volatile/lens/control', 'online');
+    await eventually(() => control().cameras?.[wide!.id]?.lens === true);
+    // Another thing a lens reports isn't whether it answers.
+    network.send('unit/a/camhead/status/volatile/lens/model', 'offline');
+    // As RIO 33-156 kept 261 of them: what a deleted camera reported comes before and after the word that it is deleted.
+    for (let n = 0; n < 1500; n++) { network.send(`unit/d${n}/camhead/status/persist/scene_filter`, '1E'); network.send(`unit/d${n}/camhead/status/volatile/control`, 'deleted'); network.send(`unit/d${n}/camhead/status/volatile/groups`, 'All'); network.send(`unit/d${n}/camhead/status/volatile/prod`, '0'); }
+    network.send('unit/b/camhead/status/volatile/control', 'offline');
+    await eventually(() => control().cameras?.[s.plan.cameras[1]!.id]?.online === false);
+    network.send('unit/late/camhead/status/persist/number', '9'); network.send('unit/late/camhead/status/volatile/control', 'online');
+    await delay(60);
+    assert.equal((await s.run('select-camera', 0, 9)).status, 'success');
+    assert.equal(control().cameras[wide!.id].lens, true);
+    const root = String(s.plan.devices.find(row => row.id === id)!.serial).toLowerCase();
+    network.send(`${root}/${root}/system/status/volatile/OSVersion`, 'CyanOS 26.11.1rc4'); network.send(`${root}/${root}/system/status/volatile/AppRestarts`, '2'); network.send(`${root}/${root}/system/status/volatile/Uptime`, '00:03:00');
+    await eventually(() => control().systems?.[id]?.startedAt > 0);
+    const first = control().systems[id]; assert.deepEqual([first.osVersion, first.restarts, Math.round((Date.now() - first.startedAt) / 60000)], ['CyanOS 26.11.1rc4', 2, 3]);
+    // Said again a moment later it is the same start, and a shorter one is a restart.
+    network.send(`${root}/${root}/system/status/volatile/Uptime`, '00:03:04'); await delay(40);
+    assert.equal(control().systems[id].startedAt, first.startedAt);
+    network.send(`${root}/${root}/system/status/volatile/Uptime`, '00:00:05');
+    await eventually(() => control().systems[id].startedAt - first.startedAt > 90_000);
+  } finally { await s.f.instance.dispose(); await Promise.all([s.a.close(), s.b.close()]); }
 });

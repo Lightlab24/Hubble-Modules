@@ -28,13 +28,17 @@
     const d = device(camera.device), offline = d?.online === false, state = {};
     if (cell.classList.contains('hc-changed')) state.notSent = offline ? { waitingFor: d.name } : true;
     if (offline && cameraReportedColumns.has(cell.dataset.column)) state.stale = { reason: d.name + ' is offline' };
-    // A camera that couldn't come off its controller when asked says why in the cell, until it can (ui-blank-devices.js).
-    if (['sourceType', 'source'].includes(cell.dataset.column)) { const why = refusedRoute(camera, cell.dataset.column); if (why) state.invalid = why; }
     // An address that is not one stays as typed, refused, until it is mended; Enter, Enter on it asks again.
     const field = cell.querySelector('[data-field]')?.dataset.field;
     if ((field === 'ip' || field === 'lensIp') && !cell.querySelector('[data-cv-off]')) {
       const typed = String(camera[field] ?? '').trim();
       if (typed && !ipv4(typed)) state.invalid = 'Enter an address such as 10.20.20.101';
+      else if (typed && field === 'ip') { const holder = addressHolder(show, typed, { camera: camera.id, controller: '' }); if (holder) state.invalid = typed + ' is already assigned to ' + holder; }
+    }
+    // Two cameras on one USB port of one RIO.
+    if (field === 'usb' && camera.usb && !/automatic/i.test(camera.usb)) {
+      const host = planCamera(camera.id) && hostOf(show, planCamera(camera.id)), same = host ? camerasOn(show, host.id).filter(row => row.settings.model === 'Alpha-USB' && row.settings.usb === camera.usb) : [];
+      if (same.length > 1) state.invalid = 'Cameras ' + listWords(same.map(row => row.number)) + ' are both on ' + camera.usb + ' of ' + spokenName(show, host);
     }
     return state;
   }
@@ -108,28 +112,7 @@
     setTip(button, camera ? camera.name : 'Select a camera cell to delete');
   }
 
-  function reviewCameraDeletion(camera) {
-    if (!camera || camera.deleting) return;
-    if (importedCamera(camera) && !camera.elementKey) {
-      toast('Refresh this controller before removing this copy');
-      return;
-    }
-    showReview([camera], 'camera', true);
-    modalLayer.querySelector('.hc-modal-foot [data-action="close-modal"]').focus();
-  }
-
-  // A copy whose source is off or gone isn't imported any more, so its controller deletes it on its own.
-  function deleteReviewedCamera(camera) {
-    if (!camera || camera.deleting) return;
-    if (!importedCamera(camera)) {
-      void sendItems([camera], 'camera', true);
-    } else if (camera.elementKey) {
-      remiStage(camera.device, [{
-        id: 'remove:' + camera.elementKey, kind: 'remove', key: camera.elementKey, enable: false,
-        ...(camera.remi ? { selector: camera.remi.selector, connection: camera.remi.connection } : {}), label: camera.name,
-      }]);
-    }
-  }
+  function reviewCameraDeletion(camera) { if (camera && !camera.deleting) deleteCameraRows([camera]); }
 
   function cameraField(camera, column) {
     if (column === 'ip') return camera.model === 'Alpha-USB' ? 'usb' : 'ip';
@@ -206,7 +189,7 @@
     // first. Its control goes in the place the sheet's toolbar keeps for it, and the zoom is kept under the sheet's
     // name. The column handles measure in the sheet's own pixels at its zoom (sheet.scale).
     const viewportReady = mountSpreadsheetViewport({
-      root: table, viewport: sheet.viewport, sheet: sheetZoomName(deviceId), zoomControl: sheet.strip?.querySelector('[data-sheet-zoom]') ?? table.closest('.hc-panel')?.querySelector('[data-sheet-zoom="' + CSS.escape(deviceId) + '"]') ?? undefined,
+      root: table, viewport: sheet.viewport, sheet: sheetZoomName(deviceId), zoomControl: sheet.strip?.querySelector('[data-sheet-zoom]') ?? viewBody.querySelector('[data-sheet-zoom="' + CSS.escape(deviceId) + '"]') ?? undefined,
       getFrozen: () => frozenCellsOf(table),
       onZoom(ratio) { sheet.scale = ratio; sheet.controls?.refresh(); sheet.layout?.refresh(); },
     });
@@ -243,6 +226,8 @@
     indexSheet();
 
     function showSelection(address) {
+      // A sheet put away while another is drawn has no toolbar to write on until it is back.
+      if (!table.isConnected) return;
       const strip = selectionStripOf(table);
       paintCameraSelectionSummary(strip, address && cells.get(cameraCellKey(address)));
       syncCameraDeleteButton(table.closest('[data-controller]'));
@@ -304,9 +289,9 @@
       if (control.hasAttribute('data-cv-off')) return null;
       const field = control.dataset.field;
       if (field === 'controlEnabled') return { kind: 'boolean', value: cameraControlEnabled(camera) ? 'TRUE' : 'FALSE', readOnly: !!camera.deleting || !cameraControlDevice(device(camera.device)) };
-      const value = irisSwapCell(camera, field) ? irisSwapValue(camera) : String(camera[field] ?? (field === 'usb' ? 'USB · Automatic' : ''));
+      const value = irisSwapCell(camera, field) ? irisSwapValue(camera) : field === 'port' ? cameraPort(camera) : String(camera[field] ?? (field === 'usb' ? 'USB · Automatic' : ''));
       if (camera.deleting || importedCamera(camera)) return { value, readOnly: true };
-      if (!control.hasAttribute('data-camera-choice')) return { value };
+      if (!control.hasAttribute('data-camera-choice')) return { value, ...(field === 'ip' ? cellProblem(camera, 'ip') : {}) };
       const context = choiceContext(camera, field);
       if (!context || !moduleBridge || moduleBridge.preview || !camera.elementKey) {
         return { value, choices: cameraCellChoices(camera, field) };
@@ -390,7 +375,8 @@
       else sheet.layout = mountCameraLayoutControls(table, sheet.viewport, sheet);
       showSelection(cameraAddresses.get(deviceId));
     };
-    sheet.refresh();
+    // The rows can have been drawn again while the controls were loading, so the cells are taken as they are now.
+    sheet.refresh(true);
     const presentation = await Promise.all([
       mountSpreadsheetColumnEditor({ root: sheet.strip.querySelector('[data-camera-columns]'), getItems: () => cameraColumnItems(deviceId), onVisibilityChange: (id, visible) => changeCameraVisibility(deviceId, [{ id, visible }]), onVisibilityChanges: changes => changeCameraVisibility(deviceId, changes), ...cameraColumnSectionHandlers(deviceId) }),
       viewportReady,
@@ -433,6 +419,18 @@
     }, options);
     table.addEventListener('keydown', event => {
       if (event.defaultPrevented || event.isComposing) return;
+      // ⌘D fills the selection down from its first row, as the fill handle does when it is dragged.
+      if (event.target === table && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'd') {
+        event.preventDefault(); event.stopPropagation();
+        const first = new Map(), edits = [];
+        for (const cell of table.querySelectorAll('td[data-hubble-spreadsheet-selected]')) {
+          const address = cameraAddress(cell), key = cameraSheetView(deviceId) === 'columns' ? address.rowId : address.columnId, shown = getCell(address);
+          if (!first.has(key)) { if (shown) first.set(key, shown.value); continue; }
+          if (shown && !shown.readOnly && !['cameraEnabled', 'priority'].includes(logicalEdits([address])[0].columnId)) edits.push({ ...address, value: String(first.get(key) ?? '') });
+        }
+        if (edits.length) applyCameraGridEdits(logicalEdits(edits), cameraById);
+        return;
+      }
       if (event.target !== table || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') {
         const cell = table.querySelector(activeCameraCell);
@@ -486,6 +484,8 @@
   const clearedCameraChoices = { model: 'Choose model…', usb: 'USB · Automatic', lens: 'None', lensPort: 'None' };
 
   function applyCameraGridEdits(edits, cameraById) {
+    edits = withoutUsedNumbers(edits);
+    if (!edits.length) return;
     // A value typed or pasted over a refused one is the operator's next try.
     for (const edit of edits) cameraRefused.delete(cameraRefusedKey(edit.rowId, edit.columnId));
     const controlEdits=edits.filter(edit=>edit.columnId==='controlEnabled');
@@ -544,6 +544,8 @@
           next = choice.value;
         }
       }
+      // The port the model has anyway stays the controller's own.
+      if (field === 'port' && !camera.port && next === cameraPort(camera)) next = '';
       if (String(camera[field] ?? '') === next) continue;
       const fields = changed.get(camera) ?? new Set();
       for (const edited of stageCell(camera, field, next, false)) fields.add(edited);
@@ -558,7 +560,7 @@
           for (const field of fields) {
             for (const control of root.querySelectorAll('table[data-camera-device] [data-row="' + CSS.escape(camera.id) + '"][data-field="' + field + '"]')) {
               if (control.hasAttribute('data-camera-choice')) control.outerHTML = cameraChoiceCell(camera, field, control.hasAttribute('data-cv-off'));
-              else if (!control.hasAttribute('data-cv-off')) control.innerHTML = sheetText(camera[field]);
+              else if (!control.hasAttribute('data-cv-off')) { control.innerHTML = sheetText(field === 'password' && camera.password ? '••••' : field === 'port' ? cameraPort(camera) : camera[field]); if (field === 'port') control.classList.toggle('hc-route-none', !camera.port); }
             }
           }
           paintItem(camera);

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PresentationLedger } from '../src/presentation-ledger.js';
 import { fixture } from './helpers.js';
+import { convertPlan } from '../src/plan/convert.js';
+import { changesOf } from '../src/plan/status.js';
 
 test('a failed painted layout repairs queued saves without replacing unrelated camera drafts', () => {
   const ledger = new PresentationLedger<{ fields: string[]; textSize: number }>();
@@ -40,15 +42,19 @@ test('portable presentation state preserves legacy layouts, credentials and stag
     const plan = { formatVersion: 1 as const, devices: [{ id: 'rcp', serial: 'CY-RCP-test', address: '192.0.2.10' }],
       cameras: [{ id: 'camera', device: 'rcp', number: '7', name: 'Staged name', password: 'local-test-password', dirty: ['name'], pending: true, lens: 'ARRI - cforce', enabledLensAxes: ['iris'], irisTorque: '4' }], lans: [],
       uiState: { privateContent: { revision: 6, cameraLayouts: { rcp: { columns: { name: 217 }, rows: { camera: 62 }, groups: { iris: { order: ['irisTorque', 'irisSummary'], collapsed: ['irisTorque'] } }, textSize: 19, hiddenGroups: ['lens'] } }, hiddenCameraColumnsByDevice: { rcp: ['password'] }, axisGroupsByDevice: { rcp: { iris: false, zoom: true, focus: false } }, deviceOrder: ['rcp'], hiddenNetworkColumnsByDevice: { rcp: ['dns1'] }, cameraSheetsByDevice: { rcp: { activeSheetId: 'network', sheets: [{ id: 'settings', name: 'Settings', view: 'rows', layout: { version: 2, columns: { name: 180 }, rows: {}, groups: {}, hiddenGroups: [], textSize: 15, cameraWidths: { camera: 240 }, settingHeights: { port: 50 }, settingWidth: 260 }, hidden: ['login'], expanded: { iris: true, zoom: false, focus: false } }, { id: 'network', name: 'Network', view: 'columns' }] } } } } };
-    await f.repository.write(null, plan, f.signal);
+    const show = convertPlan(plan);
+    await f.repository.write(null, show, f.signal);
     const exported = JSON.stringify([...f.records]);
     const transferred = fixture({ sampleData: false }, {}, new Map(JSON.parse(exported)));
     try {
-      const restored = (await transferred.repository.read(transferred.signal)).plan;
-      assert.deepEqual(restored, plan);
+      const restored = (await transferred.repository.read(transferred.signal)).show;
+      for (const [part, value] of Object.entries(show)) assert.deepEqual(restored[part as keyof typeof show], JSON.parse(JSON.stringify(value)), part);
+      assert.deepEqual(restored.uiState, plan.uiState);
       assert.deepEqual(restored.uiState?.privateContent.cameraLayouts.rcp.groups.iris.collapsed, ['irisTorque']);
       assert.deepEqual(restored.uiState?.privateContent.cameraSheetsByDevice.rcp.sheets.map((sheet: { name: string; view: string }) => [sheet.name, sheet.view]), [['Settings', 'rows'], ['Network', 'columns']]);
-      assert.equal(restored.cameras[0]?.pending, true);
+      const camera = restored.cameras[0]!;
+      assert.deepEqual([camera.number, camera.name, camera.settings], ['7', 'Staged name', { password: 'local-test-password', lens: 'ARRI - cforce', enabledLensAxes: ['iris'], irisTorque: '4' }]);
+      assert.deepEqual(changesOf(restored).map(change => change.camera), ['camera'], 'It is still not sent');
     } finally { await transferred.instance.dispose(); }
   } finally { await f.instance.dispose(); }
 });

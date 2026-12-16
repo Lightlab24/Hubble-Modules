@@ -18,6 +18,9 @@
     root.classList.add('cv-part-window');
     const nav = root.querySelector('.hc-tabs');
     nav.hidden = true;
+    nav.parentElement.hidden = true;
+    // A window of one part has no row of tabs, so what stood at its end is in the header.
+    root.querySelector('[data-role="send-mode-control"]').before($('header-actions'));
     // The tabs can't be seen, but a link may still click one, as Defaults beside a device type does.
     nav.addEventListener('click', event => {
       const button = event.target.closest?.('[data-tab]');

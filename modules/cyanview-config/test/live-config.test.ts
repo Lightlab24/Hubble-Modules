@@ -25,29 +25,29 @@ async function managed() {
   return { fake, f, id, saved };
 }
 
-test('a change made outside Hubble is reported from the open socket, and the live read opens nothing new', async () => {
+test('a change made outside Hubble is told from the open socket, opening nothing new, and Refresh all reads afresh', async () => {
   const { fake, f, id } = await managed();
   try {
-    const opened = fake.opened;
+    const opened = fake.opened, before = await f.readShow();
     // Someone renames a camera in Cyanview's own page. The controller pushes its configuration to every socket.
     fake.config.Camera.c1.Name = 'Renamed elsewhere';
     fake.config.Camera.c1.Password = 'CANARY_LIVE_PASSWORD';
     fake.broadcast();
     await waitFor(() => count(f, id) === 2, 'The change was counted');
-    const reply = await f.call('refresh', { devices: [id], live: true });
-    assert.equal(reply.snapshots[0].cameras.find((row: any) => row.elementKey === 'c1').name, 'Renamed elsewhere');
-    assert.deepEqual(reply.failed, []);
-    assert.equal(fake.opened - opened, 0, 'The live read used the socket already open');
+    const named = () => ((f.states.at(-1) as any).values.observed?.existing[id] ?? []).find((row: any) => row.key === 'c1')?.name;
+    await waitFor(() => named() === 'Renamed elsewhere', 'The page is told');
+    assert.equal(fake.opened - opened, 0, 'It came over the socket already open');
     assert.equal(fake.actions.length, 0, 'Nothing was written to the controller');
     assert.doesNotMatch(JSON.stringify(f.states), /CANARY_LIVE_PASSWORD/, 'A pushed configuration stays out of public state');
     // The same configuration again isn't a change.
     fake.broadcast();
     await delay(60);
     assert.equal(count(f, id), 2);
-    // Refresh all still reads afresh.
-    await f.call('refresh');
+    // Refresh all still reads afresh, and changes nothing in the plan either.
+    assert.deepEqual(await f.call('refresh'), { read: [id], failed: [] });
     assert.ok(fake.opened - opened >= 1, 'Refresh all opened its own socket');
     await waitFor(() => fake.sockets.size === 1, 'Only the held socket stays open after Refresh all');
+    assert.deepEqual(await f.readShow(), before);
   } finally { await f.instance.dispose(); await fake.close(); }
 });
 
@@ -124,9 +124,9 @@ test('Simulated holds its settings sockets on the simulated controllers, never o
     await f.call('save-plan', { revision: null, plan: planFor(fake) });
     await delay(100);
     assert.equal(fake.opened, 0);
-    const reply = await f.call('refresh', { live: true });
-    assert.deepEqual(reply.snapshots.map((snapshot: { device: { serial: string } }) => snapshot.device.serial), ['CY-RIO-1-10']);
-    assert.deepEqual(reply.snapshots[0].cameras.map((camera: { name: string }) => camera.name), ['Wide', 'Tight'], 'The simulated RIO, with its own two cameras');
+    assert.deepEqual(await f.call('refresh'), { read: ['CY-RIO-1-10'], failed: [] });
+    const names = () => ((f.states.at(-1) as any).values.observed?.existing['CY-RIO-1-10'] ?? []).map((row: { name: string }) => row.name).join();
+    await waitFor(() => names() === 'Wide,Tight', 'The simulated RIO, with its own two cameras');
     assert.equal(fake.opened, 0);
   } finally { await f.instance.dispose(); await fake.close(); }
 });

@@ -213,7 +213,9 @@
 
 
 /* Devices that aren't here yet, Use as on a found device, and the question about cameras a controller already holds. */
-#cyanview-design .hc-grid[data-device-sheet] .hc-add-found + .hc-use-as { margin-left: 8px; vertical-align: top; }
+/* A width of its own, as Plan a device has: a field is otherwise as wide as its cell, and a found row's cell keeps to one
+   line, so the whole list was cut off after Add (Dec 15, 2026). */
+#cyanview-design .hc-grid[data-device-sheet] .hc-use-as { width: 160px; margin-left: 8px; vertical-align: middle; }
 /* An address, or a blank entry, on its way off a device: still readable in its cell, struck through, until it is sent. */
 #cyanview-design .hc-grid[data-device-sheet] .hc-device-removing { color: var(--hubble-text-secondary); text-decoration: line-through; }
 /* Not here yet on the New device row is Hubble's select, kept to the width of its words beside the row's name. */
@@ -273,9 +275,10 @@
    Hubble draws what is in them. */
 #cyanview-design :is(.cv-sheet-zoom, .cv-text-size) { flex: 0 0 auto; }
 
-/* The box a camera's Source is, beside the device's name: Rio C6 (54-19) (ui-device-swap.js). */
+/* The box a camera's Source is, beside the device's name: Rio C6 (32-19) (ui-device-swap.js). */
 /* The quieter note after it ("planned", "moving to RCP 3") is smaller text with no line of its own (line-height: 0): on
    the row's line height it made the line, and so the camera's row, taller than the row whenever Device showed. */
 #cyanview-design .hc-grid[data-camera-device] .hc-choice-cell[data-later]::after { content: attr(data-later); margin-left: 6px; color: var(--hubble-text-secondary); font-size: 11px; line-height: 0; white-space: nowrap; }
 #cyanview-design .hc-grid[data-camera-device] :is(.hc-choice-cell, .hc-route-text)[data-serial]::after { content: " (" attr(data-serial) ")"; color: var(--hubble-text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 #cyanview-design .hc-grid[data-camera-device] .hc-choice-cell[data-serial][data-later]::after { content: " (" attr(data-serial) ")  " attr(data-later); }
+

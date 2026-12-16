@@ -34,141 +34,6 @@
     return cameraTypes.slice(0, 128).map(item => ({ model: item.model, login: item.login, password: item.password, ...(item.type ? { type: item.type } : {}), ...(item.ip ? { ip: item.ip } : {}) }));
   }
 
-  // ----- Device numbers -----
-  function numberTaken(d, number, kind = kindOf(d)) { return devices.find(other => other !== d && kindOf(other) === kind && deviceNumber(other.number) === number) ?? null; }
-  // Kinds in their own order, then by number, so every list of devices follows the Devices sheet.
-  function numberOrder() {
-    return orderedDevices().map((d, index) => ({ d, index })).sort((a, b) => kindRank(kindOf(a.d)) - kindRank(kindOf(b.d)) || kindOf(a.d).localeCompare(kindOf(b.d)) ||
-      (deviceNumber(a.d.number) ?? highestNumber + 1) - (deviceNumber(b.d.number) ?? highestNumber + 1) || a.index - b.index).map(entry => entry.d.id);
-  }
-  // Every device has a number. One saved before numbers existed keeps the number in its name when that is
-  // free ("Cam 12" is RIO 12, "Cam 6 Tally" RIO 6), and one with none, like a device just added, takes the
-  // next number after the highest of its kind. A number two devices share stays with the first.
-  function ensureDeviceNumbers() {
-    const list = orderedDevices(), used = new Map(), key = (kind, number) => kind + ':' + number;
-    let changed = false;
-    for (const d of list) {
-      const number = deviceNumber(d.number);
-      if (number !== null && !used.has(key(kindOf(d), number))) used.set(key(kindOf(d), number), d);
-      if (number !== null && d.number !== number) d.number = number;
-    }
-    const waiting = list.filter(d => used.get(key(kindOf(d), deviceNumber(d.number))) !== d);
-    for (const d of waiting) {
-      const kind = kindOf(d), named = d.name && d.name !== d.serial ? numberFromName(kindDefaults(d)?.name, d.name) ?? firstNumberIn(d.name) : null;
-      if (named !== null && !used.has(key(kind, named))) { d.number = named; used.set(key(kind, named), d); changed = true; }
-    }
-    for (const d of waiting) {
-      const kind = kindOf(d);
-      if (used.get(key(kind, deviceNumber(d.number))) === d) continue;
-      let number = Math.max(0, ...[...used.values()].filter(other => kindOf(other) === kind).map(other => deviceNumber(other.number) ?? 0)) + 1;
-      while (used.has(key(kind, number)) && number < highestNumber) number++;
-      d.number = number;
-      used.set(key(kind, number), d);
-      changed = true;
-    }
-    return changed;
-  }
-  // Number order is the list's own order, shown as a sort on #.
-  function orderByNumber() { deviceOrder = numberOrder(); deviceSheet.sort = { field: 'row', direction: 'asc' }; }
-  let orderByNumberAfterRestore = false;
-  const renderLansBeforeDefaults = renderLans;
-  renderLans = function(...args) {
-    // A device that has just come in, or a workspace saved before numbers, is put in its place by number.
-    if (ensureDeviceNumbers()) { orderByNumber(); orderByNumberAfterRestore = true; }
-    return renderLansBeforeDefaults(...args);
-  };
-  // A workspace saved before numbers brings back its old order and sort after its devices are read, so the
-  // numbers given out then put the list in number order again.
-  const restoreBeforeDefaults = restore;
-  restore = function(...args) {
-    const restored = restoreBeforeDefaults(...args);
-    if (orderByNumberAfterRestore) { orderByNumberAfterRestore = false; orderByNumber(); renderLans(); }
-    return restored;
-  };
-
-  // ----- Device names and LAN IPs -----
-  function deviceDefaultName(d, number = deviceNumber(d.number)) {
-    const pattern = kindDefaults(d)?.name;
-    return pattern && number !== null ? fillName(pattern, { number }) : '';
-  }
-  function deviceDefaultAddress(d, number = deviceNumber(d.number)) {
-    const pattern = kindDefaults(d)?.lan;
-    return pattern && number !== null ? fillAddress(pattern, number) : { address: '', problem: '' };
-  }
-  // A name or LAN IP follows the defaults while it is still what its pattern made from the old number.
-  const deviceNameFollows = (d, number) => d.name === d.serial || (!!deviceDefaultName(d, number) && d.name === deviceDefaultName(d, number));
-  function deviceLanFollows(d, number) {
-    const row = deviceNetwork(d).lan[0];
-    if (!row) return true;
-    const { address } = deviceDefaultAddress(d, number);
-    return !!address && plainAddress(row.planned) === address;
-  }
-  // The LAN IP the device's number makes goes in as an address change, which waits under Not sent.
-  function stageDefaultLan(d) {
-    const { address, problem } = deviceDefaultAddress(d);
-    if (problem) { toast(d.name + ': ' + problem + '. Its LAN IP is left as it is.'); return; }
-    if (!address) return;
-    const row = deviceNetwork(d).lan[0];
-    if (row && plainAddress(row.planned) === address) return;
-    commitDeviceCell(d.id, 'lan1', address + '/' + (kindDefaults(d)?.mask || maskOf(row?.current, '16')));
-  }
-  // A box added to Devices keeps the name it came with, its serial, until it is named (asked Dec 11, 2026: "add RCPs on
-  // here without auto assigning them a name"). Its first naming is where Defaults come in: a number typed in #, or a
-  // name that fits the pattern, gives it the name and the LAN IP that number makes.
-  const deviceUnnamed = d => String(d.name ?? '').trim() === String(d.serial ?? '').trim();
-  function renumberDevice(d, number, keepName = false, first = !keepName && deviceUnnamed(d)) {
-    const previous = deviceNumber(d.number), nameFollows = !keepName && (first || deviceNameFollows(d, previous)), lanFollows = first || deviceLanFollows(d, previous);
-    d.number = number;
-    if (nameFollows) d.name = deviceDefaultName(d) || d.name;
-    if (lanFollows) stageDefaultLan(d);
-    orderByNumber();
-    syncFilter();
-    renderLans();
-    renderCameras();
-    remember();
-  }
-  // # takes a number now, not a place in the list. A name that fits its pattern ("Cam 20") renumbers too.
-  const commitDeviceCellBeforeDefaults = commitDeviceCell;
-  commitDeviceCell = function(id, field, raw) {
-    const d = device(id);
-    if (!d || (field !== 'row' && field !== 'name')) return commitDeviceCellBeforeDefaults(id, field, raw);
-    const kind = kindOf(d), label = kindSingular[kind] ?? kind;
-    if (field === 'row') {
-      const value = String(raw).trim(), number = /^\d{1,3}$/.test(value) ? Number(value) : NaN;
-      if (!Number.isInteger(number) || number < 1) { refuseDeviceCell(id, field, raw, 'Enter a number from 1 to ' + highestNumber); return; }
-      // Its own number typed on a box that has no name yet names it.
-      if (number === deviceNumber(d.number) && !deviceUnnamed(d)) { renderLans(); return; }
-      const other = numberTaken(d, number);
-      if (other) { refuseDeviceCell(id, field, raw, label + ' ' + number + ' is already ' + other.name); return; }
-      renumberDevice(d, number);
-      return;
-    }
-    const before = d.name, first = deviceUnnamed(d);
-    commitDeviceCellBeforeDefaults(id, field, raw);
-    if (d.name === before) return;
-    const number = numberFromName(kindDefaults(d)?.name, d.name);
-    if (number === null) return;
-    if (number === deviceNumber(d.number)) { if (first) { stageDefaultLan(d); renderLans(); remember(); } return; }
-    const other = numberTaken(d, number);
-    if (other) { toast(label + ' ' + number + ' is already ' + other.name + ', so ' + d.name + ' stays ' + label + ' ' + d.number); return; }
-    renumberDevice(d, number, true, first);
-  };
-  // A device added by hand takes the next number of its kind, so the sheet can list it, and nothing else: it keeps the
-  // name it came with and its addresses until it is named (until 0.9.0 it took Defaults' name and LAN IP as it was
-  // added). This runs after Add and clear… has cleared a box (ui-box-clear.js).
-  const addBeforeDefaults = addLiveResults;
-  addLiveResults = async function() {
-    const before = new Set(devices.map(d => d.id));
-    await addBeforeDefaults();
-    const added = devices.filter(d => !before.has(d.id));
-    if (!added.length) return;
-    ensureDeviceNumbers();
-    orderByNumber();
-    syncFilter();
-    renderLans();
-    renderCameras();
-    remember();
-  };
   // What the Devices sheet says above each kind's rows.
   function deviceSectionNote(kind) {
     const row = defaults.devices[kind];
@@ -198,6 +63,8 @@
     return pattern && Number.isInteger(value) ? fillAddress(pattern, value).address : '';
   }
   // "Camera 7" is what new cameras were called before Defaults, so it counts as following them too.
+  // One that is on a controller keeps its name and address as it is renumbered: the camera itself still has that address.
+  const numberMoves = (camera, field) => field !== 'number' || !planCamera(camera.id)?.confirmed;
   const cameraNameFollows = camera => !camera.name || camera.name === cameraDefaultName(camera.model, camera.number) || camera.name === 'Camera ' + camera.number;
   const cameraIpFollows = camera => !camera.ip || camera.ip === cameraDefaultIp(camera.model, camera.number);
   /** Fills a camera's Username and Password from its model's row. A USB camera has neither. */
@@ -214,13 +81,6 @@
     }
     return true;
   }
-  // The number a camera added to this RIO takes: the RIO's own, if nothing on the RIO has it yet.
-  function rioCameraNumber(deviceId, except = null) {
-    const d = device(deviceId);
-    if (!d || kindOf(d) !== 'RIO' || !defaults.camera.rioNumber) return null;
-    const number = deviceNumber(d.number);
-    return number !== null && !cameras.some(camera => camera !== except && camera.device === deviceId && Number(camera.number) === number) ? number : null;
-  }
   /** A new camera row's name, address and login. Its number is already set. */
   function applyCameraDefaults(row) {
     row.name = cameraDefaultName(row.model, row.number);
@@ -233,8 +93,8 @@
   // A model or number change carries the name and address along while they still follow the defaults.
   const stageCellBeforeDefaults = stageCell;
   stageCell = function(item, field, value, isLan) {
-    if (isLan || (field !== 'model' && field !== 'number') || importedCamera(item) || item.foreign) return stageCellBeforeDefaults(item, field, value, isLan);
-    const nameFollows = cameraNameFollows(item), ipFollows = cameraIpFollows(item);
+    if (isLan || (field !== 'model' && field !== 'number') || isLan) return stageCellBeforeDefaults(item, field, value, isLan);
+    const nameFollows = numberMoves(item, field) && cameraNameFollows(item), ipFollows = numberMoves(item, field) && cameraIpFollows(item);
     const fields = stageCellBeforeDefaults(item, field, value, isLan);
     if (!fields.length) return fields;
     if (field === 'number') typedCameraNumbers.add(item.id);
@@ -246,23 +106,6 @@
     if (ipFollows && field === 'model' && modelHasNoIp(item.model) && item.ip) { item.ip = ''; item.dirty?.add('ip'); if (!fields.includes('ip')) fields.push('ip'); }
     return fields;
   };
-  // A camera made on Camera Configuration has no controller until its Source is chosen. Choosing a RIO
-  // gives it the RIO's number, unless its number, name or address was typed.
-  const applyWantedRouteBeforeDefaults = applyWantedRoute;
-  applyWantedRoute = function(camera, wanted) {
-    const from = camera.device, nameFollows = cameraNameFollows(camera), ipFollows = cameraIpFollows(camera);
-    applyWantedRouteBeforeDefaults(camera, wanted);
-    if (camera.device === from || camera.elementKey || importedCamera(camera) || camera.foreign || typedCameraNumbers.has(camera.id) || !nameFollows || !ipFollows) return;
-    const number = rioCameraNumber(camera.device, camera);
-    if (number === null || String(number) === String(camera.number)) return;
-    camera.number = String(number);
-    camera.dirty?.add('number');
-    camera.name = cameraDefaultName(camera.model, camera.number);
-    camera.dirty?.add('name');
-    const ip = cameraDefaultIp(camera.model, camera.number);
-    if (ip) { camera.ip = ip; camera.dirty?.add('ip'); }
-  };
-
   // ----- The Defaults tab -----
   // Laid out as Configuration is (redesign, Dec 14, 2026: "make this look more like everything else"): one toolbar, then
   // a part for Devices, Cameras and Feedback, each under its own line with the tools that act on it,
@@ -344,7 +187,7 @@
       field('Username', defaultsInput('camera:login', defaults.camera.login, 'Username', { mono: false, tip: 'Used when a model’s row has none. None in a model’s Username means its cameras have none.' })) +
       field('Priority', '<select data-hubble-field data-hubble-key="defaults:camera:priority" data-defaults-field="camera:priority" aria-label="Priority for a new camera" data-hubble-tip="Set on each camera Hubble adds, once it reports in. Change the cameras you have in Configuration’s Priority column.">' +
         [['post', 'Post · the post processor has priority'], ['camera', 'Camera · the camera has priority'], ['keep', 'Leave as the camera has it']].map(([value, label]) => '<option value="' + value + '"' + (defaults.camera.priority === value ? ' selected' : '') + '>' + label + '</option>').join('') + '</select>') +
-      '<div data-hubble-group><label class="hc-defaults-check"><input type="checkbox" data-hubble-check data-defaults-field="camera:rioNumber"' + (defaults.camera.rioNumber ? ' checked' : '') + '>A camera added to a RIO takes the RIO’s number</label></div></div>' +
+      '</div>' +
       defaultsSheet('types', 'Camera models', defaultsColumnWidths.types, '<thead><tr>' + defaultsHeadings('types', true) + '<th scope="col" data-hubble-column-heading="end"><span class="hc-visually-hidden">Remove</span></th></tr></thead><tbody>' +
         (typeRows || '<tr><td colspan="6" class="hc-muted hc-defaults-empty">No camera models yet. Add one to give it a type, an address or a login.</td></tr>') + '</tbody>') + '</section></div>';
   }
@@ -519,8 +362,7 @@
   }
   function cameraRenameWhere(camera) {
     if (device(camera.device)) return device(camera.device).name;
-    const blank = camera.device === '' ? cameraBlankDevice(camera) : null;
-    return blank ? blank.name + ' (planned)' : 'No controller yet';
+    return 'No controller yet';
   }
   function reviewCameraRenames() {
     const { list, left } = cameraRenameCandidates(), pattern = defaults.camera.name, auto = ui.sendMode === 'Auto send';
@@ -599,7 +441,7 @@
     // A new name not sent yet is taken back, so nothing of it is left under Not sent.
     for (const { camera, from, wasPending, result } of unsent) {
       camera.name = from;
-      if (!wasPending) { camera.dirty.delete('name'); if (camera.sentValues) delete camera.sentValues.name; stopWaiting(camera, ['name']); }
+      if (!wasPending) { camera.dirty.delete('name'); if (camera.sentValues) delete camera.sentValues.name; }
       camera.pending = !!camera.isNew || camera.dirty.size > 0;
       camera.result = camera.pending ? 'Pending' : result;
       camera.revision++;

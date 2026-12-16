@@ -7,9 +7,13 @@ import { createModuleHarness } from '@hubble/module-sdk/testing';
 import type { HubbleModule, ModuleDocumentSnapshot, ModuleJsonValue } from '@hubble/module-sdk';
 import { createInstance } from '../src/index.js';
 import { documentDefinitions, PlanRepository } from '../src/repository.js';
+import { ShowRepository } from '../src/plan/repository.js';
+import { convertPlan } from '../src/plan/convert.js';
+import type { ShowPlan } from '../src/plan/types.js';
+import type { SendState } from '../src/send/run.js';
 import type { SocketFactory } from '../src/transport.js';
 import { SimulatedController } from '../src/simulated/controller.js';
-import { object, type Plan, type RecordValue } from '../src/model.js';
+import { emptyPlan, object, type Plan, type RecordValue } from '../src/model.js';
 import type { ServiceOptions } from '../src/service.js';
 import { RcpSession } from '../src/control/rcp-session.js';
 import type { ControlOptions } from '../src/control/service.js';
@@ -17,7 +21,7 @@ import { noUpdatePages } from '../src/firmware.js';
 
 export const noEquipment: ControlOptions = { session: (definition, changed) => new RcpSession(definition, changed, true, () => createConnection({ host: '127.0.0.1', port: 9 })) };
 
-export function fixture(settings: RecordValue = {}, options: ServiceOptions = {}, shared?: Map<string, ModuleDocumentSnapshot>, hostFeatures?: readonly string[]) {
+export function fixture(settings: RecordValue = {}, options: ServiceOptions = {}, shared?: Map<string, ModuleDocumentSnapshot>, hostFeatures?: readonly string[], runtimeDirectory?: string) {
   const records = shared ?? new Map<string, ModuleDocumentSnapshot>();
   let failWrite: string | undefined;
   let heldPart: string | undefined, writeHold: Promise<void> | undefined;
@@ -34,7 +38,7 @@ export function fixture(settings: RecordValue = {}, options: ServiceOptions = {}
   const scope = { kind: 'host' as const, workspaceId: randomUUID(), capabilityId: 'lightlab-cyanview-config' };
   // Every managed RCP and RIO opens its connections as soon as the worker starts, so no test may default to a real one.
   // Held settings sockets are off unless a test asks for them, since many tests count sockets.
-  const module: HubbleModule = { createInstance: context => createInstance(context, { neighbors:async()=>[],control:noEquipment,liveConfig:false,firmware:noUpdatePages,...options }) };
+  const module: HubbleModule = { createInstance: context => createInstance(runtimeDirectory ? { ...context, runtimeDirectory } : context, { neighbors:async()=>[],control:noEquipment,liveConfig:false,firmware:noUpdatePages,...options }) };
   const harness = createModuleHarness(module, { sampleData: false, ...settings }, { scope, ...(hostFeatures ? { hostFeatures } : {}),
     requestHost: async (method, raw, signal) => {
       if (method !== 'service') throw new Error('Unexpected host operation');
@@ -70,9 +74,38 @@ export function fixture(settings: RecordValue = {}, options: ServiceOptions = {}
       return { status: 'document', document } as unknown as ModuleJsonValue;
     },
   });
-  const repository = new PlanRepository(harness.context.services!, settings.sampleData === true);
+  // Tests from before format 2 write a plan the way it was then. It is converted as the worker converts a saved one, and what
+  // they change next is changed in that same plan.
+  const shows = new ShowRepository(harness.context.services!, settings.sampleData === true);
+  let before: Plan = emptyPlan();
+  const older = (plan: Plan) => { before = structuredClone(plan); return convertPlan(plan); };
+  const repository = Object.assign(shows, {
+    async update(change: (plan: Plan) => Plan | void, at: AbortSignal) { const next = structuredClone(before); const plan = change(next) ?? next, { revision } = await shows.read(at); return shows.write(revision, older(plan), at); },
+    async writeOld(revision: string | null, plan: Plan, at: AbortSignal) { return shows.write(revision, older(plan), at); },
+  });
   const signal = new AbortController().signal;
-  return { ...harness, records, repository, signal,
+  const call = (command: string, value: unknown = null) => harness.instance.call!('page.studio', { sectionId: 'frontend', commandId: command, value: value as ModuleJsonValue }, harness.execution()) as Promise<any>;
+  /** The plan as the page reads it, with everything confirmed so far in it. */
+  const readShow = async (): Promise<{ plan: ShowPlan; revision: string | null }> => {
+    const { plan, token, length, revision } = await call('read-plan');
+    if (plan) return { plan, revision };
+    let text = '';
+    for (let offset = 0; offset < length; offset += 60000) text += (await call('read-part', { token, offset })).text;
+    return { plan: JSON.parse(text), revision };
+  };
+  const sendState = () => object(object(object(harness.states.at(-1)).values).send) as SendState & { interrupted: boolean };
+  return { ...harness, records, repository, signal, readShow, sendState,
+    /** Changes the saved plan the way the page does, on top of everything confirmed so far. */
+    async edit(change: (plan: ShowPlan) => ShowPlan) { const { plan, revision } = await readShow(); await call('save-plan', { revision, plan: change(plan) }); return (await readShow()).plan; },
+    /** Sends what is saved, and comes back with how it went once it has ended or everything left waits for a controller that is off. */
+    async send(what: { scope: 'all' } | { cameras: string[]; settings?: boolean } = { scope: 'all' }) {
+      await call('send-start', what);
+      for (let at = 0; !['idle', 'waiting'].includes(sendState().state); at++) { if (at > 2000) throw new Error('The send did not end: ' + JSON.stringify(sendState())); await delay(5); }
+      await call('keep');
+      return { ...sendState(), ...await readShow() };
+    },
+    /** The repository the old sending code writes to. */
+    oldRepository: new PlanRepository(harness.context.services!, settings.sampleData === true),
     failNextWrite(part: string) { failWrite = part; },
     slowNextRead(part: string, ms: number) { slowRead = { part, ms }; },
     refuseSelectionWatches(count: number) { refusedWatches = count; },
@@ -101,7 +134,8 @@ export function fixture(settings: RecordValue = {}, options: ServiceOptions = {}
       writeHold = new Promise<void>(resolve => { release = resolve; });
       return () => { heldPart = undefined; release(); };
     },
-    call(command: string, value: unknown = null) { return harness.instance.call!('page.studio', { sectionId: 'frontend', commandId: command, value: value as ModuleJsonValue }, harness.execution()) as Promise<any>; },
+    /** A plan written the way it was before format 2 is converted as the worker converts a saved one. */
+    call(command: string, given: unknown = null) { return call(command, command === 'save-plan' && object(object(given).plan).formatVersion === 1 ? { ...object(given), plan: older(object(given).plan as Plan) } : given); },
   };
 }
 

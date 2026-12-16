@@ -10,7 +10,7 @@ import type { Duplex } from 'node:stream';
  * changes how it answers. With a model, the cameras, recording and selected camera are the simulated
  * controller's own, and `refresh()` reports whatever has changed since.
  */
-export type BrokerCamera = { id: string; number: string; name: string; online: boolean | null; recording: '0' | '1'; model?: string; groups?: string };
+export type BrokerCamera = { id: string; number: string; name: string; online: boolean | null; lens?: boolean; recording: '0' | '1'; model?: string; groups?: string };
 export interface BrokerModel {
   /** The topic root, the controller's serial in lower case. */
   root(): string;
@@ -25,6 +25,8 @@ export interface BrokerModel {
   select(number: string): void;
   /** The RCP panel's settings, `rcp/<key>` or `ij/<key>` to the payload, and its firmware version. */
   panelSettings?(): { version: string; osVersion?: string; values: Record<string, string> } | null;
+  /** What the unit says of itself: its CyanOS and how long it has been up, as `18:18:58`. */
+  system?(): { osVersion: string; uptime: string; restarts: number } | null;
   /** A panel setting written with `rcp/action/set/<key>`. The model keeps it and reports it with `refresh()`. */
   setPanelSetting?(key: string, value: string): void;
 }
@@ -120,12 +122,15 @@ export function createBroker(options: { onlyHubble?: boolean; model?: BrokerMode
         for (const [key, value] of Object.entries(settings.values)) topics.set(`${root}/RCP/${key.replace(/^(rcp|ij)\//u, "$1/status/persist/")}`, value);
       }
     }
+    const system = model!.system?.();
+    if (system) for (const [field, value] of [['OSVersion', system.osVersion], ['Uptime', system.uptime], ['AppRestarts', String(system.restarts)]]) topics.set(`${root}/${root}/system/status/volatile/${field}`, value!);
     for (const camera of model!.cameras()) {
       const base = `${root}/${camera.id}/camhead/status`;
       topics.set(`${base}/persist/number`, camera.number);
       topics.set(`${base}/persist/name`, camera.name);
       if (camera.model) topics.set(`${base}/persist/model`, camera.model);
       if (camera.online !== null) topics.set(`${base}/volatile/control`, camera.online ? "online" : "offline");
+      if (camera.lens !== undefined) topics.set(`${base}/volatile/lens/control`, camera.lens ? "online" : "offline");
       topics.set(`${base}/volatile/capabilities`, CAPABILITIES(true));
       topics.set(`${base}/volatile/groups`, camera.groups ?? "All");
       // Only a camera that is online reports whether it is recording.

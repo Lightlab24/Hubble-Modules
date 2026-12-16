@@ -614,6 +614,13 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "controls.md",
     "A toast offers Undo for five seconds and answers Command-Z while it shows.",
   ),
+  feature(
+    "module-choice-status-v1",
+    "2.5.0-beta.2",
+    "controls",
+    "page-kit-overlays.md",
+    "A choice of a cell's list and an item of a menu take `status`, drawn as Hubble's status dot.",
+  ),
 
   // Spreadsheet controls in a page
   feature(

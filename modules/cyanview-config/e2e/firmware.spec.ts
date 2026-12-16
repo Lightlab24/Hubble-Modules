@@ -108,7 +108,7 @@ test('an RCP file lists the devices as soon as it is chosen, sends in parts seve
   await rm(dir, { recursive: true, force: true });
 });
 
-// Dec 4, 2026: Gateway 1 (CY-GATEWAY-10-54) serves the same System Update page as an RCP, as `HW: cy-gateway-pc-x86-64`.
+// Dec 4, 2026: Gateway 1 (CY-GATEWAY-20-54) serves the same System Update page as an RCP, as `HW: cy-gateway-pc-x86-64`.
 // It is the Master RCP of a REMI setup, so the question says its cameras, and the REMI cameras through it, drop while it restarts.
 test('a Gateway file goes only to the Gateway, and the question says its REMI cameras drop until it is back', async ({ page, request }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
@@ -130,7 +130,7 @@ test('a Gateway file goes only to the Gateway, and the question says its REMI ca
   await request.post('/__reset', { data: { sample: false, remi: true, gateway: true } });
   const rpc = async (commandId: string, value: unknown = null) => (await (await request.post('/__rpc', { data: { commandId, value } })).json()).result;
   const { revision, plan } = await rpc('read-plan');
-  plan.devices.find((device: { id: string }) => device.id === 'CY-GWY-1-10').name = 'Gateway 1';
+  plan.controllers.find((device: { id: string }) => device.id === 'CY-GWY-1-10').name = 'Gateway 1';
   expect((await rpc('save-plan', { revision, plan })).revision).toBeTruthy();
   await request.post('/__firmware', { data: { pages: [
     { address: '10.192.1.10', hardware: 'cy-gateway-pc-x86-64', version: '26.7.1rc2', installs: '26.11.1rc4', page: versionPage, stepMs: 1200, restartMs: 2500 },

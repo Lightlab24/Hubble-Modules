@@ -4,15 +4,14 @@
         <header class="hc-module-header" data-hubble-page-header>
           <span data-hubble-page-header-icon><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/></svg></span>
           <div class="hc-module-title" data-hubble-page-header-words><h1 data-hubble-page-header-title>Cyanview</h1><span data-hubble-page-header-version></span><span data-hubble-page-header-note>RCP / RIO configuration</span></div>
-          <span data-hubble-spacer></span>
-          <div class="hc-send-control" data-hubble-group data-role="send-mode-control"><span class="cv-control-slot" data-slot="send-mode"></span></div>
           <span data-hubble-page-header-status><span data-hubble-status data-role="live-summary">Not checked yet</span></span>
-          <span data-hubble-page-header-actions data-role="header-actions"></span>
+          <span data-hubble-spacer></span>
+          <div class="hc-send-control" data-hubble-group data-role="send-mode-control"><span class="cv-control-slot cv-bare" data-slot="send-mode"></span></div>
         </header>
-        <nav class="hc-tabs" data-hubble-tabs role="tablist" aria-label="Cyanview pages">
+        <div class="cv-tabs-row" data-hubble-tabs-row><nav class="hc-tabs" data-hubble-tabs role="tablist" aria-label="Cyanview pages">
           <button type="button" role="tab" id="hc-tab-devices" aria-controls="hc-devices" aria-selected="true" data-tab="devices" data-label="Devices" data-hubble-key="tab-devices">Devices</button>
           <button type="button" role="tab" id="hc-tab-cameras" aria-controls="hc-cameras" aria-selected="false" tabindex="-1" data-tab="cameras" data-label="Camera Configuration" data-hubble-key="tab-cameras">Camera Configuration</button>
-        </nav>
+        </nav><span data-hubble-spacer></span><span data-hubble-group data-role="header-actions"></span></div>
         <section id="hc-devices" class="hc-panel cv-tab" role="tabpanel" aria-labelledby="hc-tab-devices">
           <div class="cv-strip" data-hubble-strip="toolbar" role="toolbar" aria-label="Devices tools" data-role="devices-strip">
             <div class="hc-scan-bar" data-hubble-group data-role="scan-bar">

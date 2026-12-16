@@ -22,8 +22,13 @@ function parse(value: unknown): Selection {
   return { enabled: { ...object(raw.enabled) }, singleSwitch: { ...object(raw.singleSwitch) } };
 }
 
+/** A copy's tick from before its row had an id of its own (plan/view.ts) is its tick still, until it is set again. */
+function withFormer(selection: Selection, plan: Plan): Selection {
+  const former = plan.cameras.filter(row => row.formerId && selection.enabled[row.id] === undefined && selection.enabled[row.formerId] !== undefined);
+  return former.length ? { ...selection, enabled: { ...selection.enabled, ...Object.fromEntries(former.map(row => [row.id, selection.enabled[row.formerId]!])) } } : selection;
+}
 export function applySelection(current: Selection, plan: Plan, mutations: readonly SelectionMutation[]): Selection {
-  const next = structuredClone(current);
+  const next = structuredClone(withFormer(current, plan));
   for (const mutation of mutations) {
     const device = plan.devices.find(row => row.id === mutation.controllerId);
     if (!device || !controlDevice(device)) throw new Error('Choose a managed Cyanview controller');
@@ -161,7 +166,7 @@ export class ControlSelection {
     return this.pending.reduce((value, item) => {
       if (item.cancelled) return value;
       try { return applySelection(value, this.plan, item.mutations); } catch { return value; }
-    }, this.saved);
+    }, withFormer(this.saved, this.plan));
   }
   snapshot() { return { ...this.value(), sequence: this.sequence }; }
   flush(controllerId?: string) {
@@ -204,6 +209,12 @@ export class ControlSelection {
     // A caller owns the rejection; retaining an observed tail must not create an unhandled rejection.
     void task.catch(() => undefined);
     return task.then(() => this.snapshot());
+  }
+  /** Saves ticks under the ids their rows have now, while the old ones can still be told. Only during a page call or a key press. */
+  async adopt(signal: AbortSignal) {
+    if (!this.plan.cameras.some(row => row.formerId && this.saved.enabled[row.id] === undefined && this.saved.enabled[row.formerId] !== undefined)) return;
+    const document = await this.documents.read(this.id, signal), value = withFormer(parse(document.value), this.plan);
+    await this.documents.write(document, value as unknown as ModuleJsonValue, signal); this.saved = value;
   }
   dispose() { this.stopped = true; }
   private emit() { this.sequence++; if (!this.stopped) this.changed(); }

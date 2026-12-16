@@ -46,7 +46,6 @@
       // A WAN's mode and its address go to the controller together.
       if(wan&&field==='planned'&&item.dirty.has('dhcp'))fields.push('dhcp');
       // Keep puts a WAN back the way the controller has it, which it says again for the gateway and DNS.
-      if(wan&&field==='operation'&&item.operation==='Keep'&&item.elementKey){cancelLanDrafts(item.device,item.id);return [];}
       if(field==='operation'&&item.operation==='Keep'){
         item.planned=item.current;
         item.dirty.clear();

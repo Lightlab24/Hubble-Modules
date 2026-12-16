@@ -64,7 +64,8 @@
     let changed = false;
     for (const { id } of sheetOwners()) if ((cameraLayout(id).textSize ?? 13) !== size && stageCameraPresentation(id, () => { cameraLayout(id).textSize = size; })) changed = true;
     paintSheetTextSize();
-    if (changed) remember();
+    // The columns follow the text, after the frame that shows it.
+    if (changed) { remember(); setTimeout(() => { renderCameras(); renderDeviceSheet(); }, 0); }
   }
   // Each place in a toolbar gets its control once; the places stay with their toolbars, which are drawn once.
   var textSizeTools = new Map();

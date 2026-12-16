@@ -23,7 +23,7 @@
   setupTourToggle.setAttribute('data-hubble-key', 'setup-tour');
   setupTourToggle.setAttribute('aria-pressed', 'false');
   setupTourToggle.setAttribute('data-hubble-tip', 'Walk through setting up Cyanview, one part of the page at a time');
-  setupTourToggle.innerHTML = setupTourSvg.route + 'Setup tour';
+  setupTourToggle.innerHTML = 'Setup tour';
   $('header-actions').append(setupTourToggle);
   // A simulated rig says so in the header, beside Live, wherever the page is.
   const simulatedPill = document.createElement('span');
@@ -83,36 +83,34 @@
   // on the tab just finished and rings the next one, so the change of tab is never a surprise. A stop
   // with nothing to ring is about something that happens in HubDash.
   const setupTourStops = [
-    { step: 'find', tab: 'setup', at: () => [dropdownFor($('scan-range')), dropdownFor($('discovery-method')), action('scan')].filter(Boolean), title: 'Discover',
-      what: f => 'Pick the network your controllers are on and press Discover. It only reads them, so nothing on them changes.' + (f.simulated ? ' This is Simulated: it finds a simulated RIO and two RCPs on any network.' : '') + ' Know a controller’s address? Type it in the New device row at the bottom of the list instead.',
-      todo: 'Pick your network, press Discover, then Add them to Devices.' },
-    // Setting up ahead of the equipment: a device that isn't here yet is a row like any other.
-    { step: 'find', tab: 'setup', at: () => dropdownFor(root.querySelector('[data-blank-add]')), title: 'Plan a device',
-      what: 'Setting up before the equipment arrives? Plan an RCP, RIO or Gateway here, for the camera it serves. It gets its number, name and LAN IP now, and cameras and keys can use it. Type its box’s IP on that row whenever you know it: it takes the row over once it answers there. Or press Discover and pick Use as beside Add.',
-      todo: 'Optional. Plan the devices you are waiting for.' },
-    { step: 'name', tab: 'setup', at: () => sheetLine(deviceHead('name')), title: 'Name', what: 'The name your crew uses. Keys, lists and the REMI lane all show it.', todo: 'Click a name and type over it.' },
-    { step: 'name', tab: 'setup', at: () => sheetLine(deviceHead('status'), deviceHead('base')), title: 'Status and Base IP', what: 'Online or Offline, read from the controller. Click an IP to open the controller’s own page in Safari. Refresh all, top right, reads every controller again.' },
-    { step: 'name', tab: 'setup', at: () => sheetLine(deviceGroupHead('lan1'), deviceGroupHead('wan')), title: 'LAN and WAN', what: 'The controller’s network addresses. A change waits under Not sent until you send it.' },
+    { step: 'find', tab: 'setup', at: () => inPanel('[data-part-head="devices"] [data-action="add-controller"]'), title: 'Add controller',
+      what: f => 'Finds your RCPs, RIOs and Gateways. Press Discover in its window, or type a serial number or IP. It only reads them, so nothing on them changes.' + (f.simulated ? ' This is Simulated: it finds a simulated RIO and two RCPs on any network.' : ''),
+      todo: 'Open it, press Discover, then Add… each controller and say what it is for.' },
+    { step: 'find', tab: 'setup', at: () => [root.querySelector('[data-role="setup-sheet"] th[data-add-rcp]'), ...sheetLine(fieldHead(cameraSetupSheet, 'sourceType'))].filter(Boolean), title: 'Plan before they arrive', tag: 'Type and + RCP',
+      what: 'The cameras can be planned before any controller is here. Set each camera’s Type to RIO, RCP or Master, and press + RCP for each RCP you are waiting for. LAN IPs come from Defaults.',
+      todo: 'Optional. Plan what you are waiting for.' },
+    { step: 'name', tab: 'setup', at: () => sheetLine(deviceHead('name')), title: 'Name', what: 'RCPs and Gateways have the name your crew uses: type over it. A RIO is named after its camera by itself. Keys, lists and the REMI lane all show these names.', todo: 'Click an RCP’s name and type over it.' },
+    { step: 'name', tab: 'setup', at: () => sheetLine(deviceHead('status')), title: 'Status', what: 'Online or Offline, read from the controller. Refresh all, top right, reads every controller again and changes nothing on this page.' },
+    { step: 'name', tab: 'setup', at: () => sheetLine(deviceHead('lan'), deviceHead('additional')), title: 'LAN IP', what: 'Each controller’s address on the camera network, from Defaults or typed here. More LAN IPs, WAN and custom connection IPs are behind the settings button at the end of the row.' },
     { step: 'name', tab: 'setup', at: () => dropdownFor(root.querySelector('[data-role="project"]')), title: 'Project',
-      what: 'The setup this page is showing: its devices, cameras, REMI, Defaults and Master RCP. Everything you change is saved into it. Each show can have its own: choose New project here, and switch between them here or on the Projects tab. Opening a project sends nothing. Whatever its controllers hold differently waits under Not sent.',
+      what: 'The setup this page is showing: its cameras, controllers, REMI and Defaults. Everything you change is saved into it. Each show can have its own: choose New project here, and switch between them here or on the Projects tab. Opening a project sends nothing. Whatever its controllers hold differently waits under Not sent.',
       todo: 'Nothing to do for one show. For another show, choose New project.' },
-    { step: 'name', tab: 'setup', at: () => dropdownFor(root.querySelector('[data-role="master-rcp"]')), title: 'Master RCP',
-      what: 'The one RCP or Gateway your show runs from. A key whose Cyanview Controller is Master RCP goes to it, and a camera whose Type is Master sits on it. Change it here and both follow. Nothing is picked for you, and it can be one that is only planned.',
+    { step: 'name', tab: 'setup', at: () => root.querySelector('[data-action="pick-master"]'), title: 'Master',
+      what: 'The one RCP or Gateway your show runs from. A key whose Cyanview Controller is Master RCP goes to it, and a camera whose Type is Master sits on it. Change it here and both follow.',
       todo: 'Pick your master.' },
-    { step: 'name', tab: 'setup', at: () => root.querySelector('.cv-auto-add') ?? root.querySelector('.hc-master-auto'), title: 'Auto add cameras to master', tag: 'Auto add',
-      what: 'Ticked, a new camera starts on the master, and a camera on a RIO or its own RCP is sent on to the master too. A Master RCP you chose for a camera yourself is never replaced.',
-      todo: 'Optional. Tick it if every camera ends up on the master.' },
-    { step: 'cameras', tab: 'setup', at: () => inPanel('input[aria-label="Number of cameras"]')?.parentElement, title: 'Number of cameras', what: 'Adds or removes camera rows. New rows join the end.', todo: 'Set how many cameras you have.' },
+    { step: 'name', tab: 'setup', at: () => root.querySelector('th[data-camera-lane="remi"] [role="switch"]'), title: 'Auto', tag: 'Auto',
+      what: 'On, a new camera goes on to the Master by itself. One you took off the Master stays off.',
+      todo: 'Optional. Turn it on if every camera ends up on the master.' },
+    { step: 'cameras', tab: 'setup', at: () => inPanel('[data-part-head="cameras"] [data-control="camera-count"]'), title: 'Number of cameras', what: 'Adds or removes camera rows. New rows join the end.', todo: 'Set how many cameras you have.' },
     { step: 'cameras', tab: 'setup', at: () => sheetLine(...['name', 'model', 'ip', 'port', 'login', 'password'].map(field => fieldHead(cameraSetupSheet, field))), title: 'Camera details',
-      what: 'Each camera’s name, model, address and login, so the controller can reach it. The Defaults tab fills in a new camera’s name, address and login.', todo: 'Fill these in for each camera.' },
+      what: 'Each camera’s name, model, address and login, so the controller can reach it. Port, username and password are folded behind the + on Camera. The Defaults tab fills in a new camera’s name, address and login.', todo: 'Fill these in for each camera.' },
     { step: 'cameras', tab: 'setup', at: () => sheetLine(fieldHead(cameraSetupSheet, 'sourceType')), title: 'Type',
-      what: 'What the camera is controlled by. RIO gives it a RIO of its own, numbered after the camera: the one in Devices with that number, or a planned one when there is none. RCP puts it on an RCP you then choose in Device. Master puts it on the Master RCP. A new camera is Not set. A cell copies, pastes and fills down like any other.',
+      what: 'What the camera is controlled by: a RIO, an RCP, or the Master. It can be set before the controller is here, and a camera that is working stays on its controller until the new one is assigned. A cell copies, pastes and fills down like any other.',
       todo: 'Choose RIO, RCP or Master for each camera.' },
-    { step: 'cameras', tab: 'setup', at: () => sheetLine(fieldHead(cameraSetupSheet, 'source')), title: 'Device', what: 'The device the camera is on, by name. Type fills it in or opens its list, and you can pick any other device of that type here. A camera needs one that is here before it can be sent. The small arrow opens that device’s own page in Safari.', todo: 'Check each camera is on the right device.' },
-    { step: 'send', tab: 'setup', at: () => inPanel('[data-action="toggle-pending-sends"]'), title: 'Not sent', what: 'Every change waits here, and nothing reaches a controller until it is sent. The bottom right says All changes verified once the controllers have it.', todo: 'Open Not sent and press Send.' },
-    { step: 'send', tab: 'setup', at: () => root.querySelector('[aria-label="Spreadsheet send mode"]'), title: 'Send mode', what: 'Manual waits for you to press Send. Auto send sends each edit as you make it.' },
-    { step: 'remi', tab: 'setup', at: () => sheetLine(fieldHead(cameraSetupSheet, 'remiMaster')), title: 'Master RCP', tag: 'Master RCP column', what: 'REMI shares a camera with other RCPs: you only need it if a camera goes on to more than one. This is the RCP that controls the camera first, camera by camera. Auto add fills it in with the master picked in the header. None means the camera goes straight from its Source.' },
-    { step: 'remi', tab: 'setup', at: () => sheetLine(root.querySelector('[data-controller="' + cameraSetupSheet + '"] th.hc-camera-band-remi')), title: 'REMI', what: 'One column per RCP. Fill a circle to put the camera on that RCP too, and empty it to take it off. An RCP that is only planned has a column too, in italics: what you set there is kept and waits under Not sent once it arrives.', todo: 'Optional. Skip it if each camera stays on one RCP.' },
+    { step: 'cameras', tab: 'setup', at: () => sheetLine(fieldHead(cameraSetupSheet, 'source')), title: 'Controller', what: 'The controller the camera is on. Pick one that was found or a spare, share or swap another camera’s, or type a serial number. Assigning a controller never changes a camera’s number, name or IP.', todo: 'Check each camera is on the right controller.' },
+    { step: 'send', tab: 'setup', at: () => root.querySelector('[data-action="toggle-pending-sends"]'), title: 'Not sent', what: 'Every change waits here, and nothing reaches a controller until it is sent. The bottom right says All changes verified once the controllers have it.', todo: 'Press Send all.' },
+    { step: 'send', tab: 'setup', at: () => root.querySelector('[data-slot="send-mode"]'), title: 'Send mode', what: 'Manual waits for you to press Send all. Auto send sends each camera setting as you make it. Changes of controller wait for Send all in both.' },
+    { step: 'remi', tab: 'setup', at: () => sheetLine(root.querySelector('[data-controller="' + cameraSetupSheet + '"] th.hc-camera-band-remi')), title: 'REMI', what: 'One column for the Master and one for each other RCP. Fill a circle to put the camera on that RCP too, and empty it to take it off. Source marks the controller the camera is set up on. A press on an RCP’s name adds or removes every camera.', todo: 'Optional. Skip it if each camera is on one RCP.' },
     // The actions are set up in HubDash's Button Matrix, which this page can't show, so these stops draw an
     // example of it here (the stage) and ring its parts: + Action, then the Action, Cyanview Controller and
     // Camera columns, then each group of the Action list with rows that use it and what each Action does.

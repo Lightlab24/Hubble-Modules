@@ -27,8 +27,8 @@ test('a LAN IP change rewrites the address the controller has, and never leaves 
   const fake = rcp(); await fake.start(); const f = fixture();
   try {
     const plan = planFor(fake), old = plan.lans.find(row => row.elementKey === 'old')!;
-    await f.repository.write(null, plan, f.signal);
-    const operations = new ConfigurationOperations(f.repository, fake.client);
+    await f.oldRepository.write(null, plan, f.signal);
+    const operations = new ConfigurationOperations(f.oldRepository, fake.client);
     // What used to break it: something else answers at the new address once it is set.
     fake.wrongIdentity = true;
     const result = await operations.run({ kind: 'lan', item: { ...old, operation: 'Replace', planned: '10.20.101.202/24' }, fields: ['planned'] }, f.signal);
@@ -41,7 +41,7 @@ test('a LAN IP change rewrites the address the controller has, and never leaves 
       { update: { key: 'old', changes: { ip: '10.20.101.202' } } },
       { update: { key: 'old', changes: { where: 'etc' } } },
     ], 'only what changed, then the save; nothing made and nothing deleted');
-    const saved = (await f.repository.read(f.signal)).plan;
+    const saved = (await f.oldRepository.read(f.signal)).plan;
     assert.equal(saved.lans.find(row => row.id === old.id)!.elementKey, 'old');
     assert.equal(saved.devices[0]!.alias, '10.20.101.202');
 
@@ -58,8 +58,8 @@ test('an address another controller already has is refused before anything is wr
   const fleet = new FakeRemiFleet([first, second]), f = fixture();
   try {
     const plan = planFor(first), old = plan.lans.find(row => row.elementKey === 'old')!;
-    await f.repository.write(null, plan, f.signal);
-    const operations = new ConfigurationOperations(f.repository, fleet.client);
+    await f.oldRepository.write(null, plan, f.signal);
+    const operations = new ConfigurationOperations(f.oldRepository, fleet.client);
     first.actions.length = 0; second.actions.length = 0;
     await assert.rejects(() => operations.run({ kind: 'lan', item: { ...old, operation: 'Replace', planned: '10.20.101.201/16' }, fields: ['planned'] }, f.signal), /10\.20\.101\.201 is already CY-RCP-1-20’s address, so nothing was changed/);
     const added = { id: 'added', device: plan.devices[0]!.id, type: 'LAN', iface: 'LAN1', current: '', planned: '10.20.101.201/16', operation: 'Add', pending: true };
@@ -80,8 +80,8 @@ test('an address change goes over the base address, even when Hubble last reache
     const plan = planFor(fake), old = plan.lans.find(row => row.elementKey === 'old')!;
     // Someone removed this address on the controller's own page, and Hubble still has it as the way in.
     plan.devices[0]!.address = '10.20.101.77';
-    await f.repository.write(null, plan, f.signal);
-    const operations = new ConfigurationOperations(f.repository, fake.client);
+    await f.oldRepository.write(null, plan, f.signal);
+    const operations = new ConfigurationOperations(f.oldRepository, fake.client);
     fake.origins.length = 0;
     await operations.run({ kind: 'lan', item: { ...old, operation: 'Replace', planned: '10.20.101.202/16' }, fields: ['planned'] }, f.signal);
     assert.ok(fake.origins.every(origin => origin === 'http://10.192.1.10'), 'everything went over the base address: ' + fake.origins.join());
@@ -96,14 +96,14 @@ test('a controller reached only by the address being changed is found again at t
     fake.config.IP.protected.IP = '10.192.9.9';
     const plan = planFor(fake), old = plan.lans.find(row => row.elementKey === 'old')!;
     plan.devices[0]!.address = '10.20.101.200';
-    await f.repository.write(null, plan, f.signal);
-    const operations = new ConfigurationOperations(f.repository, fake.client);
+    await f.oldRepository.write(null, plan, f.signal);
+    const operations = new ConfigurationOperations(f.oldRepository, fake.client);
     const result = await operations.run({ kind: 'lan', item: { ...old, operation: 'Replace', planned: '10.20.101.202/16' }, fields: ['planned'] }, f.signal);
     assert.equal(result.verified, true);
     assert.equal(fake.config.IP.old.IP, '10.20.101.202');
     assert.equal(fake.actions.filter(action => action.new || action.delete).length, 0);
     assert.equal(fake.actions.at(-1)!.update.changes.where, 'etc', 'the save still reached it, over the new address');
-    assert.equal((await f.repository.read(f.signal)).plan.devices[0]!.address, '10.20.101.202', 'and it is reached there from now on');
+    assert.equal((await f.oldRepository.read(f.signal)).plan.devices[0]!.address, '10.20.101.202', 'and it is reached there from now on');
   } finally { await f.instance.dispose(); await fake.close(); }
 });
 
@@ -113,14 +113,14 @@ test('a LAN address is removed from the controller, and its own addresses can’
     fake.config.IP.second = { IP: '10.20.101.240', Interface: 'LAN1', Type: 'LAN', mask: '16', ReadOnly: false, NoDelete: false, Locked: true };
     const plan = planFor(fake), device = plan.devices[0]!.id;
     plan.devices[0]!.address = '10.20.101.200';
-    await f.repository.write(null, plan, f.signal);
-    const operations = new ConfigurationOperations(f.repository, fake.client);
+    await f.oldRepository.write(null, plan, f.signal);
+    const operations = new ConfigurationOperations(f.oldRepository, fake.client);
     const old = plan.lans.find(row => row.elementKey === 'old')!;
     const result = await operations.run({ kind: 'lan', item: { ...old, operation: 'Delete', planned: '' }, fields: ['planned'] }, f.signal);
     assert.equal(result.deleted, true);
     assert.deepEqual(fake.actions, [{ delete: ['old'] }]);
     assert.deepEqual(lanAddresses(fake), ['10.192.1.10', '10.20.101.240']);
-    const saved = (await f.repository.read(f.signal)).plan;
+    const saved = (await f.oldRepository.read(f.signal)).plan;
     assert.deepEqual(saved.lans.map(row => row.elementKey).sort(), ['protected', 'second', 'wan']);
     assert.equal(saved.devices[0]!.address, '10.192.1.10', 'the address Hubble reached it by is gone, so it is reached by its base');
     assert.equal(saved.devices[0]!.alias, '10.20.101.240');
@@ -144,8 +144,8 @@ test('the address Hubble reaches a controller by isn’t removed when its base a
     fake.config.IP.protected.IP = '10.192.9.9';
     const plan = planFor(fake), old = plan.lans.find(row => row.elementKey === 'old')!;
     plan.devices[0]!.address = '10.20.101.200';
-    await f.repository.write(null, plan, f.signal);
-    const operations = new ConfigurationOperations(f.repository, fake.client);
+    await f.oldRepository.write(null, plan, f.signal);
+    const operations = new ConfigurationOperations(f.oldRepository, fake.client);
     await assert.rejects(() => operations.run({ kind: 'lan', item: { ...old, operation: 'Delete', planned: '' }, fields: ['planned'] }, f.signal), /reaches CY-RCP-1-10 through 10\.20\.101\.200 and its base address doesn’t answer/);
     assert.equal(fake.actions.length, 0);
     assert.equal(fake.config.IP.old.IP, '10.20.101.200');
@@ -157,12 +157,12 @@ test('a new address that can’t be finished is taken off again, and sending it 
   try {
     const plan = planFor(fake), device = plan.devices[0]!.id;
     const added = { id: 'added', device, type: 'LAN', iface: 'LAN1', current: '', planned: '10.20.101.250/16', operation: 'Add', pending: true };
-    plan.lans.push(added); await f.repository.write(null, plan, f.signal);
-    const operations = new ConfigurationOperations(f.repository, fake.client);
+    plan.lans.push(added); await f.oldRepository.write(null, plan, f.signal);
+    const operations = new ConfigurationOperations(f.oldRepository, fake.client);
     fake.failProperty = 'ip';
     await assert.rejects(() => operations.run({ kind: 'lan', item: added, fields: ['planned'] }, f.signal), /rejected/);
     assert.deepEqual(Object.keys(fake.config.IP).sort(), ['old', 'protected', 'wan'], 'nothing half-made is left');
-    const kept = (await f.repository.read(f.signal)).plan.lans.find(row => row.id === 'added')!;
+    const kept = (await f.oldRepository.read(f.signal)).plan.lans.find(row => row.id === 'added')!;
     assert.ok(!kept.elementKey && !kept.createState, 'and the row holds nothing of it');
     fake.failProperty = '';
     const result = await operations.run({ kind: 'lan', item: added, fields: ['planned'] }, f.signal);
@@ -178,8 +178,8 @@ test('an address this row started that has gone from the controller is made agai
     const plan = planFor(fake), device = plan.devices[0]!.id;
     // The row remembers an element someone has since deleted on the controller's own page.
     const added = { id: 'added', device, type: 'LAN', iface: 'LAN1', current: '', planned: '10.20.101.250/16', operation: 'Add', pending: true, elementKey: 'gone' };
-    plan.lans.push(added); await f.repository.write(null, plan, f.signal);
-    const operations = new ConfigurationOperations(f.repository, fake.client);
+    plan.lans.push(added); await f.oldRepository.write(null, plan, f.signal);
+    const operations = new ConfigurationOperations(f.oldRepository, fake.client);
     const result = await operations.run({ kind: 'lan', item: added, fields: ['planned'] }, f.signal);
     assert.notEqual(result.elementKey, 'gone');
     assert.equal(fake.config.IP[result.elementKey].IP, '10.20.101.250');
@@ -198,8 +198,8 @@ test('a blank address element is listed apart from the WAN, never written to, an
     assert.equal(snapshot.lans.find(row => row.elementKey === 'wan')!.blank, false);
     assert.equal(snapshot.device.alias, '10.20.101.200');
 
-    const plan = planFor(fake); await f.repository.write(null, plan, f.signal);
-    const operations = new ConfigurationOperations(f.repository, fake.client);
+    const plan = planFor(fake); await f.oldRepository.write(null, plan, f.signal);
+    const operations = new ConfigurationOperations(f.oldRepository, fake.client);
     // An address written to it would make a second WAN, so it can only be removed.
     await assert.rejects(() => operations.run({ kind: 'lan', item: { ...leftover, operation: 'Add', planned: '10.20.101.230/16' }, fields: ['planned'] }, f.signal), /can only be removed/);
     assert.equal(fake.actions.length, 0);
@@ -227,13 +227,13 @@ test('a row left mid-change by an older version changes in place too, and the ad
     plan.lans = plan.lans.filter(row => row.elementKey !== 'halfway');
     const old = plan.lans.find(row => row.elementKey === 'old')!;
     Object.assign(old, { newElementKey: 'halfway', operation: 'Replace', planned: '10.20.101.205/16', pending: true });
-    await f.repository.write(null, plan, f.signal);
-    const operations = new ConfigurationOperations(f.repository, fake.client);
+    await f.oldRepository.write(null, plan, f.signal);
+    const operations = new ConfigurationOperations(f.oldRepository, fake.client);
     assert.deepEqual(fake.snapshot().lans.filter(row => row.type === 'LAN' && !row.readOnly).map(row => row.current).sort(), ['10.20.101.200/16', '10.20.101.201/16'], 'a read lists both');
     const result = await operations.run({ kind: 'lan', item: old, fields: ['planned'] }, f.signal);
     assert.equal(result.elementKey, 'old');
     assert.equal(fake.config.IP.old.IP, '10.20.101.205');
     assert.equal(fake.config.IP.halfway.IP, '10.20.101.201', 'the one left behind is untouched, to be removed by hand');
-    assert.equal((await f.repository.read(f.signal)).plan.lans.find(row => row.id === old.id)!.newElementKey, null);
+    assert.equal((await f.oldRepository.read(f.signal)).plan.lans.find(row => row.id === old.id)!.newElementKey, null);
   } finally { await f.instance.dispose(); await fake.close(); }
 });
