@@ -408,6 +408,8 @@ export const ModuleManifestSchema = z
     capabilities: z.array(ModuleIdentifierSchema).max(128),
     settings: FieldsSchema,
     settingsUpdate: z.literal("live").optional(),
+    /** A single host-initiated pairing operation on this connection. */
+    pairing: z.strictObject({ setting: ModuleIdentifierSchema }).optional(),
     actions: z.array(ModuleActionSchema).max(256),
     /** False keeps actions available to peers and saved documents, but hides new Matrix/Advanced authoring. */
     actionUi: z.boolean().optional(),
@@ -841,6 +843,29 @@ export const ModuleManifestSchema = z
         path: ["matrix"],
         message: "Matrix action and feedback IDs must be declared",
       });
+    if (manifest.pairing) {
+      const field = manifest.settings.find(
+        (item) => item.id === manifest.pairing?.setting,
+      );
+      if (
+        !features.includes("module-save-secret-v1") ||
+        manifest.instanceScope === "workspace" ||
+        field?.type !== "text" ||
+        !field.secret ||
+        field.required ||
+        field.default !== "" ||
+        (field.validation?.minLength ?? 0) > 0 ||
+        field.visibleWhen ||
+        field.shortcut ||
+        field.timecode
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: ["pairing", "setting"],
+          message:
+            "Pairing requires module-save-secret-v1 and an unconditional optional secret text setting with an empty default on a connection",
+        });
+    }
     if (
       manifest.settingsUpdate &&
       (!("requiredFeatures" in manifest.host) ||
@@ -1822,6 +1847,12 @@ export interface ModuleExecutionContext {
   log(trace: ModuleTrace): void;
 }
 export interface ModuleInstance {
+  /**
+   * Only called by Hubble for Pair in Module Connections. Return the device-issued
+   * secret directly to Hubble. Never log it or publish it. The host saves it after
+   * this hook finishes and supplies it in settings on the next start.
+   */
+  pair?(context: { readonly signal: AbortSignal }): Promise<string>;
   /** Replace the observed feedback set without reconnecting. Observational: never issue controls here. */
   subscribeFeedback?(
     subscriptions: readonly ModuleFeedbackSubscription[],

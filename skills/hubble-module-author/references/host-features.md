@@ -42,6 +42,7 @@ The same list is in the SDK as `MODULE_HOST_FEATURE_CATALOG`.
 - `module-settings-v1` (Hubble 2.0.0): Declared settings, shown and saved in Module Connections. See [contract and compatibility](contract.md).
 - `module-settings-choices-v1` (Hubble 2.0.2): A setting loads its choices from the module's choiceProvider. See [contract and compatibility](contract.md).
 - `module-settings-pages-v1` (Hubble 2.1.0): placement: 'module-settings' shows a page's custom section with the connection's settings in Module Connections. See [custom pages](custom-pages.md).
+- `module-save-secret-v1` (Hubble 2.5.0-beta.3): Pair in Module Connections runs the backend pair hook and saves its result to one declared secret setting. See [contract and compatibility](contract.md).
 - `module-live-settings-v1` (Hubble 2.0.15): settingsUpdate: 'live' applies a saved setting through updateSettings without restarting the module. See [native workbooks](native-workbooks.md).
 - `module-fields-v2` (Hubble 2.0.15): Conditional fields, multi-choice, objects, arrays, whole-number limits and validation messages. See [contract and compatibility](contract.md).
 - `module-choices-v2` (Hubble 2.0.15): Choice lists that search and page against the row being edited, through discoverChoices. See [the Matrix API](matrix.md).
