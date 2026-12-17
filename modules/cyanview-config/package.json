@@ -1,6 +1,6 @@
 {
   "name": "@hubble-module/cyanview-config",
-  "version": "0.11.1",
+  "version": "0.11.2",
   "private": true,
   "type": "module",
   "hubble": {
@@ -21,7 +21,7 @@
     "generate:ui": "node -e \"import('./tools/build-ui.mjs').then(m=>m.buildUi())\"",
     "build": "pnpm generate:ui && hubble-module build .",
     "test": "pnpm generate:ui && hubble-module test .",
-    "package": "pnpm generate:ui && hubble-module build . && hubble-module test . && hubble-module pack . ../../artifacts/lightlab-cyanview-config-0.1.50.hubble-module",
+    "package": "pnpm generate:ui && hubble-module build . && hubble-module test . && hubble-module pack . ../../artifacts/lightlab-cyanview-config-0.11.2.hubble-module",
     "test:ui": "playwright test --config playwright.config.ts",
     "preview": "tsx tools/preview.ts"
   },

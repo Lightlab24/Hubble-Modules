@@ -144,6 +144,29 @@ test('Discover finds the module’s own simulated controllers, and Add all adds 
   await request.post('/__reset', { data: { sample: false, defaults: true, simulated: true } }); await page.goto('/'); const f = frame(page); await expect(f.locator('[data-role="saved-label"]')).toContainText('Simulated');
   await addSimulatedRig(f); await expect(f.locator('tr[data-device-section="spares"]')).toContainText('1 · unassigned'); await expect(f.locator('tr[data-device-section="rcps"]')).toContainText('2'); expect((await rpc(request, 'read-plan')).plan.cameras).toEqual([]);
 });
+works('Control folds to its header over bare sheet while REMI keeps its Master cells', { full: true }, async f => {
+  const lane = f.locator('th[data-camera-lane="control"]');
+  const folded = async () => {
+    await expect(lane.locator('[data-hubble-lane-empty]')).toBeVisible();
+    const colours = await lane.evaluate(head => {
+      const table = head.closest('table')!;
+      const index = [...table.querySelectorAll('col')].findIndex(col => col.getAttribute('data-camera-placeholder') === 'control');
+      return [table.tHead!.rows[1]!, ...table.tBodies[0]!.rows].map(row => getComputedStyle(row.cells[index]!).backgroundColor);
+    });
+    expect(colours).toHaveLength(12);
+    expect(new Set(colours)).toEqual(new Set(['rgb(6, 6, 6)']));
+    await expect(lane).toHaveCSS('border-bottom-right-radius', '8px');
+  };
+  await folded();
+  await lane.getByRole('button', { name: 'Expand Control' }).click();
+  await expect(lane.locator('[data-hubble-lane-empty]')).toHaveCount(0);
+  await expect(lane).toHaveCSS('border-bottom-right-radius', '0px');
+  await lane.getByRole('button', { name: 'Collapse Control' }).click();
+  await folded();
+  await f.getByRole('button', { name: 'Collapse REMI', exact: true }).click();
+  await expect(cell(f, 1, 'remiMaster')).toBeVisible();
+  await expect(f.locator('th[data-camera-lane="remi"] [data-hubble-lane-empty]')).toHaveCount(0);
+});
 works('the REMI lane folds to a narrow one, and its headings stand over their circles at every text size', { full: true }, async (f, page) => {
   const lane = f.locator('th[data-camera-lane="remi"]'), width = async () => Math.round(await lane.evaluate(item => item.getBoundingClientRect().width));
   const off = () => f.locator('table[data-camera-device="__camera-setup__"]').evaluate(table => {
