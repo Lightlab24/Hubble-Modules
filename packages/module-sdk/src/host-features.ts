@@ -194,6 +194,13 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "placement: 'module-settings' shows a page's custom section with the connection's settings in Module Connections.",
   ),
   feature(
+    "module-save-secret-v1",
+    "2.5.0-beta.3",
+    "settings",
+    "contract.md",
+    "Pair in Module Connections runs the backend pair hook and saves its result to one declared secret setting.",
+  ),
+  feature(
     "module-live-settings-v1",
     "2.0.15",
     "settings",

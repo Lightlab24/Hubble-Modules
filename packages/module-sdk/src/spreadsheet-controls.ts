@@ -30,6 +30,7 @@ export {
   sheetChosenValues,
 } from "./page-kit-contracts/k5-sheet.contract.js";
 export type {
+  ChoiceStatus,
   SheetCellAddress,
   SheetCellControlKind,
   SheetCellEditControls,

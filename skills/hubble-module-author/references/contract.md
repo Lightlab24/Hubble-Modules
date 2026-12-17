@@ -161,6 +161,46 @@ contract rests on:
 request)` and granted per scope. A new module uses the registry. Each reference that
   needs a service names the feature and the capability to declare.
 
+## Save a device-issued pairing key
+
+On Hubble 2.5.0-beta.3 and later, require `module-save-secret-v1`. Hubble draws **Pair**
+in Module Connections for a saved, enabled connection. The module owns the handshake.
+Name one top-level, optional, always visible secret text setting with an empty default.
+Leave out shortcuts, timecode and minimum lengths above zero, so the operator can forget it.
+
+```ts
+host: {
+  minimumVersion: "2.5.0-beta.3",
+  requiredFeatures: ["module-settings-v1", "module-save-secret-v1"],
+},
+settings: [
+  { id: "pairingKey", label: "Pairing key", type: "text", secret: true, required: false, default: "" },
+],
+pairing: { setting: "pairingKey" },
+```
+
+Implement the optional hook on the instance returned by `createInstance(context)`.
+
+```ts
+async pair({ signal }) {
+  const reply = await device.requestPairing(signal)
+  return reply.clientKey
+}
+```
+
+- Only a press in Module Connections starts the hook. A page, ordinary action, peer,
+  startup or reconnect has no way to save a key. Offer `openConnections()` on a page.
+- Honor cancellation. Return a single nonblank line up to 16,384 characters within
+  90 seconds. Throw on refusal. Keep the key and raw handshake out of logging, state,
+  events, pages, documents, clipboard and local files. Never include them in errors.
+- Hubble validates and saves the result after the hook completes. Only a successful
+  save shows the new pairing. Read `context.settings.pairingKey` on the next start.
+  Never automatically pair when it is absent. **Pair again** replaces the saved key
+  on success. **Forget pairing** clears the saved value locally. A device may still
+  need a separate revocation step.
+- A key is a normal workspace secret setting. Full configuration exports contain it
+  in plain text. Keep exports private.
+
 ## Feedback editor ownership
 
 Module descriptors own their Matrix forms and feedback rules through

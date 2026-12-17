@@ -6,6 +6,10 @@ it, read the [host features reference](../skills/hubble-module-author/references
 
 ## Next kit
 
+- Pair in Module Connections (`module-save-secret-v1`, Hubble 2.5.0-beta.3). A connection
+  can declare `pairing.setting` and return a device-issued key from its `pair` hook.
+  See [the pairing contract](../skills/hubble-module-author/references/contract.md#save-a-device-issued-pairing-key).
+
 - The page kit: `module-page-kit-v1` (Hubble 2.4.0-beta.14). Hubble draws every general
   piece of a module page (buttons, fields, check circles, status, tags, strips, dialogs,
   menus, panels, sheets, the failure card, lists, tables, swatches, progress) from marks
