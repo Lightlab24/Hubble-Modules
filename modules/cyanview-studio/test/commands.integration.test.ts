@@ -83,7 +83,7 @@ it('runs each of the six commands from a Matrix row against Studio', async () =>
     await press(instance, {
       actionType: 'apply-power-grade',
       'module.feed': '1',
-      'module.powerGrade': 'rec709',
+      feedNumber: 'rec709'
     }),
   ).toMatchObject({ status: 'success' })
   expect(feed.power_grade).toBe('Rec709')
@@ -92,38 +92,36 @@ it('runs each of the six commands from a Matrix row against Studio', async () =>
     await press(instance, {
       actionType: 'apply-fx-preset',
       'module.feed': 'camera:cam1',
-      'module.fxPreset': 'Punch',
+      feedNumber: 'Punch'
     }),
   ).toMatchObject({ status: 'success' })
   expect(feed.fx_preset).toBe('Punch')
 
   expect(
     await press(instance, {
-      actionType: 'set-node-state',
+      actionType: 'node-off',
       'module.feed': 'id:152',
-      'module.node': 'Grade',
-      'module.state': 'off',
-    }),
+      feedNumber: 'Grade'
+      }),
   ).toMatchObject({ status: 'success' })
   expect(feed.nodes.find((node) => node.name === 'Grade')?.enabled).toBe(false)
 
   // A formula can hand the module a number where the operator would type text.
   expect(
-    await press(instance, { actionType: 'select-node', 'module.feed': 1, 'module.node': 3 }),
+    await press(instance, { actionType: 'select-node', 'module.feed': 1, feedNumber: 3 }),
   ).toMatchObject({ status: 'success' })
   expect(feed.nodes.filter((node) => node.selected).map((node) => node.name)).toEqual(['ODT'])
 
   expect(
     await press(instance, {
-      actionType: 'set-lut-fade',
-      'module.state': 'off',
-      'module.fadeDurationMs': 250,
+      actionType: 'fade-off',
+      feedNumber: 250
     }),
   ).toMatchObject({ status: 'success' })
   expect(studio.fade).toEqual({ enabled: false, duration_ms: 250, steps: 29 })
 
   expect(
-    await press(instance, { actionType: 'set-panel-lock', 'module.state': 'on' }),
+    await press(instance, { actionType: 'lock-panels' }),
   ).toMatchObject({ status: 'success' })
   expect(studio.panelsLocked).toBe(true)
 
@@ -145,38 +143,33 @@ it('toggles a node, the fade and the panel lock from what Studio holds', async (
   for (const expected of [true, false]) {
     expect(
       await press(instance, {
-        actionType: 'set-node-state',
+        actionType: 'node-toggle',
         'module.feed': '2',
-        'module.node': 'odt',
-        'module.state': 'toggle',
-      }),
+        feedNumber: 'odt'
+        }),
     ).toMatchObject({ status: 'success' })
     expect(odt.enabled).toBe(expected)
   }
 
   expect(
-    await press(instance, { actionType: 'set-lut-fade', 'module.state': 'toggle' }),
+    await press(instance, { actionType: 'fade-toggle' }),
   ).toMatchObject({ status: 'success' })
   expect(studio.fade).toEqual({ enabled: false, duration_ms: 1000, steps: 29 })
 
-  // "Don't change" leaves the fade on or off and sends only the numbers.
+  // A fade row's Value is its duration; blank keeps the duration set in Studio.
   expect(
-    await press(instance, {
-      actionType: 'set-lut-fade',
-      'module.state': 'keep',
-      'module.fadeSteps': 12,
-    }),
+    await press(instance, { actionType: 'fade-on', feedNumber: 400 }),
   ).toMatchObject({ status: 'success' })
-  expect(studio.fade).toEqual({ enabled: false, duration_ms: 1000, steps: 12 })
+  expect(studio.fade).toEqual({ enabled: true, duration_ms: 400, steps: 29 })
   expect(studio.commands.at(-1)).toEqual({
     method: 'PUT',
     path: '/api/v1/fade',
-    body: { steps: 12 },
+    body: { enabled: true, duration_ms: 400 },
   })
 
   for (const expected of [true, false]) {
     expect(
-      await press(instance, { actionType: 'set-panel-lock', 'module.state': 'toggle' }),
+      await press(instance, { actionType: 'toggle-panels' }),
     ).toMatchObject({ status: 'success' })
     expect(studio.panelsLocked).toBe(expected)
   }
@@ -187,22 +180,21 @@ it('sends a row with no Feed to the feed open in Studio when the key is pressed'
   const [first, second] = studio.feeds as [FakeStudio['feeds'][0], FakeStudio['feeds'][0]]
 
   expect(
-    await press(instance, { actionType: 'apply-power-grade', 'module.powerGrade': 'Rec709' }),
+    await press(instance, { actionType: 'apply-power-grade', feedNumber: 'Rec709' }),
   ).toMatchObject({ status: 'success' })
   studio.selectedFeed = 2
   expect(
     await press(instance, {
-      actionType: 'set-node-state',
+      actionType: 'node-off',
       'module.feed': '',
-      'module.node': 'Grade',
-      'module.state': 'off',
-    }),
+      feedNumber: 'Grade'
+      }),
   ).toMatchObject({ status: 'success' })
   expect(
-    await press(instance, { actionType: 'select-node', 'module.node': 'ODT' }),
+    await press(instance, { actionType: 'select-node', feedNumber: 'ODT' }),
   ).toMatchObject({ status: 'success' })
   expect(
-    await press(instance, { actionType: 'apply-fx-preset', 'module.fxPreset': 'Soft' }),
+    await press(instance, { actionType: 'apply-fx-preset', feedNumber: 'Soft' }),
   ).toMatchObject({ status: 'success' })
 
   expect(first.power_grade).toBe('Rec709')
@@ -218,7 +210,7 @@ it('sends a row with no Feed to the feed open in Studio when the key is pressed'
 
   studio.selectedFeed = null
   expect(
-    await press(instance, { actionType: 'select-node', 'module.node': 'Grade' }),
+    await press(instance, { actionType: 'select-node', feedNumber: 'Grade' }),
   ).toMatchObject({
     status: 'failure',
     message: 'No feed is open in CyanView Studio. Open one in Studio, or enter Feed.',
@@ -233,7 +225,7 @@ it('fails a press with the reason and sends nothing more', async () => {
     await press(instance, {
       actionType: 'apply-power-grade',
       'module.feed': '1',
-      'module.powerGrade': 'Missing',
+      feedNumber: 'Missing'
     }),
   ).toMatchObject({
     status: 'failure',
@@ -243,16 +235,15 @@ it('fails a press with the reason and sends nothing more', async () => {
     await press(instance, {
       actionType: 'select-node',
       'module.feed': '9',
-      'module.node': 'Grade',
+      feedNumber: 'Grade'
     }),
   ).toMatchObject({ status: 'failure', message: 'CyanView Studio: No feed 9 in this project' })
   expect(
     await press(instance, {
-      actionType: 'set-node-state',
+      actionType: 'node-toggle',
       'module.feed': '1',
-      'module.node': 'Nowhere',
-      'module.state': 'toggle',
-    }),
+      feedNumber: 'Nowhere'
+      }),
   ).toMatchObject({
     status: 'failure',
     message: 'CyanView Studio has no node "Nowhere" on feed 1',
@@ -263,7 +254,7 @@ it('fails a press with the reason and sends nothing more', async () => {
     await press(instance, {
       actionType: 'apply-fx-preset',
       'module.feed': '1',
-      'module.fxPreset': 'Soft',
+      feedNumber: 'Soft'
     }),
   ).toMatchObject({
     status: 'failure',
@@ -274,22 +265,16 @@ it('fails a press with the reason and sends nothing more', async () => {
   const sent = studio.commands.length
   expect(
     await press(instance, { actionType: 'apply-power-grade', 'module.feed': '1' }),
-  ).toMatchObject({ status: 'failure', message: 'Enter Power Grade for this action' })
+  ).toMatchObject({ status: 'failure', message: 'Enter the Power Grade in Value' })
   expect(
-    await press(instance, { actionType: 'set-lut-fade', 'module.state': 'keep' }),
-  ).toMatchObject({
-    status: 'failure',
-    message: 'This row changes nothing. Choose a State, or enter a fade duration or steps.',
-  })
-  expect(
-    await press(instance, { actionType: 'set-panel-lock', 'module.state': 'keep' }),
-  ).toMatchObject({ status: 'failure' })
+    await press(instance, { actionType: 'node-on', feedNumber: '' }),
+  ).toMatchObject({ status: 'failure', message: 'Enter the node in Value' })
   expect(studio.commands).toHaveLength(sent)
 
   // Studio answered each time, so the connection is still up and the next press runs.
   studio.studioOpen = true
   expect(
-    await press(instance, { actionType: 'set-panel-lock', 'module.state': 'off' }),
+    await press(instance, { actionType: 'unlock-panels' }),
   ).toMatchObject({ status: 'success' })
 })
 
@@ -336,6 +321,24 @@ it('knows every list as soon as Studio is online, and keeps it when Studio goes 
   expect(await list('nodes', { 'module.feed': 'camera:cam1' })).toEqual(feedOne)
   // With no Feed, the list is the nodes of the feed open in Studio.
   expect(await list('nodes')).toEqual(feedOne)
+
+  // The Value cell lists what its row's action takes.
+  expect(await list('values', { actionType: 'select-feed-number' })).toEqual(await list('feeds'))
+  expect(await list('values', { actionType: 'select-feed-id' })).toEqual([
+    { id: '152', label: '152 — 1 — Feed 1' },
+    { id: '153', label: '153 — 2 — Feed 2' },
+  ])
+  expect(await list('values', { actionType: 'select-feed' })).toEqual([
+    { id: 'cam1', label: 'cam1 — 1 — Feed 1' },
+  ])
+  expect(await list('values', { actionType: 'apply-power-grade' })).toEqual(
+    await list('power-grades'),
+  )
+  expect(await list('values', { actionType: 'apply-fx-preset' })).toEqual(await list('fx-presets'))
+  for (const actionType of ['node-on', 'node-off', 'node-toggle', 'select-node'])
+    expect(await list('values', { actionType, 'module.feed': '1' })).toEqual(feedOne)
+  expect(await list('values', { actionType: 'fade-on' })).toEqual([])
+  expect(await list('values', { actionType: 'lock-panels' })).toEqual([])
   expect(studio.commands).toEqual([])
 
   // Studio goes away: the lists still open, as they were last read.
@@ -508,21 +511,36 @@ describe('the lists kept in memory', () => {
 
 it('keeps a panel lock or fade row configured, and a blank feed row unconfigured', () => {
   const blank = { feedNumber: null, feedId: null, cameraId: null }
-  expect(moduleMatrixMatches(matrix.inactiveWhen, { ...blank, actionType: 'set-panel-lock' })).toBe(
-    false,
-  )
-  expect(moduleMatrixMatches(matrix.inactiveWhen, { ...blank, actionType: 'set-lut-fade' })).toBe(
-    false,
-  )
+  for (const actionType of ['lock-panels', 'toggle-panels', 'fade-on', 'fade-toggle'])
+    expect(moduleMatrixMatches(matrix.inactiveWhen, { ...blank, actionType })).toBe(false)
   expect(
     moduleMatrixMatches(matrix.inactiveWhen, { ...blank, actionType: 'select-feed-number' }),
   ).toBe(true)
   expect(moduleMatrixMatches(matrix.inactiveWhen, { ...blank, actionType: '' })).toBe(true)
+})
 
-  const state = matrix.fields.find((field) => field.id === 'module.state')!
-  const labels = (actionType: string) =>
-    resolveModuleMatrixField(state, { actionType }).choices?.map((choice) => choice.label)
-  expect(labels('set-node-state')).toEqual(['On', 'Off', 'Toggle'])
-  expect(labels('set-panel-lock')).toEqual(['Lock', 'Unlock', 'Toggle'])
-  expect(labels('set-lut-fade')).toEqual(['On', 'Off', 'Toggle', "Don't change"])
+it('asks for each action\'s value in the one Value cell', () => {
+  const value = matrix.fields.find((field) => field.id === 'feedNumber')!
+  const feed = matrix.fields.find((field) => field.id === 'module.feed')!
+  const shape = (actionType: string) => {
+    const field = resolveModuleMatrixField(value, { actionType })
+    const enabled = moduleMatrixMatches(field.enabledWhen ?? [], { actionType })
+    return enabled ? `${field.label} ${field.type} ${field.required ? 'required' : 'optional'}` : 'none'
+  }
+  expect(value.label).toBe('Value')
+  expect(shape('select-feed-number')).toBe('Value number optional')
+  expect(shape('select-feed-id')).toBe('Value number optional')
+  expect(shape("select-feed")).toBe("Value text optional")
+  for (const actionType of ['apply-power-grade', 'apply-fx-preset', 'node-on', 'node-off', 'node-toggle', 'select-node'])
+    expect([shape(actionType), moduleMatrixMatches(feed.enabledWhen ?? [], { actionType })]).toEqual([
+      'Value text required',
+      true,
+    ])
+  expect(shape('fade-off')).toBe('Value number optional')
+  expect(shape('unlock-panels')).toBe('none')
+  expect(moduleMatrixMatches(feed.enabledWhen ?? [], { actionType: 'select-feed-number' })).toBe(false)
+  // The cells older rows kept a feed ID or camera ID in stay readable but out of sight.
+  expect(
+    matrix.fields.filter((field) => field.hidden).map((field) => field.id),
+  ).toEqual(['feedId', 'cameraId'])
 })

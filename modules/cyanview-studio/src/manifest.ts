@@ -13,6 +13,7 @@ export default defineModuleManifest({
       'module-feedback-observers-v1',
       'module-matrix-context-v1',
       'module-matrix-row-fields-v1',
+      'module-matrix-fill-rules-v1',
       'module-choices-v2',
       'module-optional-numbers-v1',
       'module-feedback-triggers-v1',

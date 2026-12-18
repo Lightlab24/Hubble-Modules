@@ -5,6 +5,7 @@ import {
   moduleMatrixMatches,
   parseModuleMatrixValue,
   resolveModuleMatrix,
+  resolveModuleMatrixField,
   type ModuleContext,
   type ModuleValues,
 } from "@hubble/module-sdk";
@@ -12,19 +13,34 @@ import module from "../src/module.js";
 import { matrix } from "../src/matrix.js";
 
 it("leaves blank selectors unconfigured and retains validation for nonblank drafts", () => {
-  for (const [command, selected, valid, invalid] of [
-    ["select-feed-number", "feedNumber", 4, 0],
-    ["select-feed-id", "feedId", -5, 0.5],
-    ["select-feed", "cameraId", "Camera 1", "x".repeat(4097)],
+  // Each way to open a feed takes its feed in the shared Value cell (field feedNumber).
+  const value = matrix.fields.find((item) => item.id === "feedNumber")!;
+  for (const [command, valid, invalid] of [
+    ["select-feed-number", 4, 0],
+    ["select-feed-id", -5, 0.5],
+    ["select-feed", "Camera 1", "x".repeat(4097)],
   ] as const) {
-    const field = matrix.fields.find((item) => item.id === selected)!;
     const values = { actionType: command, feedNumber: null, feedId: null, cameraId: null };
-    expect(parseModuleMatrixValue(field, "")).toBe(field.type === "text" ? "" : null);
+    const field = resolveModuleMatrixField(value, values);
+    // Blank reads as empty either way; the row reads both as no feed.
+    expect(["", null]).toContain(parseModuleMatrixValue(field, ""));
     expect(moduleMatrixMatches(matrix.inactiveWhen, values)).toBe(true);
-    expect(moduleMatrixMatches(matrix.inactiveWhen, { ...values, [selected]: valid })).toBe(false);
+    expect(moduleMatrixMatches(matrix.inactiveWhen, { ...values, feedNumber: "" })).toBe(true);
+    expect(moduleMatrixMatches(matrix.inactiveWhen, { ...values, feedNumber: valid })).toBe(false);
     expect(parseModuleMatrixValue(field, valid)).toBe(valid);
     expect(() => parseModuleMatrixValue(field, invalid)).toThrow();
   }
+  // A row saved before the cell was shared kept its feed ID or camera ID in a cell of its own.
+  for (const [selected, older] of [["feedId", -5], ["cameraId", "Camera 1"]] as const)
+    expect(
+      moduleMatrixMatches(matrix.inactiveWhen, {
+        actionType: selected === "feedId" ? "select-feed-id" : "select-feed",
+        feedNumber: "",
+        feedId: null,
+        cameraId: null,
+        [selected]: older,
+      }),
+    ).toBe(false);
 });
 
 it("runs all package-owned Matrix selectors against Studio without a host action adapter", async () => {
@@ -97,10 +113,13 @@ it("runs all package-owned Matrix selectors against Studio without a host action
         expect.objectContaining({ phase: "ready" }),
       ),
     );
+    // The feed in the shared Value cell, then in the cell an older row kept it in.
     for (const [command, field, value] of [
       ["select-feed-number", "feedNumber", 4],
-      ["select-feed-id", "feedId", -5],
-      ["select-feed", "cameraId", "CAM / A+B?"],
+      ["select-feed-id", "feedNumber", -5],
+      ["select-feed", "feedNumber", "CAM / A+B?"],
+      ["select-feed-id", "feedId", -6],
+      ["select-feed", "cameraId", "CAM 2"],
     ] as const) {
       const resolved = resolveModuleMatrix(matrix, {
         "column.commandId": command,
@@ -117,7 +136,8 @@ it("runs all package-owned Matrix selectors against Studio without a host action
               enabled: true,
               cameraId: "unused",
               feedId: 99,
-              feedNumber: 99,
+              feedNumber: null,
+              ...(field === "feedNumber" ? { cameraId: null, feedId: null } : {}),
               [field]: value,
             },
           },
@@ -129,6 +149,8 @@ it("runs all package-owned Matrix selectors against Studio without a host action
       [["feed_number", "4"]],
       [["feed_id", "-5"]],
       [["camera_id", "CAM / A+B?"]],
+      [["feed_id", "-6"]],
+      [["camera_id", "CAM 2"]],
     ]);
     await instance.subscribeFeedback?.(
       [{ id: "matrix", fields: { actionId: "observe" } }],
@@ -139,10 +161,11 @@ it("runs all package-owned Matrix selectors against Studio without a host action
     expect(publishFeedback).toHaveBeenCalledWith(
       expect.objectContaining({ id: "matrix", state: "inactive" }),
     );
-    expect(requests).toHaveLength(3);
+    expect(requests).toHaveLength(5);
     const invalid: ModuleValues[] = [
       { actionType: "select-feed-number", feedNumber: 0 },
       { actionType: "select-feed-id", feedId: 0.5 },
+      { actionType: "select-feed-id", feedNumber: 0.5 },
       { actionType: "select-feed", cameraId: "" },
       { actionType: "unknown" },
     ];
@@ -153,7 +176,7 @@ it("runs all package-owned Matrix selectors against Studio without a host action
         status: "failure",
         category: "invalid-config",
       });
-    expect(requests).toHaveLength(3);
+    expect(requests).toHaveLength(5);
   } finally {
     await instance.dispose();
     await new Promise<void>((resolve, reject) =>
