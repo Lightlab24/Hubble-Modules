@@ -5,7 +5,7 @@ export default defineModuleManifest({
   formatVersion: 1,
   apiVersion: 1,
   host: {
-    minimumVersion: '2.0.15',
+    minimumVersion: '2.4.0-beta.9',
     requiredFeatures: [
       'host-services-v1',
       'module-fields-v2',
@@ -15,6 +15,10 @@ export default defineModuleManifest({
       'module-matrix-row-fields-v1',
       'module-choices-v2',
       'module-optional-numbers-v1',
+      'module-feedback-triggers-v1',
+      'module-feedback-trigger-conditions-v1',
+      'module-feedback-trigger-groups-v1',
+      'module-feedback-legacy-rows-v1',
     ],
   },
   configVersion: 1,
@@ -300,9 +304,9 @@ export default defineModuleManifest({
   feedback: [
     {
       id: 'matrix',
-      label: 'Command request',
+      label: 'Studio state',
       description:
-        'Request completion is reported by the action result; selection is not inferred.',
+        'Lights each key from what Studio holds now: a node on, off or selected, the Power Grade last applied, the LUT fade, the panel lock and the open feed. Studio is read twice a second while keys show it.',
       fields: [],
     },
   ],

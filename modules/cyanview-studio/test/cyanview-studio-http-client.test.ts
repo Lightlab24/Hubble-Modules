@@ -662,14 +662,25 @@ describe('CyanViewStudioHttpClient commands', () => {
     const state = answering(200, {
       studio_open: false,
       selected_feed: 1,
-      feeds: [{ id: 152, name: 'Feed 1', number: 1, camera_id: null, grade: 'Grade 1' }],
+      panels_locked: true,
+      feeds: [
+        {
+          id: 152,
+          name: 'Feed 1',
+          number: 1,
+          camera_id: null,
+          grade: 'Grade 1',
+          power_grade: 'SLOG3',
+        },
+      ],
       power_grades: [{ id: 70, name: 'SLOG3' }],
       fx_presets: [],
     })
     await expect(createClient(state).catalog()).resolves.toEqual({
       studioOpen: false,
       selectedFeed: 1,
-      feeds: [{ id: 152, number: 1, name: 'Feed 1', cameraId: null }],
+      panelsLocked: true,
+      feeds: [{ id: 152, number: 1, name: 'Feed 1', cameraId: null, powerGrade: 'SLOG3' }],
       powerGrades: [{ id: 70, name: 'SLOG3' }],
       fxPresets: [],
     })
@@ -677,7 +688,7 @@ describe('CyanViewStudioHttpClient commands', () => {
       nodes: [{ enabled: true, id: '9', name: 'Grade', selected: true, number: 2, locked: false }],
     })
     await expect(createClient(nodes).nodes('id:152')).resolves.toEqual([
-      { id: '9', number: 2, name: 'Grade', enabled: true },
+      { id: '9', number: 2, name: 'Grade', enabled: true, selected: true },
     ])
     expect([...sent(state), ...sent(nodes)]).toEqual([
       ['GET', '/api/v1/state', undefined],

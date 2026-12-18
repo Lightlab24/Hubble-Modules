@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ModuleFeedbackSchema,
   moduleMatrixMatches,
@@ -12,6 +12,7 @@ import {
   CyanViewStudioConnectionError,
   type CyanViewStudioConnectionManagerContract,
 } from '../src/cyanview-studio-connection-manager.js'
+import type { CyanViewStudioCatalog } from '../src/cyanview-studio-http-client.js'
 import module from '../src/module.js'
 import { matrix } from '../src/matrix.js'
 import { startFakeStudio, type FakeStudio } from './fake-studio.js'
@@ -292,7 +293,7 @@ it('fails a press with the reason and sends nothing more', async () => {
   ).toMatchObject({ status: 'success' })
 })
 
-it('lists feeds, Power Grades, FX presets and a feed’s nodes without sending a command', async () => {
+it('knows every list as soon as Studio is online, and keeps it when Studio goes away', async () => {
   const { studio, instance } = await start()
   const list = async (provider: string, draft: Record<string, unknown> = {}, search = '') => {
     const query: ModuleChoiceQuery = {
@@ -308,8 +309,16 @@ it('lists feeds, Power Grades, FX presets and a feed’s nodes without sending a
     return page.choices
   }
 
-  studio.selectedFeed = 2
-  studio.feeds[1]!.nodes.pop()
+  // Coming online, the module reads the project and each feed's nodes once.
+  await vi.waitFor(() => {
+    expect(studio.requests).toContain('GET /api/v1/feeds/id%3A153/nodes')
+  })
+  expect(studio.requests.filter((request) => request.startsWith('GET /api/v1/'))).toEqual([
+    'GET /api/v1/state',
+    'GET /api/v1/feeds/id%3A152/nodes',
+    'GET /api/v1/feeds/id%3A153/nodes',
+  ])
+
   expect(await list('feeds')).toEqual([
     { id: '1', label: '1 — Feed 1' },
     { id: '2', label: '2 — Feed 2' },
@@ -319,61 +328,182 @@ it('lists feeds, Power Grades, FX presets and a feed’s nodes without sending a
     { id: 'Rec709', label: 'Rec709' },
   ])
   expect(await list('fx-presets', {}, 'pun')).toEqual([{ id: 'Punch', label: '2 — Punch' }])
-  expect(await list('nodes', { 'module.feed': 'camera:cam1' })).toEqual([
+  const feedOne = [
     { id: 'SLOG 3', label: '1 — SLOG 3' },
     { id: 'Grade', label: '2 — Grade' },
     { id: 'ODT', label: '3 — ODT' },
-  ])
+  ]
+  expect(await list('nodes', { 'module.feed': 'camera:cam1' })).toEqual(feedOne)
   // With no Feed, the list is the nodes of the feed open in Studio.
-  expect(await list('nodes')).toEqual([
-    { id: 'SLOG 3', label: '1 — SLOG 3' },
-    { id: 'Grade', label: '2 — Grade' },
-  ])
-  expect(studio.requests.at(-1)).toBe('GET /api/v1/feeds/id%3A153/nodes')
+  expect(await list('nodes')).toEqual(feedOne)
   expect(studio.commands).toEqual([])
 
-  // Typing in a cell asks again for every key: those are one read of Studio, not one each.
-  const before = studio.requests.length
-  for (const search of ['f', 'fe', 'fee']) await list('feeds', {}, search)
-  await list('nodes', { 'module.feed': 'camera:cam1' }, 'gr')
-  expect(studio.requests.slice(before)).toEqual([])
-
+  // Studio goes away: the lists still open, as they were last read.
   await studio.close()
-  await expect(list('nodes', { 'module.feed': '2' })).rejects.toThrow(
-    'CyanView Studio is offline',
-  )
+  expect(await list('feeds', {}, '2')).toEqual([{ id: '2', label: '2 — Feed 2' }])
+  expect(await list('nodes', { 'module.feed': 2 })).toHaveLength(3)
 })
 
-it('reads a list again once it is older than a moment, and after a failed read', async () => {
-  let time = 0
-  const catalog = vi
-    .fn<CyanViewStudioConnectionManagerContract['catalog']>()
-    .mockRejectedValueOnce(new CyanViewStudioConnectionError('cyanview_unavailable', 'private'))
-    .mockResolvedValue({
-      studioOpen: true,
-      selectedFeed: null,
-      feeds: [],
-      powerGrades: [
-        { id: 1, name: 'Look' },
-        { id: 2, name: 'look' },
-        { id: 3, name: '' },
-      ],
-      fxPresets: [{ number: 4, name: '' }],
+describe('the lists kept in memory', () => {
+  const project = (overrides: Partial<CyanViewStudioCatalog> = {}): CyanViewStudioCatalog => ({
+    studioOpen: true,
+    selectedFeed: 1,
+    feeds: [
+      { id: 152, number: 1, name: 'Feed 1', cameraId: 'cam1' },
+      { id: 153, number: 2, name: 'Feed 2', cameraId: null },
+    ],
+    powerGrades: [{ id: 70, name: 'SLOG3' }],
+    fxPresets: [],
+    ...overrides,
+  })
+  const node = (number: number, name: string) => ({
+    id: String(number),
+    number,
+    name,
+    enabled: true,
+  })
+  const setup = () => {
+    let time = 0
+    let release = () => {}
+    const catalog = vi.fn<CyanViewStudioConnectionManagerContract['catalog']>(() =>
+      Promise.resolve(project()),
+    )
+    const nodes = vi.fn<CyanViewStudioConnectionManagerContract['nodes']>(() =>
+      Promise.resolve([node(1, 'Grade')]),
+    )
+    // The wait for Studio ends only when a test says so: `slow()` stands for 50 ms passing.
+    const lists = cyanViewStudioChoiceLists(
+      { catalog, nodes },
+      {
+        now: () => time,
+        wait: () =>
+          new Promise<void>((resolve) => {
+            release = resolve
+          }),
+      },
+    )
+    return {
+      catalog,
+      nodes,
+      lists,
+      list: (provider: string, draft: Record<string, unknown> = {}) =>
+        lists.list('c', provider, draft),
+      later: (ms: number) => {
+        time += ms
+      },
+      slow: () => {
+        release()
+      },
+    }
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+  const pending = <TValue>() => {
+    let resolve!: (value: TValue) => void
+    const promise = new Promise<TValue>((done) => {
+      resolve = done
     })
-  const lists = cyanViewStudioChoiceLists({ catalog, nodes: vi.fn() }, 2_000, () => time)
+    return { promise, resolve }
+  }
 
-  await expect(lists('c', 'power-grades', {})).rejects.toThrow('CyanView Studio is offline')
-  // Two Power Grades of one name are one choice, and one with no name cannot be picked.
-  await expect(lists('c', 'power-grades', {})).resolves.toEqual([{ id: 'Look', label: 'Look' }])
-  await expect(lists('c', 'fx-presets', {})).resolves.toEqual([{ id: '4', label: '4' }])
-  time = 1_999
-  await lists('c', 'power-grades', {})
-  // The failed read, then one read that answered both lists.
-  expect(catalog).toHaveBeenCalledTimes(2)
-  time = 2_000
-  await lists('c', 'power-grades', {})
-  expect(catalog).toHaveBeenCalledTimes(3)
-  await expect(lists('c', 'macros', {})).rejects.toThrow('not one CyanView Studio provides')
+  it('reads Studio each time a list opens, and once for a burst of typing', async () => {
+    const { catalog, list, later } = setup()
+    expect(await list('power-grades')).toEqual([{ id: 'SLOG3', label: 'SLOG3' }])
+    later(249)
+    await list('power-grades')
+    await list('feeds')
+    expect(catalog).toHaveBeenCalledOnce()
+
+    // A Power Grade saved in Studio is in the very next list opened, with nothing old first.
+    catalog.mockResolvedValue(project({ powerGrades: [{ id: 71, name: 'Rec709' }] }))
+    later(1)
+    expect(await list('power-grades')).toEqual([{ id: 'Rec709', label: 'Rec709' }])
+    expect(catalog).toHaveBeenCalledTimes(2)
+  })
+
+  it('opens with the last list when Studio is slow, and has the new one next time', async () => {
+    const { catalog, list, later, slow } = setup()
+    await list('power-grades')
+    const answer = pending<CyanViewStudioCatalog>()
+    catalog.mockReturnValueOnce(answer.promise)
+    later(250)
+    const opened = list('power-grades')
+    slow()
+    expect(await opened).toEqual([{ id: 'SLOG3', label: 'SLOG3' }])
+
+    // The read went on, and an open list asked again shows what it brought.
+    answer.resolve(project({ powerGrades: [{ id: 71, name: 'Rec709' }] }))
+    await settle()
+    expect(await list('power-grades')).toEqual([{ id: 'Rec709', label: 'Rec709' }])
+    expect(catalog).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the last list when Studio does not answer, and says why only with none', async () => {
+    const { catalog, list, later } = setup()
+    catalog.mockRejectedValueOnce(new CyanViewStudioConnectionError('cyanview_timeout', 'x'))
+    await expect(list('feeds')).rejects.toThrow('CyanView Studio is offline')
+    expect(await list('feeds')).toHaveLength(2)
+
+    catalog.mockRejectedValue(new CyanViewStudioConnectionError('cyanview_unavailable', 'x'))
+    later(5_000)
+    expect(await list('feeds')).toHaveLength(2)
+    later(250)
+    expect(await list('feeds')).toHaveLength(2)
+    expect(catalog).toHaveBeenCalledTimes(4)
+  })
+
+  it('reads a feed’s nodes once, however the row names the feed', async () => {
+    const { nodes, list } = setup()
+    const answers = await Promise.all([
+      list('nodes', { 'module.feed': '1' }),
+      list('nodes', { 'module.feed': 1 }),
+      list('nodes', { 'module.feed': 'camera:cam1' }),
+      list('nodes', { 'module.feed': 'id:152' }),
+      list('nodes', {}),
+    ])
+    expect(new Set(answers.map((answer) => JSON.stringify(answer))).size).toBe(1)
+    expect(nodes.mock.calls).toEqual([['c', 'id:152']])
+    await list('nodes', { 'module.feed': 'camera:other' })
+    expect(nodes.mock.calls.at(-1)).toEqual(['c', 'camera:other'])
+  })
+
+  it('warms every list, and reads it fresh after a change', async () => {
+    const { catalog, nodes, lists, list } = setup()
+    await lists.warm('c')
+    expect(catalog).toHaveBeenCalledOnce()
+    expect(nodes.mock.calls).toEqual([
+      ['c', 'id:152'],
+      ['c', 'id:153'],
+    ])
+    await list('nodes', { 'module.feed': '2' })
+    await list('fx-presets')
+    expect(catalog).toHaveBeenCalledOnce()
+    expect(nodes).toHaveBeenCalledTimes(2)
+
+    // A Power Grade renamed the nodes: the next list opened already has the new names.
+    nodes.mockResolvedValue([node(1, 'Primaries')])
+    lists.stale()
+    expect(await list('nodes', { 'module.feed': '2' })).toEqual([
+      { id: 'Primaries', label: '1 — Primaries' },
+    ])
+  })
+
+  it('makes one choice per name and leaves out lists it does not have', async () => {
+    const { catalog, list } = setup()
+    catalog.mockResolvedValue(
+      project({
+        powerGrades: [
+          { id: 1, name: 'Look' },
+          { id: 2, name: 'look' },
+          { id: 3, name: '' },
+        ],
+        fxPresets: [{ number: 4, name: '' }],
+      }),
+    )
+    // Two Power Grades of one name are one choice, and one with no name cannot be picked.
+    expect(await list('power-grades')).toEqual([{ id: 'Look', label: 'Look' }])
+    expect(await list('fx-presets')).toEqual([{ id: '4', label: '4' }])
+    await expect(list('macros')).rejects.toThrow('not one CyanView Studio provides')
+  })
 })
 
 it('keeps a panel lock or fade row configured, and a blank feed row unconfigured', () => {

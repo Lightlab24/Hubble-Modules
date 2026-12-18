@@ -1,6 +1,6 @@
 # CyanView Studio
 
-Official module `hubble-cyanview-studio`, version **1.2.0**, using stable Hubble module API **1**.
+Official module `hubble-cyanview-studio`, version **1.2.1**, using stable Hubble module API **1**.
 Controls CyanView Studio over its HTTP API: opens a feed, applies a Power Grade or an FX preset,
 turns a node on or off, selects a node, sets the LUT fade and locks the control panels.
 
@@ -27,7 +27,12 @@ Every action is a choice in the Action cell of the module's Button Matrix lane.
   number, and a node also takes `id:` and its id. Studio decides what a text names. Use node
   names on buttons: a Power Grade replaces the nodes and their ids.
 - The Feed, Power Grade, FX Preset and Node cells list what the open Studio project holds. The
-  lists are read when a cell's list opens and send no command.
+  module reads Studio each time a list opens. Studio answers in a few milliseconds, inside the
+  time Hubble takes to draw the list, so it is drawn once and current. Typing reuses a read from
+  the last 250 ms. If Studio takes longer than 50 ms, or stops answering, the list opens with the
+  last one read and the read goes on; Hubble asks an open list again every few seconds and
+  redraws it only if it changed. The module also reads every list when Studio comes online and
+  half a second after a Power Grade. None of this sends a command.
 - **State** is On, Off or Toggle. Studio has no toggle for a node or the fade, so Toggle reads the
   current state and sends the opposite. For the fade, Don't change leaves it on or off and sends
   only the duration and steps that are filled in.
@@ -35,6 +40,28 @@ Every action is a choice in the Action cell of the module's Button Matrix lane.
   the result, so a successful press means Studio took the command.
 - A Studio whose API description does not list a command gets no request for it; the press fails
   and says to update Studio.
+
+## Key feedback
+
+Keys light from what Studio holds now. Each look is a trigger the operator can change per key
+in its Feedback column.
+
+| Action                | Lights                                                         |
+| --------------------- | -------------------------------------------------------------- |
+| Turn node on or off   | Node on (green) or Node off (red); Node selected (blue outline) |
+| Select node           | Selected (green) while the node is selected                    |
+| Apply Power Grade     | Applied (green) while it is the feed's last Power Grade         |
+| Set LUT fade          | Fade on (green)                                                |
+| Lock or unlock panels | Locked (amber)                                                 |
+| Select feed …         | Open (green) while that feed is open                           |
+| Apply FX preset       | Nothing: Studio does not report it                             |
+
+A key whose node, feed or grade Studio can't find, or a Studio that isn't answering, lights
+nothing. Studio's API can't say when something changes, so while any key shows it the module
+reads Studio twice a second (every 2 seconds while it isn't answering): its state, the fade when
+a key shows it, and the nodes of each feed a key shows a node of. It reads again 150 ms after
+each of its own commands, and sends a key only when its look changes. The lane's footer says
+which feed is open and when the panels are locked. Requires Hubble 2.4.0 beta 9 or later.
 
 `test/fake-studio.ts` is a stand-in for Studio's API for tests and for trying the module with no
 Studio running: `npx tsx modules/cyanview-studio/test/fake-studio.ts 4181`.

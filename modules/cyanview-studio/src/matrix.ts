@@ -16,6 +16,20 @@ const COMMANDS = [
   "set-lut-fade",
   "set-panel-lock",
 ] as const;
+/** The actions whose keys show Studio's state. Apply FX preset has none Studio reports. */
+const LIT_ACTIONS = [
+  ...FEED_SELECTORS,
+  "apply-power-grade",
+  "set-node-state",
+  "select-node",
+  "set-lut-fade",
+  "set-panel-lock",
+] as const;
+const ON = "#1FA34A";
+const OFF = "#C62828";
+const NODE = { id: "node", label: "Node" };
+const only = (...actions: string[]) => [{ field: "actionType", values: actions }];
+
 const SWITCH_CHOICES = [
   { value: "on", label: "On" },
   { value: "off", label: "Off" },
@@ -28,6 +42,18 @@ export const matrix = ModuleMatrixSchema.parse({
   actionId: "matrix",
   feedbackId: "matrix",
   primaryField: "feedNumber",
+  // What a key shows, highest first. Operators change each look per key in its Feedback Color cell.
+  triggers: [
+    { id: "node-on", label: "Node on", part: "background", color: ON, group: NODE, when: only("set-node-state") },
+    { id: "node-off", label: "Node off", part: "background", color: OFF, group: NODE, when: only("set-node-state") },
+    { id: "node-selected", label: "Node selected", part: "outline", color: "#2563EB", when: only("set-node-state") },
+    { id: "selected-node", label: "Selected", part: "background", color: ON, when: only("select-node") },
+    { id: "grade-applied", label: "Applied", part: "background", color: ON, when: only("apply-power-grade") },
+    { id: "fade-on", label: "Fade on", part: "background", color: ON, when: only("set-lut-fade") },
+    { id: "panels-locked", label: "Locked", part: "background", color: "#B45309", when: only("set-panel-lock") },
+    { id: "feed-open", label: "Open", part: "background", color: ON, when: only(...FEED_SELECTORS) },
+  ],
+  triggerField: "feedbackColor",
   inactiveWhen: [
     // Only a feed row with nothing to open is unconfigured. A panel lock or fade row names
     // no feed and still runs; a blank Action leaves the row unconfigured as before.
@@ -207,6 +233,17 @@ export const matrix = ModuleMatrixSchema.parse({
           values: ["set-node-state", "set-panel-lock", "set-lut-fade"],
         },
       ],
+    },
+    {
+      // Shows and edits how this row's key looks for each state Studio reports. Hubble keeps the
+      // value but draws the triggers.
+      fill: "copy",
+      id: "feedbackColor",
+      label: "Feedback Color",
+      type: "color",
+      default: ON,
+      width: 160,
+      enabledWhen: [{ field: "actionType", values: [...LIT_ACTIONS] }],
     },
     {
       fill: "copy",
