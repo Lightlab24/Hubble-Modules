@@ -7,7 +7,10 @@ import {
 import {
   CyanViewStudioHttpClientError,
   createCyanViewStudioHttpClient,
+  type CyanViewStudioCatalog,
+  type CyanViewStudioCommand,
   type CyanViewStudioHttpClientContract,
+  type CyanViewStudioNode,
 } from './cyanview-studio-http-client.js'
 
 export type CyanViewStudioConnectionPhase = 'checking' | 'ready' | 'unavailable'
@@ -22,6 +25,23 @@ export type CyanViewStudioConnectionErrorCode =
   | 'cyanview_feed_number_unsupported'
   | 'cyanview_invalid_request'
   | 'cyanview_protocol_error'
+  | 'cyanview_studio_closed'
+  | 'cyanview_not_found'
+  | 'cyanview_not_saved'
+  | 'cyanview_command_unsupported'
+
+/** A feed as Studio takes it, or null for the feed open in Studio when the command is sent. */
+export type CyanViewStudioFeedReference = string | null
+
+/** On, off, or the opposite of what Studio holds now. */
+export type CyanViewStudioSwitch = 'on' | 'off' | 'toggle'
+
+export interface CyanViewStudioFadeRequest {
+  /** `keep` leaves the fade on or off as it is and changes only the numbers given. */
+  readonly state: CyanViewStudioSwitch | 'keep'
+  readonly durationMs: number | null
+  readonly steps: number | null
+}
 
 export class CyanViewStudioConnectionError extends Error {
   override readonly name = 'CyanViewStudioConnectionError'
@@ -40,6 +60,8 @@ export interface ManagedCyanViewStudioConnectionSnapshot {
   readonly apiVersion: string | null
   readonly supportsFeedId: boolean | null
   readonly supportsFeedNumber: boolean | null
+  /** The commands Studio's API lists; null until Studio has answered. */
+  readonly commands: readonly CyanViewStudioCommand[] | null
   readonly lastEventAt: string | null
   readonly lastError: string | null
 }
@@ -54,6 +76,28 @@ export interface CyanViewStudioConnectionManagerContract {
   selectFeed(connectionId: string, cameraId: string): Promise<void>
   selectFeedByFeedId(connectionId: string, feedId: number): Promise<void>
   selectFeedByNumber(connectionId: string, feedNumber: number): Promise<void>
+  setLutFade(connectionId: string, request: CyanViewStudioFadeRequest): Promise<void>
+  applyPowerGrade(
+    connectionId: string,
+    feed: CyanViewStudioFeedReference,
+    powerGrade: string,
+  ): Promise<void>
+  setNodeState(
+    connectionId: string,
+    feed: CyanViewStudioFeedReference,
+    node: string,
+    state: CyanViewStudioSwitch,
+  ): Promise<void>
+  selectNode(connectionId: string, feed: CyanViewStudioFeedReference, node: string): Promise<void>
+  applyFxPreset(
+    connectionId: string,
+    feed: CyanViewStudioFeedReference,
+    preset: string,
+  ): Promise<void>
+  setPanelLock(connectionId: string, state: CyanViewStudioSwitch): Promise<void>
+  /** Reads for choice lists. They send no command and leave the connection's state alone. */
+  catalog(connectionId: string): Promise<CyanViewStudioCatalog>
+  nodes(connectionId: string, feed: string): Promise<readonly CyanViewStudioNode[]>
   snapshots(): readonly ManagedCyanViewStudioConnectionSnapshot[]
   subscribe(listener: CyanViewStudioConnectionManagerListener): () => void
   stop(): void
@@ -82,6 +126,7 @@ interface ManagedEntry {
   apiVersion: string | null
   supportsFeedId: boolean | null
   supportsFeedNumber: boolean | null
+  commands: readonly CyanViewStudioCommand[] | null
   lastEventAt: string | null
   lastError: string | null
   generation: number
@@ -180,17 +225,147 @@ export class CyanViewStudioConnectionManager implements CyanViewStudioConnection
     })
   }
 
+  setLutFade(connectionId: string, request: CyanViewStudioFadeRequest): Promise<void> {
+    if (request.state === 'keep' && request.durationMs === null && request.steps === null)
+      return Promise.reject(
+        connectionError(
+          'cyanview_invalid_request',
+          'This row changes nothing. Choose a State, or enter a fade duration or steps.',
+        ),
+      )
+    return this.command(connectionId, 'lut-fade', async (client) => {
+      const enabled =
+        request.state === 'keep'
+          ? undefined
+          : request.state === 'toggle'
+            ? !(await client.fade()).enabled
+            : request.state === 'on'
+      await client.setFade({
+        ...(enabled === undefined ? {} : { enabled }),
+        ...(request.durationMs === null ? {} : { durationMs: request.durationMs }),
+        ...(request.steps === null ? {} : { steps: request.steps }),
+      })
+    })
+  }
+
+  applyPowerGrade(
+    connectionId: string,
+    feed: CyanViewStudioFeedReference,
+    powerGrade: string,
+  ): Promise<void> {
+    return this.command(connectionId, 'power-grade', async (client) => {
+      await client.applyPowerGrade(await feedFor(client, feed), powerGrade)
+    })
+  }
+
+  setNodeState(
+    connectionId: string,
+    feed: CyanViewStudioFeedReference,
+    node: string,
+    state: CyanViewStudioSwitch,
+  ): Promise<void> {
+    return this.command(connectionId, 'node-state', async (client) => {
+      const target = await feedFor(client, feed)
+      if (state !== 'toggle') {
+        await client.setNodeEnabled(target, node, state === 'on')
+        return
+      }
+      // Studio has no toggle for a node, so read the node and send the opposite.
+      const current = findCyanViewStudioNode(await client.nodes(target), node)
+      if (current === undefined)
+        throw connectionError(
+          'cyanview_not_found',
+          `CyanView Studio has no node "${node.trim()}" on ${
+            feed === null ? 'the active feed' : `feed ${feed.trim()}`
+          }`,
+        )
+      await client.setNodeEnabled(target, node, !current.enabled)
+    })
+  }
+
+  selectNode(
+    connectionId: string,
+    feed: CyanViewStudioFeedReference,
+    node: string,
+  ): Promise<void> {
+    return this.command(connectionId, 'select-node', async (client) => {
+      await client.selectNode(await feedFor(client, feed), node)
+    })
+  }
+
+  applyFxPreset(
+    connectionId: string,
+    feed: CyanViewStudioFeedReference,
+    preset: string,
+  ): Promise<void> {
+    return this.command(connectionId, 'fx-preset', async (client) => {
+      await client.applyFxPreset(await feedFor(client, feed), preset)
+    })
+  }
+
+  setPanelLock(connectionId: string, state: CyanViewStudioSwitch): Promise<void> {
+    return this.command(connectionId, 'panel-lock', (client) =>
+      state === 'toggle' ? client.togglePanelLock() : client.setPanelLock(state === 'on'),
+    )
+  }
+
+  catalog(connectionId: string): Promise<CyanViewStudioCatalog> {
+    return this.read(connectionId, (client) => client.catalog())
+  }
+
+  nodes(connectionId: string, feed: string): Promise<readonly CyanViewStudioNode[]> {
+    return this.read(connectionId, (client) => client.nodes(feed))
+  }
+
+  /** One command, in turn with the connection's other commands. */
+  private command(
+    connectionId: string,
+    command: CyanViewStudioCommand,
+    run: (client: CyanViewStudioHttpClientContract) => Promise<void>,
+  ): Promise<void> {
+    this.assertRunning()
+    const entry = this.#entries.get(connectionId)
+    if (entry === undefined || entry.removed)
+      return Promise.reject(connectionError('cyanview_unconfigured'))
+    return this.enqueueSelection(
+      connectionId,
+      entry,
+      () => {
+        // An older Studio's API description does not list the command: say so, send nothing.
+        if (entry.commands !== null && !entry.commands.includes(command))
+          return Promise.reject(connectionError('cyanview_command_unsupported'))
+        return run(entry.client)
+      },
+      mapCommandError,
+    )
+  }
+
+  private async read<TResult>(
+    connectionId: string,
+    run: (client: CyanViewStudioHttpClientContract) => Promise<TResult>,
+  ): Promise<TResult> {
+    this.assertRunning()
+    const entry = this.#entries.get(connectionId)
+    if (entry === undefined || entry.removed) throw connectionError('cyanview_unconfigured')
+    try {
+      return await run(entry.client)
+    } catch (error: unknown) {
+      throw error instanceof CyanViewStudioConnectionError ? error : mapCommandError(error)
+    }
+  }
+
   private enqueueSelection(
     connectionId: string,
     entry: ManagedEntry,
     select: () => Promise<void>,
+    mapError: (error: unknown) => CyanViewStudioConnectionError = mapClientError,
   ): Promise<void> {
     return this.enqueue(entry, async () => {
       try {
         await select()
       } catch (error: unknown) {
         const mapped =
-          error instanceof CyanViewStudioConnectionError ? error : mapClientError(error)
+          error instanceof CyanViewStudioConnectionError ? error : mapError(error)
         if (!actionLocal(mapped.code) && this.isCurrent(connectionId, entry)) {
           this.markUnavailable(entry, mapped.message)
           this.emit()
@@ -247,6 +422,7 @@ export class CyanViewStudioConnectionManager implements CyanViewStudioConnection
       apiVersion: null,
       supportsFeedId: null,
       supportsFeedNumber: null,
+      commands: null,
       lastEventAt: null,
       lastError: null,
       generation: 1,
@@ -264,6 +440,7 @@ export class CyanViewStudioConnectionManager implements CyanViewStudioConnection
     entry.removed = true
     entry.supportsFeedId = null
     entry.supportsFeedNumber = null
+    entry.commands = null
     entry.generation += 1
     const error = connectionError('cyanview_unconfigured')
     for (const item of entry.queue.splice(0)) item.reject(error)
@@ -276,6 +453,7 @@ export class CyanViewStudioConnectionManager implements CyanViewStudioConnection
         entry.apiVersion = null
         entry.supportsFeedId = null
         entry.supportsFeedNumber = null
+        entry.commands = null
         entry.lastError = null
         this.emit()
       }
@@ -286,6 +464,7 @@ export class CyanViewStudioConnectionManager implements CyanViewStudioConnection
           entry.apiVersion = result.apiVersion
           entry.supportsFeedId = result.supportsFeedId
           entry.supportsFeedNumber = result.supportsFeedNumber
+          entry.commands = result.commands
           entry.lastEventAt = this.timestamp()
           entry.lastError = null
           this.emit()
@@ -295,6 +474,7 @@ export class CyanViewStudioConnectionManager implements CyanViewStudioConnection
         if (this.isCurrent(connectionId, entry)) {
           entry.supportsFeedId = null
           entry.supportsFeedNumber = null
+          entry.commands = null
           this.markUnavailable(entry, mapped.message)
           this.emit()
         }
@@ -385,6 +565,7 @@ function managedSnapshot(entry: ManagedEntry): ManagedCyanViewStudioConnectionSn
     apiVersion: entry.apiVersion,
     supportsFeedId: entry.supportsFeedId,
     supportsFeedNumber: entry.supportsFeedNumber,
+    commands: entry.commands,
     lastEventAt: entry.lastEventAt,
     lastError: entry.lastError,
   })
@@ -418,8 +599,73 @@ function mapClientError(error: unknown): CyanViewStudioConnectionError {
     feed_not_found: 'cyanview_feed_not_found',
     invalid_request: 'cyanview_invalid_request',
     protocol_error: 'cyanview_protocol_error',
+    studio_closed: 'cyanview_studio_closed',
+    not_found: 'cyanview_not_found',
+    not_saved: 'cyanview_not_saved',
   } as const
   return connectionError(codeByClientError[error.code])
+}
+
+/** A command's failure, with Studio's own reason when it gave one. */
+function mapCommandError(error: unknown): CyanViewStudioConnectionError {
+  const mapped = mapClientError(error)
+  const detail = error instanceof CyanViewStudioHttpClientError ? error.detail : null
+  if (mapped.code === 'cyanview_invalid_request')
+    return connectionError(
+      mapped.code,
+      detail === null
+        ? "CyanView Studio refused the command. Check this row's values."
+        : `CyanView Studio refused the command: ${detail}`,
+    )
+  if (
+    detail !== null &&
+    (mapped.code === 'cyanview_not_found' || mapped.code === 'cyanview_not_saved')
+  )
+    return connectionError(mapped.code, `CyanView Studio: ${detail}`)
+  return mapped
+}
+
+/**
+ * The feed a command goes to: the one the row names, or with none named, the feed open in Studio
+ * now. That one is sent as `id:` and its id, which stays the same if the list is reordered between
+ * the read and the command.
+ */
+export async function resolveCyanViewStudioFeed(
+  readCatalog: () => Promise<CyanViewStudioCatalog>,
+  feed: CyanViewStudioFeedReference,
+): Promise<string> {
+  if (feed !== null && feed.trim() !== '') return feed
+  const catalog = await readCatalog()
+  if (!catalog.studioOpen) throw connectionError('cyanview_studio_closed')
+  const active = catalog.feeds.find((item) => item.number === catalog.selectedFeed)
+  if (active === undefined)
+    throw connectionError(
+      'cyanview_not_found',
+      'No feed is open in CyanView Studio. Open one in Studio, or enter Feed.',
+    )
+  return `id:${String(active.id)}`
+}
+
+function feedFor(
+  client: CyanViewStudioHttpClientContract,
+  feed: CyanViewStudioFeedReference,
+): Promise<string> {
+  return resolveCyanViewStudioFeed(() => client.catalog(), feed)
+}
+
+/**
+ * The node a reference names, as Studio reads it: digits are the number in the graph, `id:` and
+ * an id is that node, and anything else is a name, matched without case, the first one winning.
+ */
+export function findCyanViewStudioNode(
+  nodes: readonly CyanViewStudioNode[],
+  reference: string,
+): CyanViewStudioNode | undefined {
+  const text = reference.trim()
+  if (/^[0-9]+$/u.test(text)) return nodes.find((node) => node.number === Number(text))
+  if (text.startsWith('id:')) return nodes.find((node) => node.id === text.slice(3).trim())
+  const name = text.toLocaleLowerCase('en-US')
+  return nodes.find((node) => node.name.toLocaleLowerCase('en-US') === name)
 }
 
 function actionLocal(code: CyanViewStudioConnectionErrorCode): boolean {
@@ -428,12 +674,17 @@ function actionLocal(code: CyanViewStudioConnectionErrorCode): boolean {
     code === 'cyanview_feed_not_found' ||
     code === 'cyanview_invalid_request' ||
     code === 'cyanview_feed_id_unsupported' ||
-    code === 'cyanview_feed_number_unsupported'
+    code === 'cyanview_feed_number_unsupported' ||
+    code === 'cyanview_studio_closed' ||
+    code === 'cyanview_not_found' ||
+    code === 'cyanview_not_saved' ||
+    code === 'cyanview_command_unsupported'
   )
 }
 
 function connectionError(
   code: CyanViewStudioConnectionErrorCode,
+  message?: string,
 ): CyanViewStudioConnectionError {
   const messages = {
     cyanview_unconfigured: 'CyanView Studio connection is unavailable',
@@ -447,6 +698,13 @@ function connectionError(
       'This Studio API does not support feed-number selection; update Studio to use Select Feed',
     cyanview_invalid_request: 'CyanView Studio rejected the feed selection request',
     cyanview_protocol_error: 'CyanView Studio returned an invalid response',
+    cyanview_studio_closed:
+      'No CyanView Studio window is open. Open the project in Studio, then press again.',
+    cyanview_not_found:
+      'CyanView Studio could not find what this row names. Check Feed and the name or number.',
+    cyanview_not_saved: 'CyanView Studio did not save the change. Press again.',
+    cyanview_command_unsupported:
+      'This CyanView Studio does not have this command. Update CyanView Studio.',
   } as const
-  return new CyanViewStudioConnectionError(code, messages[code])
+  return new CyanViewStudioConnectionError(code, message ?? messages[code])
 }

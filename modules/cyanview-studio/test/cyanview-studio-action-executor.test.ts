@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  ActionDefinitionSchema,
   ButtonIdentifierSchema,
   CyanViewStudioSelectFeedActionDefinitionSchema,
   CyanViewStudioSelectFeedIdActionDefinitionSchema,
@@ -132,13 +133,84 @@ describe('CyanViewStudioActionExecutor', () => {
   })
 })
 
+describe('CyanViewStudioActionExecutor commands', () => {
+  const base = {
+    actionId: 'cyanview-command',
+    interaction: 'press',
+    actionColumnId: '22222222-2222-4222-8222-222222222222',
+    connectionId: '11111111-1111-4111-8111-111111111111',
+    enabled: true,
+  }
+  const id = base.connectionId
+
+  it('passes each command to the connection with the values of its action', async () => {
+    const connections = manager({})
+    const executor = new CyanViewStudioActionExecutor(connections)
+    for (const fields of [
+      { type: 'cyanview-studio.set-lut-fade', state: 'keep', durationMs: 500, steps: null },
+      { type: 'cyanview-studio.apply-power-grade', feed: 1, powerGrade: ' SLOG3 ' },
+      { type: 'cyanview-studio.set-node-state', feed: 'id:42', node: 'Grade', state: 'toggle' },
+      { type: 'cyanview-studio.select-node', feed: 'camera:cam1', node: 2 },
+      { type: 'cyanview-studio.apply-fx-preset', feed: '  ', preset: 'Soft' },
+      { type: 'cyanview-studio.set-panel-lock', state: 'off' },
+    ])
+      await expect(
+        executor.execute(ActionDefinitionSchema.parse({ ...base, ...fields }), context),
+      ).resolves.toEqual({ outcome: 'success' })
+
+    expect(connections.setLutFade).toHaveBeenCalledWith(
+      id,
+      expect.objectContaining({ state: 'keep', durationMs: 500, steps: null }),
+    )
+    expect(connections.applyPowerGrade).toHaveBeenCalledWith(id, '1', 'SLOG3')
+    expect(connections.setNodeState).toHaveBeenCalledWith(id, 'id:42', 'Grade', 'toggle')
+    expect(connections.selectNode).toHaveBeenCalledWith(id, 'camera:cam1', '2')
+    // An empty Feed is the feed open in Studio, which the connection looks up when it sends.
+    expect(connections.applyFxPreset).toHaveBeenCalledWith(id, null, 'Soft')
+    expect(connections.setPanelLock).toHaveBeenCalledWith(id, 'off')
+  })
+
+  it('refuses a command whose values Studio could not take', () => {
+    for (const fields of [
+      { type: 'cyanview-studio.set-lut-fade', state: 'on', durationMs: 60_001, steps: null },
+      { type: 'cyanview-studio.set-lut-fade', state: 'on', durationMs: null, steps: 200 },
+      { type: 'cyanview-studio.apply-power-grade', feed: '1', powerGrade: '  ' },
+      { type: 'cyanview-studio.select-node', feed: 0, node: 'Grade' },
+      { type: 'cyanview-studio.set-node-state', feed: '1', node: 'Grade', state: 'keep' },
+      { type: 'cyanview-studio.set-panel-lock', state: 'locked' },
+    ])
+      expect(ActionDefinitionSchema.safeParse({ ...base, ...fields }).success).toBe(false)
+  })
+
+  it.each([
+    ['cyanview_studio_closed', 'cyanview_unavailable'],
+    ['cyanview_not_found', 'cyanview_invalid_request'],
+    ['cyanview_command_unsupported', 'cyanview_invalid_request'],
+    ['cyanview_timeout', 'cyanview_timeout'],
+  ] as const)('reports %s with the connection wording', async (code, errorCode) => {
+    const setPanelLock = vi.fn(() =>
+      Promise.reject(new CyanViewStudioConnectionError(code, 'What went wrong, and what to do')),
+    )
+    const executor = new CyanViewStudioActionExecutor(manager({ setPanelLock }))
+    await expect(
+      executor.execute(
+        ActionDefinitionSchema.parse({
+          ...base,
+          type: 'cyanview-studio.set-panel-lock',
+          state: 'on',
+        }),
+        context,
+      ),
+    ).resolves.toEqual({
+      outcome: 'failure',
+      errorCode,
+      errorMessage: 'What went wrong, and what to do',
+    })
+  })
+})
+
 function manager(
-  overrides: Partial<
-    Pick<
-      CyanViewStudioConnectionManagerContract,
-      'selectFeed' | 'selectFeedByFeedId' | 'selectFeedByNumber'
-    >
-  >,
+  overrides: Partial<CyanViewStudioConnectionManagerContract>,
 ): CyanViewStudioConnectionManagerContract {
   return {
     reconcile: vi.fn(),
@@ -146,6 +218,22 @@ function manager(
     selectFeed: vi.fn(() => Promise.resolve()),
     selectFeedByNumber: vi.fn(() => Promise.resolve()),
     selectFeedByFeedId: vi.fn(() => Promise.resolve()),
+    setLutFade: vi.fn(() => Promise.resolve()),
+    applyPowerGrade: vi.fn(() => Promise.resolve()),
+    setNodeState: vi.fn(() => Promise.resolve()),
+    selectNode: vi.fn(() => Promise.resolve()),
+    applyFxPreset: vi.fn(() => Promise.resolve()),
+    setPanelLock: vi.fn(() => Promise.resolve()),
+    catalog: vi.fn(() =>
+      Promise.resolve({
+        studioOpen: true,
+        selectedFeed: null,
+        feeds: [],
+        powerGrades: [],
+        fxPresets: [],
+      }),
+    ),
+    nodes: vi.fn(() => Promise.resolve([])),
     snapshots: vi.fn(() => []),
     subscribe: vi.fn(() => () => undefined),
     stop: vi.fn(),
