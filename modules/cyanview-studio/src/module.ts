@@ -14,8 +14,25 @@ const module: HubbleModule = {
   createInstance(context) {
     const manager = new CyanViewStudioConnectionManager()
     const executor = new CyanViewStudioActionExecutor(manager)
-    const choices = cyanViewStudioChoiceLists(manager)
+    const lists = cyanViewStudioChoiceLists(manager)
     let connectionId: string | null = null
+    // Each time Studio comes online, read its lists once, so the first one opened is instant.
+    let online = false
+    const stopWarming = manager.subscribe((snapshots) => {
+      const ready = snapshots[0]?.phase === 'ready'
+      if (ready && !online && connectionId !== null) void lists.warm(connectionId)
+      online = ready
+    })
+    // A Power Grade replaces a feed's nodes. Studio applies it just after it answers.
+    let rewarm: ReturnType<typeof setTimeout> | undefined
+    const afterPowerGrade = () => {
+      lists.stale()
+      clearTimeout(rewarm)
+      rewarm = setTimeout(() => {
+        if (connectionId !== null) void lists.warm(connectionId)
+      }, 500)
+      rewarm.unref?.()
+    }
     const managed = managedModule<ConnectionDefinition, ActionDefinition>(
       'cyanview-studio',
       (definition) => {
@@ -44,7 +61,15 @@ const module: HubbleModule = {
               return manager.selectFeedByFeedId(definition.connectionId, z.int().parse(value))
             throw new Error('Unsupported module service')
           },
-          execute: (action, execution) => executor.execute(action, legacyExecution(execution)),
+          execute: async (action, execution) => {
+            const result = await executor.execute(action, legacyExecution(execution))
+            if (
+              result.outcome === 'success' &&
+              action.type === 'cyanview-studio.apply-power-grade'
+            )
+              afterPowerGrade()
+            return result
+          },
         }
       },
       { kind: 'response', summary: 'CyanView Studio returned a successful command response' },
@@ -56,7 +81,12 @@ const module: HubbleModule = {
       async discoverChoices(query, observation) {
         observation.signal.throwIfAborted()
         if (connectionId === null) throw new Error('CyanView Studio is not set up')
-        return choicePage(query, await choices(connectionId, query.provider, query.draft))
+        return choicePage(query, await lists.list(connectionId, query.provider, query.draft))
+      },
+      async dispose() {
+        stopWarming()
+        clearTimeout(rewarm)
+        await managed.dispose()
       },
     }
   },

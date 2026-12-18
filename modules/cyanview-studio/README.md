@@ -1,6 +1,6 @@
 # CyanView Studio
 
-Official module `hubble-cyanview-studio`, version **1.2.0**, using stable Hubble module API **1**.
+Official module `hubble-cyanview-studio`, version **1.2.1**, using stable Hubble module API **1**.
 Controls CyanView Studio over its HTTP API: opens a feed, applies a Power Grade or an FX preset,
 turns a node on or off, selects a node, sets the LUT fade and locks the control panels.
 
@@ -27,7 +27,11 @@ Every action is a choice in the Action cell of the module's Button Matrix lane.
   number, and a node also takes `id:` and its id. Studio decides what a text names. Use node
   names on buttons: a Power Grade replaces the nodes and their ids.
 - The Feed, Power Grade, FX Preset and Node cells list what the open Studio project holds. The
-  lists are read when a cell's list opens and send no command.
+  module reads the project and every feed's nodes when Studio comes online and keeps the last
+  lists in memory, so a list opens at once. When a list is more than a second old, Studio is read
+  again behind it, and Hubble swaps in the new list only if it changed. If Studio stops answering,
+  the lists stay as last read. After a Power Grade, the lists are read again half a second later.
+  None of this sends a command.
 - **State** is On, Off or Toggle. Studio has no toggle for a node or the fade, so Toggle reads the
   current state and sends the opposite. For the fade, Don't change leaves it on or off and sends
   only the duration and steps that are filled in.
