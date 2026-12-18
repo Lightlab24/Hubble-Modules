@@ -60,9 +60,9 @@ const shows = (values: Record<string, unknown>, observation = seen()) => {
 describe('what a key shows', () => {
   it('shows a node on or off, and selected, on the feed the row names or the open one', () => {
     const row = (feed: unknown, node: unknown) => ({
-      actionType: 'set-node-state',
+      actionType: 'node-on',
       'module.feed': feed,
-      'module.node': node,
+      feedNumber: node,
     })
     expect(shows(row('1', 'grade'))).toEqual(['node-off', 'node-selected'])
     expect(shows(row(1, 3))).toEqual(['node-on'])
@@ -71,51 +71,54 @@ describe('what a key shows', () => {
     // No Feed: the open feed, which is feed 2.
     expect(shows(row(null, 'Primaries'))).toEqual(['node-off'])
     expect(shows(row('', 'Primaries'))).toEqual(['node-off'])
-    expect(shows({ actionType: 'select-node', 'module.feed': '1', 'module.node': 'Grade' })).toEqual([
+    expect(shows({ actionType: 'select-node', 'module.feed': '1', feedNumber: 'Grade' })).toEqual([
       'selected-node',
     ])
-    expect(shows({ actionType: 'select-node', 'module.feed': '1', 'module.node': 'ODT' })).toEqual([])
+    expect(shows({ actionType: 'select-node', 'module.feed': '1', feedNumber: 'ODT' })).toEqual([])
   })
 
   it('shows the Power Grade last applied, the fade, the panel lock and the open feed', () => {
     expect(
-      shows({ actionType: 'apply-power-grade', 'module.feed': '1', 'module.powerGrade': 'slog3' }),
+      shows({ actionType: 'apply-power-grade', 'module.feed': '1', feedNumber: 'slog3' }),
     ).toEqual(['grade-applied'])
     expect(
-      shows({ actionType: 'apply-power-grade', 'module.feed': '1', 'module.powerGrade': 70 }),
+      shows({ actionType: 'apply-power-grade', 'module.feed': '1', feedNumber: 70 }),
     ).toEqual(['grade-applied'])
     expect(
-      shows({ actionType: 'apply-power-grade', 'module.feed': '1', 'module.powerGrade': 'Rec709' }),
+      shows({ actionType: 'apply-power-grade', 'module.feed': '1', feedNumber: 'Rec709' }),
     ).toEqual([])
     expect(
-      shows({ actionType: 'apply-power-grade', 'module.feed': null, 'module.powerGrade': 'SLOG3' }),
+      shows({ actionType: 'apply-power-grade', 'module.feed': null, feedNumber: 'SLOG3' }),
     ).toEqual([])
-    expect(shows({ actionType: 'set-lut-fade' })).toEqual(['fade-on'])
+    expect(shows({ actionType: 'fade-on' })).toEqual(['fade-on'])
     expect(
-      shows({ actionType: 'set-lut-fade' }, seen({ fade: { enabled: false, durationMs: 0, steps: 0 } })),
+      shows({ actionType: 'fade-on' }, seen({ fade: { enabled: false, durationMs: 0, steps: 0 } })),
     ).toEqual([])
-    expect(shows({ actionType: 'set-panel-lock' })).toEqual([])
-    expect(shows({ actionType: 'set-panel-lock' }, seen({ catalog: catalog({ panelsLocked: true }) }))).toEqual([
+    expect(shows({ actionType: 'lock-panels' })).toEqual([])
+    expect(shows({ actionType: 'lock-panels' }, seen({ catalog: catalog({ panelsLocked: true }) }))).toEqual([
       'panels-locked',
     ])
     expect(shows({ actionType: 'select-feed-number', feedNumber: 2 })).toEqual(['feed-open'])
     expect(shows({ actionType: 'select-feed-number', feedNumber: 1 })).toEqual([])
-    expect(shows({ actionType: 'select-feed-id', feedId: 153 })).toEqual(['feed-open'])
-    expect(shows({ actionType: 'select-feed', cameraId: 'cam1' })).toEqual([])
+    expect(shows({ actionType: 'select-feed-id', feedNumber: 153 })).toEqual(['feed-open'])
+    expect(shows({ actionType: 'select-feed', feedNumber: 'cam1' })).toEqual([])
+    // A row saved before the Value cell was shared kept its feed in a cell of its own.
+    expect(shows({ actionType: 'select-feed-id', feedNumber: null, feedId: 153 })).toEqual(['feed-open'])
+    expect(shows({ actionType: 'select-feed', feedNumber: '', cameraId: 'cam1' })).toEqual([])
   })
 
   it('lights nothing for what Studio does not report, and says unknown for what it cannot find', () => {
-    expect(shows({ actionType: 'apply-fx-preset', 'module.feed': '1', 'module.fxPreset': 'Soft' })).toEqual([])
+    expect(shows({ actionType: 'apply-fx-preset', 'module.feed': '1', feedNumber: 'Soft' })).toEqual([])
     expect(shows({ actionType: '' })).toEqual([])
     expect(shows({})).toEqual([])
-    expect(shows({ actionType: 'set-node-state', 'module.feed': '1', 'module.node': 'Missing' })).toBe('unknown')
-    expect(shows({ actionType: 'set-node-state', 'module.feed': '9', 'module.node': 'Grade' })).toBe('unknown')
+    expect(shows({ actionType: 'node-on', 'module.feed': '1', feedNumber: 'Missing' })).toBe('unknown')
+    expect(shows({ actionType: 'node-on', 'module.feed': '9', feedNumber: 'Grade' })).toBe('unknown')
     expect(shows({ actionType: 'select-feed-number', feedNumber: 9 })).toBe('unknown')
-    expect(shows({ actionType: 'set-lut-fade' }, seen({ fade: null }))).toBe('unknown')
-    expect(shows({ actionType: 'set-panel-lock' }, seen({ catalog: null }))).toBe('unknown')
+    expect(shows({ actionType: 'fade-on' }, seen({ fade: null }))).toBe('unknown')
+    expect(shows({ actionType: 'lock-panels' }, seen({ catalog: null }))).toBe('unknown')
     expect(
       shows(
-        { actionType: 'set-node-state', 'module.node': 'Grade' },
+        { actionType: 'node-on', feedNumber: 'Grade' },
         seen({ catalog: catalog({ selectedFeed: null }) }),
       ),
     ).toBe('unknown')
@@ -186,10 +189,10 @@ describe('following Studio for the keys', () => {
       feedback.stop()
     }
     const first = feedback.watch([
-      row('a', { actionType: 'set-node-state', 'module.feed': '1', 'module.node': 'Grade' }),
-      row('b', { actionType: 'select-node', 'module.feed': 'camera:cam1', 'module.node': 'ODT' }),
-      row('c', { actionType: 'set-node-state', 'module.feed': null, 'module.node': 'ODT' }),
-      row('d', { actionType: 'set-panel-lock' }),
+      row('a', { actionType: 'node-on', 'module.feed': '1', feedNumber: 'Grade' }),
+      row('b', { actionType: 'select-node', 'module.feed': 'camera:cam1', feedNumber: 'ODT' }),
+      row('c', { actionType: 'node-on', 'module.feed': null, feedNumber: 'ODT' }),
+      row('d', { actionType: 'lock-panels' }),
     ])
     // Before Studio is read, the keys that show it are unknown.
     expect(published.map((item) => item.state)).toEqual(['unavailable', 'unavailable', 'unavailable', 'unavailable'])
@@ -221,7 +224,7 @@ describe('following Studio for the keys', () => {
     stop = () => {
       feedback.stop()
     }
-    await feedback.watch([row('f', { actionType: 'set-lut-fade' })])
+    await feedback.watch([row('f', { actionType: 'fade-on' })])
     expect(reads.fade).toHaveBeenCalledOnce()
     expect(published.at(-1)).toMatchObject({ state: 'active', appearance: { triggers: ['fade-on'] } })
     reads.catalog.mockRejectedValue(new Error('offline'))
@@ -293,11 +296,11 @@ describe('keys against the fake Studio', () => {
       expect(publishState).toHaveBeenCalledWith(expect.objectContaining({ phase: 'ready' }))
     })
     const values = {
-      actionType: 'set-node-state',
+      actionType: 'node-toggle',
       enabled: true,
       'module.feed': '1',
-      'module.node': 'Grade',
-      'module.state': 'toggle',
+      feedNumber: 'Grade',
+      
     }
     const signal = new AbortController().signal
     await instance.subscribeFeedback?.(

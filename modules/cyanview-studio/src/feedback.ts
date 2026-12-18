@@ -7,6 +7,7 @@ import {
   type ModuleFeedbackSubscription,
 } from '@hubble/module-sdk'
 import { feedId } from './choices.js'
+import { cyanViewStudioRow } from './matrix.js'
 import {
   findCyanViewStudioNode,
   type CyanViewStudioConnectionManagerContract,
@@ -44,7 +45,9 @@ type RowFeedback = Pick<ModuleFeedback, 'state' | 'observedAt' | 'appearance'>
 const NOTHING: RowFeedback = { state: 'inactive', observedAt: null, appearance: { triggers: [] } }
 const UNKNOWN: RowFeedback = { state: 'unavailable', observedAt: null, appearance: { triggers: [] } }
 
-const NODE_ACTIONS = new Set(['set-node-state', 'select-node'])
+const NODE_ACTIONS = new Set(['node-on', 'node-off', 'node-toggle', 'select-node'])
+const FADE_ACTIONS = new Set(['fade-on', 'fade-off', 'fade-toggle'])
+const PANEL_ACTIONS = new Set(['lock-panels', 'unlock-panels', 'toggle-panels'])
 
 function text(value: unknown): string | null {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value)
@@ -54,7 +57,7 @@ function text(value: unknown): string | null {
 
 /** The feed a row acts on, as the key the observation keeps its nodes under. Null: none known. */
 function rowFeed(values: Values, catalog: CyanViewStudioCatalog): string | null {
-  const reference = text(values['module.feed'])
+  const reference = text(cyanViewStudioRow(values).feed)
   if (reference !== null) return feedId(catalog, reference)
   const open = catalog.feeds.find((feed) => feed.number === catalog.selectedFeed)
   return open === undefined ? null : `id:${String(open.id)}`
@@ -69,37 +72,36 @@ export function cyanViewStudioRowFeedback(
   values: Values,
   observation: CyanViewStudioObservation,
 ): RowFeedback {
-  const action = typeof values.actionType === 'string' ? values.actionType : ''
+  const row = cyanViewStudioRow(values)
+  const action = row.action
   const { catalog } = observation
   const lit = (...triggers: string[]): RowFeedback => ({
     state: triggers.length > 0 ? 'active' : 'inactive',
     observedAt: observation.observedAt,
     appearance: { triggers },
   })
-  if (
-    action === '' ||
-    action === 'apply-fx-preset' ||
-    !['select-feed-number', 'select-feed-id', 'select-feed', 'apply-power-grade', 'set-lut-fade', 'set-panel-lock', ...NODE_ACTIONS].includes(action)
-  )
-    return NOTHING
+  if (action === null || action === 'apply-fx-preset') return NOTHING
   if (catalog === null) return UNKNOWN
 
-  if (action === 'set-lut-fade')
+  if (FADE_ACTIONS.has(action))
     return observation.fade === null
       ? UNKNOWN
       : lit(...(observation.fade.enabled ? [STUDIO_TRIGGERS.fadeOn] : []))
-  if (action === 'set-panel-lock')
+  if (PANEL_ACTIONS.has(action))
     return catalog.panelsLocked === null || catalog.panelsLocked === undefined
       ? UNKNOWN
       : lit(...(catalog.panelsLocked ? [STUDIO_TRIGGERS.panelsLocked] : []))
 
+  const value = text(row.value)
   if (action.startsWith('select-feed')) {
     const feed =
-      action === 'select-feed-number'
-        ? catalog.feeds.find((item) => item.number === values.feedNumber)
-        : action === 'select-feed-id'
-          ? catalog.feeds.find((item) => item.id === values.feedId)
-          : catalog.feeds.find((item) => item.cameraId === text(values.cameraId))
+      value === null
+        ? undefined
+        : action === 'select-feed-number'
+          ? catalog.feeds.find((item) => String(item.number) === value)
+          : action === 'select-feed-id'
+            ? catalog.feeds.find((item) => String(item.id) === value)
+            : catalog.feeds.find((item) => item.cameraId === value)
     if (feed === undefined) return UNKNOWN
     return lit(...(feed.number === catalog.selectedFeed ? [STUDIO_TRIGGERS.feedOpen] : []))
   }
@@ -108,13 +110,12 @@ export function cyanViewStudioRowFeedback(
   if (target === null) return UNKNOWN
 
   if (action === 'apply-power-grade') {
-    const wanted = text(values['module.powerGrade'])
     const feed = catalog.feeds.find((item) => `id:${String(item.id)}` === target)
-    if (wanted === null || feed === undefined || feed.powerGrade === undefined) return UNKNOWN
+    if (value === null || feed === undefined || feed.powerGrade === undefined) return UNKNOWN
     // Studio takes a grade by name or by id; it reports the last one by name.
-    const name = /^[0-9]+$/u.test(wanted)
-      ? (catalog.powerGrades.find((grade) => grade.id === Number(wanted))?.name ?? wanted)
-      : wanted
+    const name = /^[0-9]+$/u.test(value)
+      ? (catalog.powerGrades.find((grade) => grade.id === Number(value))?.name ?? value)
+      : value
     const applied =
       feed.powerGrade !== null &&
       feed.powerGrade.toLocaleLowerCase('en-US') === name.toLocaleLowerCase('en-US')
@@ -122,9 +123,8 @@ export function cyanViewStudioRowFeedback(
   }
 
   // A node row: its node as Studio has it now.
-  const reference = text(values['module.node'])
   const nodes = observation.nodes.get(target)
-  const node = reference === null || !nodes ? undefined : findCyanViewStudioNode(nodes, reference)
+  const node = value === null || !nodes ? undefined : findCyanViewStudioNode(nodes, value)
   if (node === undefined) return UNKNOWN
   if (action === 'select-node') return lit(...(node.selected ? [STUDIO_TRIGGERS.selectedNode] : []))
   return lit(
@@ -274,7 +274,7 @@ export class CyanViewStudioFeedback {
             .map((row) => rowFeed(row, known))
             .filter((feed): feed is string => feed !== null),
         )
-        const wantsFade = values.some((row) => row.actionType === 'set-lut-fade')
+        const wantsFade = values.some((row) => FADE_ACTIONS.has(String(row.actionType)))
         await Promise.all([
           wantsFade
             ? this.#reads.fade(connectionId).then(

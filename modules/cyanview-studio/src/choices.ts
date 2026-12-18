@@ -5,6 +5,7 @@ import {
   type CyanViewStudioConnectionManagerContract,
 } from './cyanview-studio-connection-manager.js'
 import type { CyanViewStudioCatalog, CyanViewStudioNode } from './cyanview-studio-http-client.js'
+import { VALUE_LISTS, type CyanViewStudioRowAction } from './matrix.js'
 
 type Reads = Pick<CyanViewStudioConnectionManagerContract, 'catalog' | 'nodes'>
 
@@ -24,6 +25,12 @@ export async function cyanViewStudioChoices(
   provider: string,
   draft: Readonly<Record<string, unknown>>,
 ): Promise<readonly ModuleChoice[]> {
+  // The Value cell lists what its row's action takes; an action with no list offers none.
+  if (provider === 'values') {
+    const list = VALUE_LISTS[draft.actionType as CyanViewStudioRowAction]
+    if (list === undefined) return []
+    provider = list
+  }
   try {
     if (provider === 'nodes') {
       const feed = draft['module.feed']
@@ -36,6 +43,19 @@ export async function cyanViewStudioChoices(
       return [...catalog.feeds]
         .sort((left, right) => left.number - right.number)
         .map((feed) => choice(String(feed.number), numbered(feed.number, feed.name)))
+    if (provider === 'feed-ids')
+      return [...catalog.feeds]
+        .sort((left, right) => left.number - right.number)
+        .map((feed) =>
+          choice(String(feed.id), `${String(feed.id)} — ${numbered(feed.number, feed.name)}`),
+        )
+    if (provider === 'camera-ids')
+      return [...catalog.feeds]
+        .sort((left, right) => left.number - right.number)
+        .filter((feed) => typeof feed.cameraId === 'string' && feed.cameraId.trim() !== '')
+        .map((feed) =>
+          choice(String(feed.cameraId), `${String(feed.cameraId)} — ${numbered(feed.number, feed.name)}`),
+        )
     if (provider === 'power-grades')
       return named(catalog.powerGrades.map((grade) => ({ name: grade.name, number: null })))
     if (provider === 'fx-presets') return named(catalog.fxPresets)
