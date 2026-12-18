@@ -27,11 +27,12 @@ Every action is a choice in the Action cell of the module's Button Matrix lane.
   number, and a node also takes `id:` and its id. Studio decides what a text names. Use node
   names on buttons: a Power Grade replaces the nodes and their ids.
 - The Feed, Power Grade, FX Preset and Node cells list what the open Studio project holds. The
-  module reads the project and every feed's nodes when Studio comes online and keeps the last
-  lists in memory, so a list opens at once. When a list is more than a second old, Studio is read
-  again behind it, and Hubble swaps in the new list only if it changed. If Studio stops answering,
-  the lists stay as last read. After a Power Grade, the lists are read again half a second later.
-  None of this sends a command.
+  module reads Studio each time a list opens. Studio answers in a few milliseconds, inside the
+  time Hubble takes to draw the list, so it is drawn once and current. Typing reuses a read from
+  the last 250 ms. If Studio takes longer than 50 ms, or stops answering, the list opens with the
+  last one read and the read goes on; Hubble asks an open list again every few seconds and
+  redraws it only if it changed. The module also reads every list when Studio comes online and
+  half a second after a Power Grade. None of this sends a command.
 - **State** is On, Off or Toggle. Studio has no toggle for a node or the fade, so Toggle reads the
   current state and sends the opposite. For the fade, Don't change leaves it on or off and sends
   only the duration and steps that are filled in.

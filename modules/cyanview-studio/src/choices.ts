@@ -54,7 +54,7 @@ export async function cyanViewStudioChoices(
 }
 
 export interface CyanViewStudioChoiceLists {
-  /** A cell's list, at once from the last one known, read from Studio only the first time. */
+  /** A cell's list, read from Studio, or the last one known when Studio is slow to answer. */
   list(
     connectionId: string,
     provider: string,
@@ -66,39 +66,66 @@ export interface CyanViewStudioChoiceLists {
   stale(): void
 }
 
+export interface CyanViewStudioChoiceTiming {
+  /** A read this recent answers again without asking Studio: typing asks once per key. */
+  readonly reuseMs: number
+  /** How long a list waits for Studio before it shows the last one known instead. */
+  readonly waitMs: number
+  readonly now: () => number
+  readonly wait: (ms: number) => Promise<void>
+}
+
+const TIMING: CyanViewStudioChoiceTiming = {
+  reuseMs: 250,
+  waitMs: 50,
+  now: Date.now,
+  wait: (ms) =>
+    new Promise((resolve) => {
+      setTimeout(resolve, ms).unref?.()
+    }),
+}
+
 /**
- * The lists, from the last reads of Studio kept in memory. A list opens at once with what was
- * last read; when that is older than `freshMs`, Studio is read again behind it. Hubble asks an
- * open list again every few seconds and redraws it only if it changed, so a change made in Studio
- * reaches the open list without a wait or a flicker. A failed read keeps the last list; with none
- * yet, it says why.
+ * The lists, read from Studio each time one opens. Studio normally answers in a few
+ * milliseconds, inside the time Hubble takes to draw the list, so it is drawn once and current.
+ * When Studio takes longer than `waitMs`, the list opens with the last one read instead, and the
+ * read goes on: Hubble asks an open list again every few seconds and redraws it only if it
+ * changed. A failed read keeps the last list; with none yet, the list says why.
  */
 export function cyanViewStudioChoiceLists(
   reads: Reads,
-  freshMs = 1_000,
-  now: () => number = Date.now,
+  timing: Partial<CyanViewStudioChoiceTiming> = {},
   limit = 256,
 ): CyanViewStudioChoiceLists {
-  const known = new LastKnown(freshMs, now, limit)
-  const catalog = (connectionId: string) =>
-    known.get(JSON.stringify(['catalog', connectionId]), () => reads.catalog(connectionId))
-  const nodesById = (connectionId: string, feed: string) =>
-    known.get(JSON.stringify(['nodes', connectionId, feed]), () =>
-      reads.nodes(connectionId, feed),
-    )
-  const source = (connectionId: string): CyanViewStudioChoiceSource => ({
-    catalog: () => catalog(connectionId),
-    // A feed is kept under its id, whichever way the row names it, so "1", "camera:cam1" and an
-    // empty Feed on the same feed share one list.
-    nodes: async (feed) => {
-      const project = () => catalog(connectionId)
-      const target =
-        feed === null
-          ? await resolveCyanViewStudioFeed(project, null)
-          : feedId(await project().catch(() => null), feed)
-      return nodesById(connectionId, target)
-    },
-  })
+  const { reuseMs, waitMs, now, wait } = { ...TIMING, ...timing }
+  const known = new LastKnown(reuseMs, now, limit)
+  const source = (connectionId: string): CyanViewStudioChoiceSource => {
+    // One wait for the whole list, however many reads it takes.
+    let deadline: Promise<void> | null = null
+    const cap = () => (deadline ??= wait(waitMs))
+    const catalog = () =>
+      known.get(
+        JSON.stringify(['catalog', connectionId]),
+        () => reads.catalog(connectionId),
+        cap,
+      )
+    return {
+      catalog,
+      // A feed is kept under its id, whichever way the row names it, so "1", "camera:cam1" and
+      // an empty Feed on the same feed share one list.
+      nodes: async (feed) => {
+        const target =
+          feed === null
+            ? await resolveCyanViewStudioFeed(catalog, null)
+            : feedId(await catalog().catch(() => null), feed)
+        return known.get(
+          JSON.stringify(['nodes', connectionId, target]),
+          () => reads.nodes(connectionId, target),
+          cap,
+        )
+      },
+    }
+  }
   return {
     list: (connectionId, provider, draft) =>
       cyanViewStudioChoices(source(connectionId), provider, draft),
@@ -146,20 +173,33 @@ class LastKnown {
   >()
 
   constructor(
-    private readonly freshMs: number,
+    private readonly reuseMs: number,
     private readonly now: () => number,
     private readonly limit: number,
   ) {}
 
-  /** The last answer at once, read again behind it when old; the first read is waited for. */
-  get<TValue>(key: string, read: () => Promise<TValue>): Promise<TValue> {
+  /**
+   * A fresh answer from Studio. A read from the last `reuseMs` answers again without asking.
+   * With an answer known, Studio has until `cap` settles; then the known answer is given and the
+   * read goes on, to be there next time. The first read, or one after `stale`, with nothing
+   * known, is waited for.
+   */
+  get<TValue>(
+    key: string,
+    read: () => Promise<TValue>,
+    cap: () => Promise<void>,
+  ): Promise<TValue> {
     const entry = this.#entries.get(key)
-    if (!entry?.known) return this.read(key, read)
-    if (this.now() - entry.readAt >= this.freshMs)
-      this.read(key, read).catch(() => {
-        // Studio did not answer: the list stays as it was last read.
-      })
-    return Promise.resolve(entry.value as TValue)
+    if (entry?.known && this.now() - entry.readAt < this.reuseMs)
+      return Promise.resolve(entry.value as TValue)
+    const reading = this.read(key, read)
+    if (!entry?.known) return reading
+    const last = entry.value as TValue
+    return Promise.race([
+      // Studio did not answer: the list is the one last read.
+      reading.catch(() => last),
+      cap().then(() => last),
+    ])
   }
 
   /** One read of Studio, shared by everyone who asks while it runs. */

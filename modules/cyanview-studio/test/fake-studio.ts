@@ -130,6 +130,20 @@ export async function startFakeStudio(
         unknown
       >
 
+      // Not Studio's: renames a node, as an operator would in Studio, for trying the lists.
+      const rename = /^\/fake\/feeds\/([0-9]+)\/nodes\/([0-9]+)$/u.exec(path)
+      if (rename && method === 'PUT') {
+        const node = studio.feeds
+          .find((feed) => feed.number === Number(rename[1]))
+          ?.nodes.find((item) => item.number === Number(rename[2]))
+        if (!node || typeof input.name !== 'string') {
+          refuse(404, 'not_found', 'No such node')
+          return
+        }
+        node.name = input.name
+        send(200, node)
+        return
+      }
       if (path === '/api/control/feed' && method === 'POST') {
         send(200, { status: 'ok' })
       } else if (path === '/api/v1/state' && method === 'GET') {

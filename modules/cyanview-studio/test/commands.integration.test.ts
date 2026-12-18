@@ -364,13 +364,24 @@ describe('the lists kept in memory', () => {
   })
   const setup = () => {
     let time = 0
+    let release = () => {}
     const catalog = vi.fn<CyanViewStudioConnectionManagerContract['catalog']>(() =>
       Promise.resolve(project()),
     )
     const nodes = vi.fn<CyanViewStudioConnectionManagerContract['nodes']>(() =>
       Promise.resolve([node(1, 'Grade')]),
     )
-    const lists = cyanViewStudioChoiceLists({ catalog, nodes }, 1_000, () => time)
+    // The wait for Studio ends only when a test says so: `slow()` stands for 50 ms passing.
+    const lists = cyanViewStudioChoiceLists(
+      { catalog, nodes },
+      {
+        now: () => time,
+        wait: () =>
+          new Promise<void>((resolve) => {
+            release = resolve
+          }),
+      },
+    )
     return {
       catalog,
       nodes,
@@ -380,28 +391,50 @@ describe('the lists kept in memory', () => {
       later: (ms: number) => {
         time += ms
       },
+      slow: () => {
+        release()
+      },
     }
   }
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+  const pending = <TValue>() => {
+    let resolve!: (value: TValue) => void
+    const promise = new Promise<TValue>((done) => {
+      resolve = done
+    })
+    return { promise, resolve }
+  }
 
-  it('answers at once with the last list, and reads Studio again behind it once it is old', async () => {
+  it('reads Studio each time a list opens, and once for a burst of typing', async () => {
     const { catalog, list, later } = setup()
     expect(await list('power-grades')).toEqual([{ id: 'SLOG3', label: 'SLOG3' }])
-    later(999)
+    later(249)
     await list('power-grades')
     await list('feeds')
     expect(catalog).toHaveBeenCalledOnce()
 
-    // Old now: the list answers with what it had, and Studio is read behind it, once.
+    // A Power Grade saved in Studio is in the very next list opened, with nothing old first.
     catalog.mockResolvedValue(project({ powerGrades: [{ id: 71, name: 'Rec709' }] }))
     later(1)
-    expect(await Promise.all([list('power-grades'), list('power-grades')])).toEqual([
-      [{ id: 'SLOG3', label: 'SLOG3' }],
-      [{ id: 'SLOG3', label: 'SLOG3' }],
-    ])
+    expect(await list('power-grades')).toEqual([{ id: 'Rec709', label: 'Rec709' }])
     expect(catalog).toHaveBeenCalledTimes(2)
+  })
+
+  it('opens with the last list when Studio is slow, and has the new one next time', async () => {
+    const { catalog, list, later, slow } = setup()
+    await list('power-grades')
+    const answer = pending<CyanViewStudioCatalog>()
+    catalog.mockReturnValueOnce(answer.promise)
+    later(250)
+    const opened = list('power-grades')
+    slow()
+    expect(await opened).toEqual([{ id: 'SLOG3', label: 'SLOG3' }])
+
+    // The read went on, and an open list asked again shows what it brought.
+    answer.resolve(project({ powerGrades: [{ id: 71, name: 'Rec709' }] }))
     await settle()
     expect(await list('power-grades')).toEqual([{ id: 'Rec709', label: 'Rec709' }])
+    expect(catalog).toHaveBeenCalledTimes(2)
   })
 
   it('keeps the last list when Studio does not answer, and says why only with none', async () => {
@@ -413,8 +446,7 @@ describe('the lists kept in memory', () => {
     catalog.mockRejectedValue(new CyanViewStudioConnectionError('cyanview_unavailable', 'x'))
     later(5_000)
     expect(await list('feeds')).toHaveLength(2)
-    await settle()
-    // Each later look tries Studio again, one read at a time, and still opens at once.
+    later(250)
     expect(await list('feeds')).toHaveLength(2)
     expect(catalog).toHaveBeenCalledTimes(4)
   })
@@ -434,7 +466,7 @@ describe('the lists kept in memory', () => {
     expect(nodes.mock.calls.at(-1)).toEqual(['c', 'camera:other'])
   })
 
-  it('warms every list, and reads them all again after a change', async () => {
+  it('warms every list, and reads it fresh after a change', async () => {
     const { catalog, nodes, lists, list } = setup()
     await lists.warm('c')
     expect(catalog).toHaveBeenCalledOnce()
@@ -447,13 +479,9 @@ describe('the lists kept in memory', () => {
     expect(catalog).toHaveBeenCalledOnce()
     expect(nodes).toHaveBeenCalledTimes(2)
 
-    // A Power Grade renamed the nodes: the list opens as it was and is read again behind it.
+    // A Power Grade renamed the nodes: the next list opened already has the new names.
     nodes.mockResolvedValue([node(1, 'Primaries')])
     lists.stale()
-    expect(await list('nodes', { 'module.feed': '2' })).toEqual([
-      { id: 'Grade', label: '1 — Grade' },
-    ])
-    await settle()
     expect(await list('nodes', { 'module.feed': '2' })).toEqual([
       { id: 'Primaries', label: '1 — Primaries' },
     ])
