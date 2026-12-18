@@ -56,12 +56,16 @@ export interface CyanViewStudioFeed {
   readonly number: number
   readonly name: string
   readonly cameraId: string | null
+  /** The name of the Power Grade last applied to the feed, when Studio says. */
+  readonly powerGrade?: string | null
 }
 
 export interface CyanViewStudioCatalog {
   readonly studioOpen: boolean
   /** The number in the list of the feed open in Studio, or null when none is. */
   readonly selectedFeed: number | null
+  /** Whether Studio's Tangent and MIDI panels are locked, when Studio says. */
+  readonly panelsLocked?: boolean | null
   readonly feeds: readonly CyanViewStudioFeed[]
   readonly powerGrades: readonly Readonly<{ id: number; name: string }>[]
   readonly fxPresets: readonly Readonly<{ number: number; name: string }>[]
@@ -72,6 +76,8 @@ export interface CyanViewStudioNode {
   readonly number: number
   readonly name: string
   readonly enabled: boolean
+  /** Whether it is the node selected in Studio. */
+  readonly selected?: boolean
 }
 
 export interface CyanViewStudioFade {
@@ -227,11 +233,13 @@ export class CyanViewStudioHttpClient implements CyanViewStudioHttpClientContrac
       return Object.freeze({
         studioOpen: state.studio_open ?? true,
         selectedFeed: state.selected_feed ?? null,
+        panelsLocked: state.panels_locked ?? null,
         feeds: (state.feeds ?? []).map((feed) => ({
           id: feed.id,
           number: feed.number,
           name: feed.name ?? '',
           cameraId: feed.camera_id ?? null,
+          powerGrade: feed.power_grade ?? null,
         })),
         powerGrades: state.power_grades ?? [],
         fxPresets: state.fx_presets ?? [],
@@ -246,6 +254,7 @@ export class CyanViewStudioHttpClient implements CyanViewStudioHttpClientContrac
         number: node.number,
         name: node.name,
         enabled: node.enabled,
+        selected: node.selected ?? false,
       })),
     )
   }
@@ -528,6 +537,7 @@ function parseOpenApiContract(document: unknown): CyanViewStudioProbeResult {
 const StateSchema = z.object({
   studio_open: z.boolean().optional(),
   selected_feed: z.int().nullish(),
+  panels_locked: z.boolean().nullish(),
   feeds: z
     .array(
       z.object({
@@ -535,6 +545,7 @@ const StateSchema = z.object({
         number: z.int(),
         name: z.string().nullish(),
         camera_id: z.string().nullish(),
+        power_grade: z.string().nullish(),
       }),
     )
     .optional(),
@@ -544,7 +555,13 @@ const StateSchema = z.object({
 
 const NodesSchema = z.object({
   nodes: z.array(
-    z.object({ id: z.string(), number: z.int(), name: z.string(), enabled: z.boolean() }),
+    z.object({
+      id: z.string(),
+      number: z.int(),
+      name: z.string(),
+      enabled: z.boolean(),
+      selected: z.boolean().optional(),
+    }),
   ),
 })
 

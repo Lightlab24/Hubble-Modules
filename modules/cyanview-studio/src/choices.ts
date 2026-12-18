@@ -154,7 +154,7 @@ export function cyanViewStudioChoiceLists(
 }
 
 /** A feed reference as its `id:`, when the project knows the feed. Otherwise as written. */
-function feedId(catalog: CyanViewStudioCatalog | null, reference: string): string {
+export function feedId(catalog: CyanViewStudioCatalog | null, reference: string): string {
   const text = reference.trim()
   if (text.startsWith('id:')) return `id:${text.slice(3).trim()}`
   const feed = /^[0-9]+$/u.test(text)

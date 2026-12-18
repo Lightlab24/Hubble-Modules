@@ -145,6 +145,16 @@ export async function startFakeStudio(
         return
       }
       if (path === '/api/control/feed' && method === 'POST') {
+        const number = url.searchParams.get('feed_number')
+        const camera = url.searchParams.get('camera_id')
+        const opened = studio.feeds.find((feed) =>
+          number !== null ? feed.number === Number(number) : feed.camera_id === camera,
+        )
+        if (!opened) {
+          refuse(404, 'not_found', 'No such feed')
+          return
+        }
+        studio.selectedFeed = opened.number
         send(200, { status: 'ok' })
       } else if (path === '/api/v1/state' && method === 'GET') {
         send(200, {

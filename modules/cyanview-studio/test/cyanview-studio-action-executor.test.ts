@@ -234,6 +234,7 @@ function manager(
       }),
     ),
     nodes: vi.fn(() => Promise.resolve([])),
+    fade: vi.fn(() => Promise.resolve({ enabled: true, durationMs: 1000, steps: 29 })),
     snapshots: vi.fn(() => []),
     subscribe: vi.fn(() => () => undefined),
     stop: vi.fn(),

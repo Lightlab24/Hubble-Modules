@@ -9,6 +9,7 @@ import {
   createCyanViewStudioHttpClient,
   type CyanViewStudioCatalog,
   type CyanViewStudioCommand,
+  type CyanViewStudioFade,
   type CyanViewStudioHttpClientContract,
   type CyanViewStudioNode,
 } from './cyanview-studio-http-client.js'
@@ -98,6 +99,7 @@ export interface CyanViewStudioConnectionManagerContract {
   /** Reads for choice lists. They send no command and leave the connection's state alone. */
   catalog(connectionId: string): Promise<CyanViewStudioCatalog>
   nodes(connectionId: string, feed: string): Promise<readonly CyanViewStudioNode[]>
+  fade(connectionId: string): Promise<CyanViewStudioFade>
   snapshots(): readonly ManagedCyanViewStudioConnectionSnapshot[]
   subscribe(listener: CyanViewStudioConnectionManagerListener): () => void
   stop(): void
@@ -315,6 +317,10 @@ export class CyanViewStudioConnectionManager implements CyanViewStudioConnection
 
   nodes(connectionId: string, feed: string): Promise<readonly CyanViewStudioNode[]> {
     return this.read(connectionId, (client) => client.nodes(feed))
+  }
+
+  fade(connectionId: string): Promise<CyanViewStudioFade> {
+    return this.read(connectionId, (client) => client.fade())
   }
 
   /** One command, in turn with the connection's other commands. */
