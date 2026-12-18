@@ -21,7 +21,9 @@ Every action is a choice in the Action cell of the module's Button Matrix lane.
 | Lock or unlock panels | State                                 | `PUT /api/v1/panel-lock`, or its `/toggle` |
 
 - **Feed** is the feed's number in Studio's list, `id:` and a feed id (`id:42`), or `camera:`
-  and a camera ID (`camera:cam1`). **Power Grade**, **FX Preset** and **Node** take a name or a
+  and a camera ID (`camera:cam1`). Leave it empty for the feed open in Studio when the key is
+  pressed: the module reads which one that is (`GET /api/v1/state`) and sends the command to it
+  by its id, about 3 ms more per press. The Node list then shows that feed's nodes. **Power Grade**, **FX Preset** and **Node** take a name or a
   number, and a node also takes `id:` and its id. Studio decides what a text names. Use node
   names on buttons: a Power Grade replaces the nodes and their ids.
 - The Feed, Power Grade, FX Preset and Node cells list what the open Studio project holds. The

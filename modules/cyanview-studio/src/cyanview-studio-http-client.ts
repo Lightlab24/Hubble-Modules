@@ -60,6 +60,8 @@ export interface CyanViewStudioFeed {
 
 export interface CyanViewStudioCatalog {
   readonly studioOpen: boolean
+  /** The number in the list of the feed open in Studio, or null when none is. */
+  readonly selectedFeed: number | null
   readonly feeds: readonly CyanViewStudioFeed[]
   readonly powerGrades: readonly Readonly<{ id: number; name: string }>[]
   readonly fxPresets: readonly Readonly<{ number: number; name: string }>[]
@@ -224,6 +226,7 @@ export class CyanViewStudioHttpClient implements CyanViewStudioHttpClientContrac
       const state = parsed(StateSchema, document)
       return Object.freeze({
         studioOpen: state.studio_open ?? true,
+        selectedFeed: state.selected_feed ?? null,
         feeds: (state.feeds ?? []).map((feed) => ({
           id: feed.id,
           number: feed.number,
@@ -524,6 +527,7 @@ function parseOpenApiContract(document: unknown): CyanViewStudioProbeResult {
 
 const StateSchema = z.object({
   studio_open: z.boolean().optional(),
+  selected_feed: z.int().nullish(),
   feeds: z
     .array(
       z.object({

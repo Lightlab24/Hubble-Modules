@@ -181,6 +181,50 @@ it('toggles a node, the fade and the panel lock from what Studio holds', async (
   }
 })
 
+it('sends a row with no Feed to the feed open in Studio when the key is pressed', async () => {
+  const { studio, instance } = await start()
+  const [first, second] = studio.feeds as [FakeStudio['feeds'][0], FakeStudio['feeds'][0]]
+
+  expect(
+    await press(instance, { actionType: 'apply-power-grade', 'module.powerGrade': 'Rec709' }),
+  ).toMatchObject({ status: 'success' })
+  studio.selectedFeed = 2
+  expect(
+    await press(instance, {
+      actionType: 'set-node-state',
+      'module.feed': '',
+      'module.node': 'Grade',
+      'module.state': 'off',
+    }),
+  ).toMatchObject({ status: 'success' })
+  expect(
+    await press(instance, { actionType: 'select-node', 'module.node': 'ODT' }),
+  ).toMatchObject({ status: 'success' })
+  expect(
+    await press(instance, { actionType: 'apply-fx-preset', 'module.fxPreset': 'Soft' }),
+  ).toMatchObject({ status: 'success' })
+
+  expect(first.power_grade).toBe('Rec709')
+  expect(second.nodes.find((node) => node.name === 'Grade')?.enabled).toBe(false)
+  expect(second.nodes.find((node) => node.selected)?.name).toBe('ODT')
+  expect(second.fx_preset).toBe('Soft')
+  expect(studio.commands.map(({ method, path }) => `${method} ${path}`)).toEqual([
+    'PUT /api/v1/feeds/id%3A152/power-grade',
+    'PUT /api/v1/feeds/id%3A153/nodes/Grade',
+    'PUT /api/v1/feeds/id%3A153/selected-node',
+    'PUT /api/v1/feeds/id%3A153/fx-preset',
+  ])
+
+  studio.selectedFeed = null
+  expect(
+    await press(instance, { actionType: 'select-node', 'module.node': 'Grade' }),
+  ).toMatchObject({
+    status: 'failure',
+    message: 'No feed is open in CyanView Studio. Open one in Studio, or enter Feed.',
+  })
+  expect(studio.commands).toHaveLength(4)
+})
+
 it('fails a press with the reason and sends nothing more', async () => {
   const { studio, instance } = await start()
 
@@ -228,8 +272,8 @@ it('fails a press with the reason and sends nothing more', async () => {
   // A row missing a cell, or with nothing to change, never reaches Studio.
   const sent = studio.commands.length
   expect(
-    await press(instance, { actionType: 'apply-power-grade', 'module.powerGrade': 'SLOG3' }),
-  ).toMatchObject({ status: 'failure', message: 'Enter Feed for this action' })
+    await press(instance, { actionType: 'apply-power-grade', 'module.feed': '1' }),
+  ).toMatchObject({ status: 'failure', message: 'Enter Power Grade for this action' })
   expect(
     await press(instance, { actionType: 'set-lut-fade', 'module.state': 'keep' }),
   ).toMatchObject({
@@ -264,6 +308,8 @@ it('lists feeds, Power Grades, FX presets and a feed’s nodes without sending a
     return page.choices
   }
 
+  studio.selectedFeed = 2
+  studio.feeds[1]!.nodes.pop()
   expect(await list('feeds')).toEqual([
     { id: '1', label: '1 — Feed 1' },
     { id: '2', label: '2 — Feed 2' },
@@ -278,14 +324,19 @@ it('lists feeds, Power Grades, FX presets and a feed’s nodes without sending a
     { id: 'Grade', label: '2 — Grade' },
     { id: 'ODT', label: '3 — ODT' },
   ])
-  await expect(list('nodes')).rejects.toThrow('Enter Feed first')
+  // With no Feed, the list is the nodes of the feed open in Studio.
+  expect(await list('nodes')).toEqual([
+    { id: 'SLOG 3', label: '1 — SLOG 3' },
+    { id: 'Grade', label: '2 — Grade' },
+  ])
+  expect(studio.requests.at(-1)).toBe('GET /api/v1/feeds/id%3A153/nodes')
   expect(studio.commands).toEqual([])
 
   // Typing in a cell asks again for every key: those are one read of Studio, not one each.
+  const before = studio.requests.length
   for (const search of ['f', 'fe', 'fee']) await list('feeds', {}, search)
   await list('nodes', { 'module.feed': 'camera:cam1' }, 'gr')
-  expect(studio.requests.filter((request) => request === 'GET /api/v1/state')).toHaveLength(1)
-  expect(studio.requests.filter((request) => request.endsWith('/nodes'))).toHaveLength(1)
+  expect(studio.requests.slice(before)).toEqual([])
 
   await studio.close()
   await expect(list('nodes', { 'module.feed': '2' })).rejects.toThrow(
@@ -300,6 +351,7 @@ it('reads a list again once it is older than a moment, and after a failed read',
     .mockRejectedValueOnce(new CyanViewStudioConnectionError('cyanview_unavailable', 'private'))
     .mockResolvedValue({
       studioOpen: true,
+      selectedFeed: null,
       feeds: [],
       powerGrades: [
         { id: 1, name: 'Look' },

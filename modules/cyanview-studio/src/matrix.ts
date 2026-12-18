@@ -114,12 +114,13 @@ export const matrix = ModuleMatrixSchema.parse({
     {
       fill: "series",
       id: "module.feed",
-      // A feed as Studio takes it: its number in the list, id:42, or camera:cam1.
+      // A feed as Studio takes it: its number in the list, id:42, or camera:cam1. Empty is the
+      // feed open in Studio when the key is pressed.
       label: "Feed",
       type: "text",
       default: "",
       formula: true,
-      required: true,
+      required: false,
       width: 150,
       choiceProvider: "feeds",
       emptyMessage:
@@ -267,7 +268,7 @@ export function matrixAction(fields: ModuleValues): {
       return {
         id,
         fields: {
-          feed: entered(values, "module.feed", "Feed"),
+          feed: optionalFeed(values),
           powerGrade: entered(values, "module.powerGrade", "Power Grade"),
         },
       };
@@ -275,7 +276,7 @@ export function matrixAction(fields: ModuleValues): {
       return {
         id,
         fields: {
-          feed: entered(values, "module.feed", "Feed"),
+          feed: optionalFeed(values),
           preset: entered(values, "module.fxPreset", "FX Preset"),
         },
       };
@@ -283,7 +284,7 @@ export function matrixAction(fields: ModuleValues): {
       return {
         id,
         fields: {
-          feed: entered(values, "module.feed", "Feed"),
+          feed: optionalFeed(values),
           node: entered(values, "module.node", "Node"),
           state: state(values, ["on", "off", "toggle"]),
         },
@@ -292,13 +293,22 @@ export function matrixAction(fields: ModuleValues): {
       return {
         id,
         fields: {
-          feed: entered(values, "module.feed", "Feed"),
+          feed: optionalFeed(values),
           node: entered(values, "module.node", "Node"),
         },
       };
     case "set-panel-lock":
       return { id, fields: { state: state(values, ["on", "off", "toggle"]) } };
   }
+}
+
+/** The Feed cell, or null when it is empty: the feed open in Studio when the key is pressed. */
+function optionalFeed(values: Readonly<Record<string, unknown>>): string | number | null {
+  const value = values["module.feed"];
+  if (value === null || value === undefined) return null;
+  if (typeof value === "string" && value.trim() === "") return null;
+  if (typeof value === "number" || typeof value === "string") return value;
+  throw new Error("Feed must be a feed number, id:42 or camera:cam1");
 }
 
 /** A cell the command cannot run without. Its heading names it in the failure. */

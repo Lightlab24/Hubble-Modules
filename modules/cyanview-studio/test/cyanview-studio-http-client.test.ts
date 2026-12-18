@@ -668,6 +668,7 @@ describe('CyanViewStudioHttpClient commands', () => {
     })
     await expect(createClient(state).catalog()).resolves.toEqual({
       studioOpen: false,
+      selectedFeed: 1,
       feeds: [{ id: 152, number: 1, name: 'Feed 1', cameraId: null }],
       powerGrades: [{ id: 70, name: 'SLOG3' }],
       fxPresets: [],

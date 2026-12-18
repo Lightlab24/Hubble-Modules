@@ -1,6 +1,7 @@
 import type { ModuleChoice } from '@hubble/module-sdk'
 import {
   CyanViewStudioConnectionError,
+  resolveCyanViewStudioFeed,
   type CyanViewStudioConnectionManagerContract,
 } from './cyanview-studio-connection-manager.js'
 
@@ -16,11 +17,15 @@ export async function cyanViewStudioChoices(
 ): Promise<readonly ModuleChoice[]> {
   try {
     if (provider === 'nodes') {
+      // The nodes of the feed the row names, or with none named, of the feed open in Studio.
       const feed = draft['module.feed']
       const reference =
         typeof feed === 'number' ? String(feed) : typeof feed === 'string' ? feed.trim() : ''
-      if (reference === '') throw new Error("Enter Feed first. This list shows that feed's nodes.")
-      return named(await manager.nodes(connectionId, reference))
+      const target = await resolveCyanViewStudioFeed(
+        () => manager.catalog(connectionId),
+        reference === '' ? null : reference,
+      )
+      return named(await manager.nodes(connectionId, target))
     }
     const catalog = await manager.catalog(connectionId)
     if (provider === 'feeds')

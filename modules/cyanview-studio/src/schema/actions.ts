@@ -70,6 +70,15 @@ export const CyanViewStudioReferenceSchema = z
     'CyanView Studio names and numbers must be one line of 1..255 characters',
   )
 
+/** A feed, or null for the feed open in Studio when the command is sent. An empty cell is null. */
+export const CyanViewStudioFeedSchema = z.preprocess(
+  (value) =>
+    value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
+      ? null
+      : value,
+  CyanViewStudioReferenceSchema.nullable(),
+)
+
 export const CyanViewStudioSwitchSchema = z.enum(['on', 'off', 'toggle'])
 
 const commandAction = <Type extends string, Shape extends z.ZodRawShape>(
@@ -100,13 +109,13 @@ export const CyanViewStudioSetLutFadeActionDefinitionSchema = commandAction(
 
 export const CyanViewStudioApplyPowerGradeActionDefinitionSchema = commandAction(
   'cyanview-studio.apply-power-grade',
-  { feed: CyanViewStudioReferenceSchema, powerGrade: CyanViewStudioReferenceSchema },
+  { feed: CyanViewStudioFeedSchema, powerGrade: CyanViewStudioReferenceSchema },
 )
 
 export const CyanViewStudioSetNodeStateActionDefinitionSchema = commandAction(
   'cyanview-studio.set-node-state',
   {
-    feed: CyanViewStudioReferenceSchema,
+    feed: CyanViewStudioFeedSchema,
     node: CyanViewStudioReferenceSchema,
     state: CyanViewStudioSwitchSchema,
   },
@@ -114,12 +123,12 @@ export const CyanViewStudioSetNodeStateActionDefinitionSchema = commandAction(
 
 export const CyanViewStudioSelectNodeActionDefinitionSchema = commandAction(
   'cyanview-studio.select-node',
-  { feed: CyanViewStudioReferenceSchema, node: CyanViewStudioReferenceSchema },
+  { feed: CyanViewStudioFeedSchema, node: CyanViewStudioReferenceSchema },
 )
 
 export const CyanViewStudioApplyFxPresetActionDefinitionSchema = commandAction(
   'cyanview-studio.apply-fx-preset',
-  { feed: CyanViewStudioReferenceSchema, preset: CyanViewStudioReferenceSchema },
+  { feed: CyanViewStudioFeedSchema, preset: CyanViewStudioReferenceSchema },
 )
 
 export const CyanViewStudioSetPanelLockActionDefinitionSchema = commandAction(

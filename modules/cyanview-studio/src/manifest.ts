@@ -121,9 +121,10 @@ export default defineModuleManifest({
           id: 'feed',
           label: 'Feed',
           type: 'text',
-          required: true,
+          required: false,
           default: '',
-          description: 'The feed number in Studio, id: and a feed id, or camera: and a camera ID.',
+          description:
+            'The feed number in Studio, id: and a feed id, or camera: and a camera ID. Leave empty for the feed open in Studio.',
         },
         {
           id: 'powerGrade',
@@ -147,9 +148,10 @@ export default defineModuleManifest({
           id: 'feed',
           label: 'Feed',
           type: 'text',
-          required: true,
+          required: false,
           default: '',
-          description: 'The feed number in Studio, id: and a feed id, or camera: and a camera ID.',
+          description:
+            'The feed number in Studio, id: and a feed id, or camera: and a camera ID. Leave empty for the feed open in Studio.',
         },
         {
           id: 'preset',
@@ -173,9 +175,10 @@ export default defineModuleManifest({
           id: 'feed',
           label: 'Feed',
           type: 'text',
-          required: true,
+          required: false,
           default: '',
-          description: 'The feed number in Studio, id: and a feed id, or camera: and a camera ID.',
+          description:
+            'The feed number in Studio, id: and a feed id, or camera: and a camera ID. Leave empty for the feed open in Studio.',
         },
         {
           id: 'node',
@@ -211,9 +214,10 @@ export default defineModuleManifest({
           id: 'feed',
           label: 'Feed',
           type: 'text',
-          required: true,
+          required: false,
           default: '',
-          description: 'The feed number in Studio, id: and a feed id, or camera: and a camera ID.',
+          description:
+            'The feed number in Studio, id: and a feed id, or camera: and a camera ID. Leave empty for the feed open in Studio.',
         },
         {
           id: 'node',

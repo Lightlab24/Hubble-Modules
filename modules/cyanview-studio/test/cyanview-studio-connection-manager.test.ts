@@ -11,6 +11,7 @@ import {
 import {
   CYANVIEW_STUDIO_COMMAND_OPERATIONS,
   CyanViewStudioHttpClientError,
+  type CyanViewStudioCatalog,
   type CyanViewStudioCommand,
   type CyanViewStudioFadeChange,
   type CyanViewStudioHttpClientContract,
@@ -470,6 +471,58 @@ describe('CyanViewStudioConnectionManager', () => {
     manager.stop()
   })
 
+  it('sends a command with no feed to the feed open in Studio, by its id', async () => {
+    const client = new FakeClient()
+    const manager = new CyanViewStudioConnectionManager({ createClient: () => client })
+    manager.reconcile([connection()])
+    await flush()
+
+    await manager.applyPowerGrade(CONNECTION_ID, null, 'SLOG3')
+    await manager.applyFxPreset(CONNECTION_ID, null, 'Soft')
+    await manager.selectNode(CONNECTION_ID, null, 'Grade')
+    await manager.setNodeState(CONNECTION_ID, null, 'ODT', 'toggle')
+    await manager.selectNode(CONNECTION_ID, '1', 'Grade')
+    expect(client.applyPowerGrade.mock.calls).toEqual([['id:153', 'SLOG3']])
+    expect(client.applyFxPreset.mock.calls).toEqual([['id:153', 'Soft']])
+    expect(client.selectNode.mock.calls).toEqual([
+      ['id:153', 'Grade'],
+      ['1', 'Grade'],
+    ])
+    expect(client.nodes.mock.calls).toEqual([['id:153']])
+    expect(client.setNodeEnabled.mock.calls).toEqual([['id:153', 'ODT', true]])
+    // One read of the open feed per press, none for a row that names its feed.
+    expect(client.catalog).toHaveBeenCalledTimes(4)
+
+    client.catalog.mockResolvedValueOnce({
+      studioOpen: true,
+      selectedFeed: null,
+      feeds: [],
+      powerGrades: [],
+      fxPresets: [],
+    })
+    await expect(manager.selectNode(CONNECTION_ID, null, 'Grade')).rejects.toMatchObject({
+      code: 'cyanview_not_found',
+      message: 'No feed is open in CyanView Studio. Open one in Studio, or enter Feed.',
+    })
+    client.catalog.mockResolvedValueOnce({
+      studioOpen: false,
+      selectedFeed: 1,
+      feeds: [{ id: 152, number: 1, name: 'Feed 1', cameraId: null }],
+      powerGrades: [],
+      fxPresets: [],
+    })
+    await expect(manager.applyPowerGrade(CONNECTION_ID, null, 'SLOG3')).rejects.toMatchObject({
+      code: 'cyanview_studio_closed',
+    })
+    client.catalog.mockRejectedValueOnce(new CyanViewStudioHttpClientError('timeout', 'private'))
+    await expect(manager.applyPowerGrade(CONNECTION_ID, null, 'SLOG3')).rejects.toMatchObject({
+      code: 'cyanview_timeout',
+    })
+    expect(client.selectNode).toHaveBeenCalledTimes(2)
+    expect(client.applyPowerGrade).toHaveBeenCalledOnce()
+    manager.stop()
+  })
+
   it('sends nothing to a Studio whose API does not list the command', async () => {
     const client = new FakeClient()
     client.probe.mockResolvedValueOnce({
@@ -531,7 +584,16 @@ class FakeClient implements CyanViewStudioHttpClientContract {
     }),
   )
   readonly catalog = vi.fn(() =>
-    Promise.resolve({ studioOpen: true, feeds: [], powerGrades: [], fxPresets: [] }),
+    Promise.resolve<CyanViewStudioCatalog>({
+      studioOpen: true,
+      selectedFeed: 2,
+      feeds: [
+        { id: 152, number: 1, name: 'Feed 1', cameraId: 'cam1' },
+        { id: 153, number: 2, name: 'Feed 2', cameraId: null },
+      ],
+      powerGrades: [],
+      fxPresets: [],
+    }),
   )
   readonly nodes = vi.fn<(feed: string) => Promise<readonly CyanViewStudioNode[]>>(() =>
     Promise.resolve([

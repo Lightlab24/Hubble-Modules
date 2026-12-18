@@ -25,6 +25,8 @@ export interface FakeStudio {
   /** Every request, in order, as `METHOD /path`. */
   readonly requests: string[]
   studioOpen: boolean
+  /** The number of the feed open in Studio, or null for none. */
+  selectedFeed: number | null
   panelsLocked: boolean
   fade: { enabled: boolean; duration_ms: number; steps: number }
   readonly feeds: {
@@ -69,6 +71,7 @@ export async function startFakeStudio(
     commands: [],
     requests: [],
     studioOpen: true,
+    selectedFeed: 1,
     panelsLocked: false,
     fade: { enabled: true, duration_ms: 1000, steps: 29 },
     feeds: [
@@ -133,7 +136,7 @@ export async function startFakeStudio(
         send(200, {
           studio_open: studio.studioOpen,
           panels_locked: studio.panelsLocked,
-          selected_feed: 1,
+          selected_feed: studio.selectedFeed,
           feeds: studio.feeds.map(({ nodes: _nodes, fx_preset: _preset, ...feed }) => feed),
           power_grades: POWER_GRADES,
           fx_presets: FX_PRESETS,

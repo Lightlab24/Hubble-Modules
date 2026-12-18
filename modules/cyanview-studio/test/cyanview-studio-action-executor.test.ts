@@ -151,7 +151,7 @@ describe('CyanViewStudioActionExecutor commands', () => {
       { type: 'cyanview-studio.apply-power-grade', feed: 1, powerGrade: ' SLOG3 ' },
       { type: 'cyanview-studio.set-node-state', feed: 'id:42', node: 'Grade', state: 'toggle' },
       { type: 'cyanview-studio.select-node', feed: 'camera:cam1', node: 2 },
-      { type: 'cyanview-studio.apply-fx-preset', feed: '2', preset: 'Soft' },
+      { type: 'cyanview-studio.apply-fx-preset', feed: '  ', preset: 'Soft' },
       { type: 'cyanview-studio.set-panel-lock', state: 'off' },
     ])
       await expect(
@@ -165,7 +165,8 @@ describe('CyanViewStudioActionExecutor commands', () => {
     expect(connections.applyPowerGrade).toHaveBeenCalledWith(id, '1', 'SLOG3')
     expect(connections.setNodeState).toHaveBeenCalledWith(id, 'id:42', 'Grade', 'toggle')
     expect(connections.selectNode).toHaveBeenCalledWith(id, 'camera:cam1', '2')
-    expect(connections.applyFxPreset).toHaveBeenCalledWith(id, '2', 'Soft')
+    // An empty Feed is the feed open in Studio, which the connection looks up when it sends.
+    expect(connections.applyFxPreset).toHaveBeenCalledWith(id, null, 'Soft')
     expect(connections.setPanelLock).toHaveBeenCalledWith(id, 'off')
   })
 
@@ -224,7 +225,13 @@ function manager(
     applyFxPreset: vi.fn(() => Promise.resolve()),
     setPanelLock: vi.fn(() => Promise.resolve()),
     catalog: vi.fn(() =>
-      Promise.resolve({ studioOpen: true, feeds: [], powerGrades: [], fxPresets: [] }),
+      Promise.resolve({
+        studioOpen: true,
+        selectedFeed: null,
+        feeds: [],
+        powerGrades: [],
+        fxPresets: [],
+      }),
     ),
     nodes: vi.fn(() => Promise.resolve([])),
     snapshots: vi.fn(() => []),

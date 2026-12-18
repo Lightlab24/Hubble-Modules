@@ -30,6 +30,9 @@ export type CyanViewStudioConnectionErrorCode =
   | 'cyanview_not_saved'
   | 'cyanview_command_unsupported'
 
+/** A feed as Studio takes it, or null for the feed open in Studio when the command is sent. */
+export type CyanViewStudioFeedReference = string | null
+
 /** On, off, or the opposite of what Studio holds now. */
 export type CyanViewStudioSwitch = 'on' | 'off' | 'toggle'
 
@@ -74,15 +77,23 @@ export interface CyanViewStudioConnectionManagerContract {
   selectFeedByFeedId(connectionId: string, feedId: number): Promise<void>
   selectFeedByNumber(connectionId: string, feedNumber: number): Promise<void>
   setLutFade(connectionId: string, request: CyanViewStudioFadeRequest): Promise<void>
-  applyPowerGrade(connectionId: string, feed: string, powerGrade: string): Promise<void>
+  applyPowerGrade(
+    connectionId: string,
+    feed: CyanViewStudioFeedReference,
+    powerGrade: string,
+  ): Promise<void>
   setNodeState(
     connectionId: string,
-    feed: string,
+    feed: CyanViewStudioFeedReference,
     node: string,
     state: CyanViewStudioSwitch,
   ): Promise<void>
-  selectNode(connectionId: string, feed: string, node: string): Promise<void>
-  applyFxPreset(connectionId: string, feed: string, preset: string): Promise<void>
+  selectNode(connectionId: string, feed: CyanViewStudioFeedReference, node: string): Promise<void>
+  applyFxPreset(
+    connectionId: string,
+    feed: CyanViewStudioFeedReference,
+    preset: string,
+  ): Promise<void>
   setPanelLock(connectionId: string, state: CyanViewStudioSwitch): Promise<void>
   /** Reads for choice lists. They send no command and leave the connection's state alone. */
   catalog(connectionId: string): Promise<CyanViewStudioCatalog>
@@ -237,42 +248,59 @@ export class CyanViewStudioConnectionManager implements CyanViewStudioConnection
     })
   }
 
-  applyPowerGrade(connectionId: string, feed: string, powerGrade: string): Promise<void> {
-    return this.command(connectionId, 'power-grade', (client) =>
-      client.applyPowerGrade(feed, powerGrade),
-    )
+  applyPowerGrade(
+    connectionId: string,
+    feed: CyanViewStudioFeedReference,
+    powerGrade: string,
+  ): Promise<void> {
+    return this.command(connectionId, 'power-grade', async (client) => {
+      await client.applyPowerGrade(await feedFor(client, feed), powerGrade)
+    })
   }
 
   setNodeState(
     connectionId: string,
-    feed: string,
+    feed: CyanViewStudioFeedReference,
     node: string,
     state: CyanViewStudioSwitch,
   ): Promise<void> {
     return this.command(connectionId, 'node-state', async (client) => {
+      const target = await feedFor(client, feed)
       if (state !== 'toggle') {
-        await client.setNodeEnabled(feed, node, state === 'on')
+        await client.setNodeEnabled(target, node, state === 'on')
         return
       }
       // Studio has no toggle for a node, so read the node and send the opposite.
-      const current = findCyanViewStudioNode(await client.nodes(feed), node)
+      const current = findCyanViewStudioNode(await client.nodes(target), node)
       if (current === undefined)
         throw connectionError(
           'cyanview_not_found',
-          `CyanView Studio has no node "${node.trim()}" on feed ${feed.trim()}`,
+          `CyanView Studio has no node "${node.trim()}" on ${
+            feed === null ? 'the active feed' : `feed ${feed.trim()}`
+          }`,
         )
-      await client.setNodeEnabled(feed, node, !current.enabled)
+      await client.setNodeEnabled(target, node, !current.enabled)
     })
   }
 
-  selectNode(connectionId: string, feed: string, node: string): Promise<void> {
-    return this.command(connectionId, 'select-node', (client) => client.selectNode(feed, node))
+  selectNode(
+    connectionId: string,
+    feed: CyanViewStudioFeedReference,
+    node: string,
+  ): Promise<void> {
+    return this.command(connectionId, 'select-node', async (client) => {
+      await client.selectNode(await feedFor(client, feed), node)
+    })
   }
 
-  applyFxPreset(connectionId: string, feed: string, preset: string): Promise<void> {
-    return this.command(connectionId, 'fx-preset', (client) =>
-      client.applyFxPreset(feed, preset),
-    )
+  applyFxPreset(
+    connectionId: string,
+    feed: CyanViewStudioFeedReference,
+    preset: string,
+  ): Promise<void> {
+    return this.command(connectionId, 'fx-preset', async (client) => {
+      await client.applyFxPreset(await feedFor(client, feed), preset)
+    })
   }
 
   setPanelLock(connectionId: string, state: CyanViewStudioSwitch): Promise<void> {
@@ -595,6 +623,34 @@ function mapCommandError(error: unknown): CyanViewStudioConnectionError {
   )
     return connectionError(mapped.code, `CyanView Studio: ${detail}`)
   return mapped
+}
+
+/**
+ * The feed a command goes to: the one the row names, or with none named, the feed open in Studio
+ * now. That one is sent as `id:` and its id, which stays the same if the list is reordered between
+ * the read and the command.
+ */
+export async function resolveCyanViewStudioFeed(
+  readCatalog: () => Promise<CyanViewStudioCatalog>,
+  feed: CyanViewStudioFeedReference,
+): Promise<string> {
+  if (feed !== null && feed.trim() !== '') return feed
+  const catalog = await readCatalog()
+  if (!catalog.studioOpen) throw connectionError('cyanview_studio_closed')
+  const active = catalog.feeds.find((item) => item.number === catalog.selectedFeed)
+  if (active === undefined)
+    throw connectionError(
+      'cyanview_not_found',
+      'No feed is open in CyanView Studio. Open one in Studio, or enter Feed.',
+    )
+  return `id:${String(active.id)}`
+}
+
+function feedFor(
+  client: CyanViewStudioHttpClientContract,
+  feed: CyanViewStudioFeedReference,
+): Promise<string> {
+  return resolveCyanViewStudioFeed(() => client.catalog(), feed)
 }
 
 /**
