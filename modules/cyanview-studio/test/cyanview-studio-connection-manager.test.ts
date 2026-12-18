@@ -9,8 +9,12 @@ import {
   type ManagedCyanViewStudioConnectionSnapshot,
 } from '../src/cyanview-studio-connection-manager.js'
 import {
+  CYANVIEW_STUDIO_COMMAND_OPERATIONS,
   CyanViewStudioHttpClientError,
+  type CyanViewStudioCommand,
+  type CyanViewStudioFadeChange,
   type CyanViewStudioHttpClientContract,
+  type CyanViewStudioNode,
 } from '../src/cyanview-studio-http-client.js'
 
 const CONNECTION_ID = '11111111-1111-4111-8111-111111111111'
@@ -39,6 +43,7 @@ describe('CyanViewStudioConnectionManager', () => {
         apiVersion: '1.7.2',
         supportsFeedNumber: true,
         supportsFeedId: true,
+        commands: ALL_COMMANDS,
         lastEventAt: '2026-08-06T01:02:03.000Z',
         lastError: null,
       },
@@ -86,7 +91,8 @@ describe('CyanViewStudioConnectionManager', () => {
     const probe = deferred<{
       apiVersion: string
       supportsFeedId: boolean
-      supportsFeedNumber: boolean
+      supportsFeedNumber: boolean,
+      commands: [],
     }>()
     const client = new FakeClient()
     client.probe.mockImplementationOnce(() => probe.promise)
@@ -103,6 +109,7 @@ describe('CyanViewStudioConnectionManager', () => {
       apiVersion: 'camera-only',
       supportsFeedNumber: false,
       supportsFeedId: false,
+      commands: [],
     })
     await expect(selection).rejects.toMatchObject({ code: 'cyanview_feed_id_unsupported' })
     expect(client.selectFeedByFeedId).not.toHaveBeenCalled()
@@ -120,7 +127,8 @@ describe('CyanViewStudioConnectionManager', () => {
     const probe = deferred<{
       apiVersion: string
       supportsFeedId: boolean
-      supportsFeedNumber: boolean
+      supportsFeedNumber: boolean,
+      commands: [],
     }>()
     const client = new FakeClient()
     client.probe.mockImplementationOnce(() => probe.promise)
@@ -128,7 +136,7 @@ describe('CyanViewStudioConnectionManager', () => {
     manager.reconcile([connection()])
     const selection = manager.selectFeedByNumber(CONNECTION_ID, 2)
     expect(client.selectFeedByNumber).not.toHaveBeenCalled()
-    probe.resolve({ apiVersion: '1.0.0', supportsFeedId: false, supportsFeedNumber: true })
+    probe.resolve({ apiVersion: '1.0.0', supportsFeedId: false, supportsFeedNumber: true, commands: [] })
     await expect(selection).resolves.toBeUndefined()
     expect(client.selectFeedByNumber).toHaveBeenCalledExactlyOnceWith(2)
     await expect(manager.selectFeedByFeedId(CONNECTION_ID, 15)).rejects.toMatchObject({
@@ -160,6 +168,7 @@ describe('CyanViewStudioConnectionManager', () => {
       apiVersion: 'old',
       supportsFeedId: true,
       supportsFeedNumber: false,
+      commands: [],
     })
     const manager = new CyanViewStudioConnectionManager({ createClient: () => client })
     manager.reconcile([connection()])
@@ -258,14 +267,16 @@ describe('CyanViewStudioConnectionManager', () => {
     const oldProbe = deferred<{
       apiVersion: string
       supportsFeedId: boolean
-      supportsFeedNumber: boolean
+      supportsFeedNumber: boolean,
+      commands: [],
     }>()
     const oldClient = new FakeClient()
     oldClient.probe.mockImplementationOnce(() => oldProbe.promise)
     const replacementProbe = deferred<{
       apiVersion: string
       supportsFeedId: boolean
-      supportsFeedNumber: boolean
+      supportsFeedNumber: boolean,
+      commands: [],
     }>()
     const replacement = new FakeClient()
     replacement.probe.mockImplementationOnce(() => replacementProbe.promise)
@@ -287,12 +298,13 @@ describe('CyanViewStudioConnectionManager', () => {
       apiVersion: '1.7.2',
       supportsFeedNumber: true,
       supportsFeedId: true,
+      commands: [],
     })
     await flush()
     expect(replacement.probe).toHaveBeenCalledOnce()
     expect(manager.snapshots()[0]?.definition.port).toBe(4174)
 
-    oldProbe.resolve({ apiVersion: 'old', supportsFeedNumber: false, supportsFeedId: false })
+    oldProbe.resolve({ apiVersion: 'old', supportsFeedNumber: false, supportsFeedId: false, commands: [] })
     await flush()
     expect(manager.snapshots()[0]).toMatchObject({
       phase: 'ready',
@@ -353,7 +365,8 @@ describe('CyanViewStudioConnectionManager', () => {
     const refresh = deferred<{
       apiVersion: string
       supportsFeedId: boolean
-      supportsFeedNumber: boolean
+      supportsFeedNumber: boolean,
+      commands: [],
     }>()
     client.probe.mockImplementationOnce(() => refresh.promise)
     manager.refresh()
@@ -381,12 +394,170 @@ describe('CyanViewStudioConnectionManager', () => {
     })
     manager.stop()
   })
+
+  it('sends a toggle as the opposite of what Studio holds, reading first', async () => {
+    const client = new FakeClient()
+    const manager = new CyanViewStudioConnectionManager({ createClient: () => client })
+    manager.reconcile([connection()])
+    await flush()
+
+    // A name matches without case and the first of two equal names wins, as in Studio.
+    await manager.setNodeState(CONNECTION_ID, '1', 'ODT', 'toggle')
+    await manager.setNodeState(CONNECTION_ID, '1', '1', 'toggle')
+    await manager.setNodeState(CONNECTION_ID, '1', 'id:8', 'toggle')
+    await manager.setNodeState(CONNECTION_ID, '1', 'Primaries', 'off')
+    expect(client.setNodeEnabled.mock.calls).toEqual([
+      ['1', 'ODT', true],
+      ['1', '1', false],
+      ['1', 'id:8', false],
+      ['1', 'Primaries', false],
+    ])
+    expect(client.nodes).toHaveBeenCalledTimes(3)
+
+    await manager.setLutFade(CONNECTION_ID, { state: 'toggle', durationMs: 500, steps: null })
+    await manager.setLutFade(CONNECTION_ID, { state: 'keep', durationMs: null, steps: 4 })
+    await manager.setLutFade(CONNECTION_ID, { state: 'on', durationMs: null, steps: null })
+    expect(client.setFade.mock.calls).toEqual([
+      [{ enabled: false, durationMs: 500 }],
+      [{ steps: 4 }],
+      [{ enabled: true }],
+    ])
+    expect(client.fade).toHaveBeenCalledOnce()
+
+    await manager.setPanelLock(CONNECTION_ID, 'toggle')
+    await manager.setPanelLock(CONNECTION_ID, 'on')
+    expect(client.togglePanelLock).toHaveBeenCalledOnce()
+    expect(client.setPanelLock.mock.calls).toEqual([[true]])
+    manager.stop()
+  })
+
+  it('keeps the connection ready when Studio answers a command with a refusal', async () => {
+    const client = new FakeClient()
+    client.applyPowerGrade.mockRejectedValueOnce(
+      new CyanViewStudioHttpClientError('invalid_request', 'private', 'No Power Grade X'),
+    )
+    client.selectNode.mockRejectedValueOnce(
+      new CyanViewStudioHttpClientError('studio_closed', 'private'),
+    )
+    client.nodes.mockResolvedValueOnce([])
+    const manager = new CyanViewStudioConnectionManager({ createClient: () => client })
+    manager.reconcile([connection()])
+    await flush()
+
+    await expect(manager.applyPowerGrade(CONNECTION_ID, '1', 'X')).rejects.toMatchObject({
+      code: 'cyanview_invalid_request',
+      message: 'CyanView Studio refused the command: No Power Grade X',
+    })
+    await expect(manager.selectNode(CONNECTION_ID, '1', 'Grade')).rejects.toMatchObject({
+      code: 'cyanview_studio_closed',
+    })
+    await expect(
+      manager.setNodeState(CONNECTION_ID, ' 2 ', ' Gone ', 'toggle'),
+    ).rejects.toMatchObject({
+      code: 'cyanview_not_found',
+      message: 'CyanView Studio has no node "Gone" on feed 2',
+    })
+    expect(client.setNodeEnabled).not.toHaveBeenCalled()
+    expect(manager.snapshots()[0]).toMatchObject({ phase: 'ready', lastError: null })
+
+    client.applyFxPreset.mockRejectedValueOnce(
+      new CyanViewStudioHttpClientError('timeout', 'private'),
+    )
+    await expect(manager.applyFxPreset(CONNECTION_ID, '1', 'Soft')).rejects.toMatchObject({
+      code: 'cyanview_timeout',
+    })
+    expect(manager.snapshots()[0]).toMatchObject({ phase: 'unavailable' })
+    manager.stop()
+  })
+
+  it('sends nothing to a Studio whose API does not list the command', async () => {
+    const client = new FakeClient()
+    client.probe.mockResolvedValueOnce({
+      apiVersion: '0.9',
+      supportsFeedNumber: true,
+      supportsFeedId: false,
+      commands: ['panel-lock'],
+    })
+    const manager = new CyanViewStudioConnectionManager({ createClient: () => client })
+    manager.reconcile([connection()])
+    await flush()
+
+    await expect(manager.applyPowerGrade(CONNECTION_ID, '1', 'SLOG3')).rejects.toMatchObject({
+      code: 'cyanview_command_unsupported',
+      message: 'This CyanView Studio does not have this command. Update CyanView Studio.',
+    })
+    await expect(
+      manager.setLutFade(CONNECTION_ID, { state: 'on', durationMs: null, steps: null }),
+    ).rejects.toMatchObject({ code: 'cyanview_command_unsupported' })
+    expect(client.applyPowerGrade).not.toHaveBeenCalled()
+    expect(client.setFade).not.toHaveBeenCalled()
+    await expect(manager.setPanelLock(CONNECTION_ID, 'off')).resolves.toBeUndefined()
+    expect(manager.snapshots()[0]).toMatchObject({ phase: 'ready' })
+    manager.stop()
+  })
+
+  it('reads lists for a choice without changing the connection state', async () => {
+    const client = new FakeClient()
+    client.catalog.mockRejectedValueOnce(
+      new CyanViewStudioHttpClientError('unavailable', 'private'),
+    )
+    const manager = new CyanViewStudioConnectionManager({ createClient: () => client })
+    manager.reconcile([connection()])
+    await flush()
+
+    await expect(manager.catalog(CONNECTION_ID)).rejects.toMatchObject({
+      code: 'cyanview_unavailable',
+    })
+    await expect(manager.nodes(CONNECTION_ID, '1')).resolves.toHaveLength(3)
+    expect(manager.snapshots()[0]).toMatchObject({ phase: 'ready' })
+    await expect(manager.catalog('missing')).rejects.toMatchObject({
+      code: 'cyanview_unconfigured',
+    })
+    manager.stop()
+  })
 })
 
+const ALL_COMMANDS = Object.keys(
+  CYANVIEW_STUDIO_COMMAND_OPERATIONS,
+) as CyanViewStudioCommand[]
+
 class FakeClient implements CyanViewStudioHttpClientContract {
-  readonly probe = vi.fn(() =>
-    Promise.resolve({ apiVersion: '1.7.2', supportsFeedNumber: true, supportsFeedId: true }),
+  readonly probe = vi.fn<CyanViewStudioHttpClientContract['probe']>(() =>
+    Promise.resolve({
+      apiVersion: '1.7.2',
+      supportsFeedNumber: true,
+      supportsFeedId: true,
+      commands: ALL_COMMANDS,
+    }),
   )
+  readonly catalog = vi.fn(() =>
+    Promise.resolve({ studioOpen: true, feeds: [], powerGrades: [], fxPresets: [] }),
+  )
+  readonly nodes = vi.fn<(feed: string) => Promise<readonly CyanViewStudioNode[]>>(() =>
+    Promise.resolve([
+      { id: '5', number: 1, name: 'Primaries', enabled: true },
+      { id: '7', number: 2, name: 'ODT', enabled: false },
+      { id: '8', number: 3, name: 'odt', enabled: true },
+    ]),
+  )
+  readonly fade = vi.fn(() => Promise.resolve({ enabled: true, durationMs: 1000, steps: 29 }))
+  readonly setFade = vi.fn<(change: CyanViewStudioFadeChange) => Promise<void>>(() =>
+    Promise.resolve(),
+  )
+  readonly applyPowerGrade = vi.fn<(feed: string, grade: string) => Promise<void>>(() =>
+    Promise.resolve(),
+  )
+  readonly setNodeEnabled = vi.fn<
+    (feed: string, node: string, enabled: boolean) => Promise<void>
+  >(() => Promise.resolve())
+  readonly selectNode = vi.fn<(feed: string, node: string) => Promise<void>>(() =>
+    Promise.resolve(),
+  )
+  readonly applyFxPreset = vi.fn<(feed: string, preset: string) => Promise<void>>(() =>
+    Promise.resolve(),
+  )
+  readonly setPanelLock = vi.fn<(locked: boolean) => Promise<void>>(() => Promise.resolve())
+  readonly togglePanelLock = vi.fn(() => Promise.resolve())
   readonly selectFeed = vi.fn<(cameraId: string) => Promise<void>>(() => Promise.resolve())
   readonly selectFeedByNumber = vi.fn<(feedNumber: number) => Promise<void>>(() =>
     Promise.resolve(),

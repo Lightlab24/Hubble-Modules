@@ -35,6 +35,7 @@ describe('CyanViewStudioHttpClient', () => {
       apiVersion: '1.7.2',
       supportsFeedId: true,
       supportsFeedNumber: false,
+      commands: [],
     })
     expect(fetchStudio).toHaveBeenCalledOnce()
     expect(fetchStudio.mock.calls[0]?.[0]).toBe('http://127.0.0.1:4173/api/openapi')
@@ -81,6 +82,14 @@ describe('CyanViewStudioHttpClient', () => {
       apiVersion: '1.0.0',
       supportsFeedId: false,
       supportsFeedNumber: true,
+      commands: [
+        'lut-fade',
+        'power-grade',
+        'node-state',
+        'select-node',
+        'fx-preset',
+        'panel-lock',
+      ],
     })
   })
 
@@ -199,6 +208,7 @@ describe('CyanViewStudioHttpClient', () => {
       apiVersion: 'camera-only',
       supportsFeedId: false,
       supportsFeedNumber: false,
+      commands: [],
     })
   })
 
@@ -257,6 +267,7 @@ describe('CyanViewStudioHttpClient', () => {
       apiVersion: 'camera-compatible',
       supportsFeedId: false,
       supportsFeedNumber: false,
+      commands: [],
     })
   })
 
@@ -468,6 +479,7 @@ describe('CyanViewStudioHttpClient', () => {
       apiVersion: '1.0',
       supportsFeedId: false,
       supportsFeedNumber: true,
+      commands: [],
     })
   })
 
@@ -576,6 +588,154 @@ describe('CyanViewStudioHttpClient', () => {
     expect(() => new CyanViewStudioHttpClient({ ...options, fetch: fetchStudio })).toThrow(
       CyanViewStudioHttpClientError,
     )
+    expect(fetchStudio).not.toHaveBeenCalled()
+  })
+})
+
+describe('CyanViewStudioHttpClient commands', () => {
+  const answering = (status: number, value: unknown) =>
+    vi.fn<CyanViewStudioFetch>().mockImplementation(() =>
+      Promise.resolve(jsonResponse(status, value)),
+    )
+  const sent = (fetchStudio: ReturnType<typeof answering>) =>
+    fetchStudio.mock.calls.map(([url, init]) => [
+      init.method,
+      url.replace('http://127.0.0.1:4173', ''),
+      init.body,
+    ])
+
+  it('sends each feed command once, as JSON, to its own route', async () => {
+    const fetchStudio = answering(202, { status: 'accepted' })
+    const client = createClient(fetchStudio)
+
+    await client.applyPowerGrade('camera:cam 1', ' SLOG3 ')
+    await client.applyFxPreset('2', '3')
+    await client.setNodeEnabled('id:42', 'Group / All?', false)
+    await client.selectNode('1', 'Primaries')
+
+    expect(sent(fetchStudio)).toEqual([
+      ['PUT', '/api/v1/feeds/camera%3Acam%201/power-grade', '{"power_grade":"SLOG3"}'],
+      ['PUT', '/api/v1/feeds/2/fx-preset', '{"preset":"3"}'],
+      ['PUT', '/api/v1/feeds/id%3A42/nodes/Group%20%2F%20All%3F', '{"enabled":false}'],
+      ['PUT', '/api/v1/feeds/1/selected-node', '{"node":"Primaries"}'],
+    ])
+    expect(fetchStudio.mock.calls[0]?.[1]).toMatchObject({
+      credentials: 'omit',
+      redirect: 'error',
+      headers: {
+        Accept: 'application/json',
+        'Accept-Encoding': 'identity',
+        'Content-Type': 'application/json',
+      },
+    })
+  })
+
+  it('sets the fade and the panel lock and checks what Studio says it now holds', async () => {
+    const fade = answering(200, { enabled: false, duration_ms: 250, steps: 29 })
+    await expect(
+      createClient(fade).setFade({ enabled: false, durationMs: 250 }),
+    ).resolves.toBeUndefined()
+    expect(sent(fade)).toEqual([['PUT', '/api/v1/fade', '{"enabled":false,"duration_ms":250}']])
+    await expect(createClient(fade).setFade({ enabled: true })).rejects.toMatchObject({
+      code: 'not_saved',
+    })
+    await expect(createClient(fade).fade()).resolves.toEqual({
+      enabled: false,
+      durationMs: 250,
+      steps: 29,
+    })
+
+    const lock = answering(200, { locked: true })
+    await expect(createClient(lock).setPanelLock(true)).resolves.toBeUndefined()
+    await expect(createClient(lock).setPanelLock(false)).rejects.toMatchObject({
+      code: 'not_saved',
+    })
+    await expect(createClient(lock).togglePanelLock()).resolves.toBeUndefined()
+    expect(sent(lock)).toEqual([
+      ['PUT', '/api/v1/panel-lock', '{"locked":true}'],
+      ['PUT', '/api/v1/panel-lock', '{"locked":false}'],
+      ['POST', '/api/v1/panel-lock/toggle', undefined],
+    ])
+  })
+
+  it('reads the project and a feed’s nodes with GET requests only', async () => {
+    const state = answering(200, {
+      studio_open: false,
+      selected_feed: 1,
+      feeds: [{ id: 152, name: 'Feed 1', number: 1, camera_id: null, grade: 'Grade 1' }],
+      power_grades: [{ id: 70, name: 'SLOG3' }],
+      fx_presets: [],
+    })
+    await expect(createClient(state).catalog()).resolves.toEqual({
+      studioOpen: false,
+      feeds: [{ id: 152, number: 1, name: 'Feed 1', cameraId: null }],
+      powerGrades: [{ id: 70, name: 'SLOG3' }],
+      fxPresets: [],
+    })
+    const nodes = answering(200, {
+      nodes: [{ enabled: true, id: '9', name: 'Grade', selected: true, number: 2, locked: false }],
+    })
+    await expect(createClient(nodes).nodes('id:152')).resolves.toEqual([
+      { id: '9', number: 2, name: 'Grade', enabled: true },
+    ])
+    expect([...sent(state), ...sent(nodes)]).toEqual([
+      ['GET', '/api/v1/state', undefined],
+      ['GET', '/api/v1/feeds/id%3A152/nodes', undefined],
+    ])
+    await expect(createClient(answering(200, { nodes: [{}] })).nodes('1')).rejects.toMatchObject({
+      code: 'protocol_error',
+    })
+  })
+
+  it.each([
+    [409, { error: { code: 'studio_closed', message: 'No studio window is open' } }, 'studio_closed', 'No studio window is open'],
+    [
+      422,
+      {
+        error: {
+          code: 'invalid',
+          message: 'Invalid\nrequest',
+          details: [{ field: 'node', message: 'is unknown' }],
+        },
+      },
+      'invalid_request',
+      'Invalid request node: is unknown',
+    ],
+    [404, { error: 'not_found' }, 'not_found', null],
+    [400, 'Malformed JSON', 'invalid_request', null],
+    [500, { error: { code: 'x', message: 'boom' } }, 'unavailable', null],
+    [302, {}, 'protocol_error', null],
+  ] as const)('reports a %i answer once, with Studio’s reason', async (status, body, code, detail) => {
+    const fetchStudio = answering(status, body)
+    await expect(createClient(fetchStudio).selectNode('1', 'Grade')).rejects.toMatchObject({
+      code,
+      detail,
+    })
+    expect(fetchStudio).toHaveBeenCalledOnce()
+  })
+
+  it('reports a fade Studio could not save', async () => {
+    const fetchStudio = answering(500, { error: { code: 'not_saved', message: 'Not saved' } })
+    await expect(createClient(fetchStudio).setFade({ steps: 4 })).rejects.toMatchObject({
+      code: 'not_saved',
+      detail: 'Not saved',
+    })
+  })
+
+  it('refuses a value that is not one reference before any request', async () => {
+    const fetchStudio = answering(202, { status: 'accepted' })
+    const client = createClient(fetchStudio)
+    for (const run of [
+      () => client.selectNode('..', 'Grade'),
+      () => client.setNodeEnabled('1', '.', true),
+      () => client.applyPowerGrade('1', '   '),
+      () => client.applyFxPreset('1\n2', 'Soft'),
+      () => client.selectNode('1', 'x'.repeat(256)),
+      () => client.setFade({}),
+      () => client.setFade({ steps: 200 }),
+      () => client.setFade({ durationMs: 1.5 }),
+    ])
+      await expect(run()).rejects.toMatchObject({ code: 'invalid_request' })
     expect(fetchStudio).not.toHaveBeenCalled()
   })
 })

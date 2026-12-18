@@ -1,0 +1,346 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import {
+  ModuleFeedbackSchema,
+  moduleMatrixMatches,
+  resolveModuleMatrixField,
+  type ModuleChoiceQuery,
+  type ModuleContext,
+  type ModuleInstance,
+} from '@hubble/module-sdk'
+import { cyanViewStudioChoiceLists } from '../src/choices.js'
+import {
+  CyanViewStudioConnectionError,
+  type CyanViewStudioConnectionManagerContract,
+} from '../src/cyanview-studio-connection-manager.js'
+import module from '../src/module.js'
+import { matrix } from '../src/matrix.js'
+import { startFakeStudio, type FakeStudio } from './fake-studio.js'
+
+let studio: FakeStudio | undefined
+let instance: ModuleInstance | undefined
+
+afterEach(async () => {
+  await instance?.dispose()
+  await studio?.close()
+  instance = undefined
+  studio = undefined
+})
+
+const execution = {
+  executionId: 'commands-test',
+  gesture: 'press' as const,
+  wrap: false,
+  signal: new AbortController().signal,
+  log() {},
+}
+
+async function start(): Promise<{ studio: FakeStudio; instance: ModuleInstance }> {
+  studio = await startFakeStudio()
+  const publishState = vi.fn()
+  const context: ModuleContext = {
+    instanceId: 'cyan-commands-test',
+    scope: {
+      kind: 'connection',
+      workspaceId: '11111111-1111-4111-8111-111111111111',
+      connectionId: '22222222-2222-4222-8222-222222222222',
+    },
+    settings: { host: '127.0.0.1', port: studio.port, requestTimeoutMs: 1000 },
+    log() {},
+    publishEvent() {},
+    publishState,
+    publishFeedback: (value) => {
+      ModuleFeedbackSchema.parse(value)
+    },
+  }
+  instance = module.createInstance(context)
+  await instance.start()
+  await vi.waitFor(() => {
+    expect(publishState).toHaveBeenCalledWith(expect.objectContaining({ phase: 'ready' }))
+  })
+  return { studio, instance }
+}
+
+/** A row as Hubble hands it to the module: every cell, with the cells its action leaves out null. */
+function row(values: Record<string, unknown>) {
+  const all: Record<string, unknown> = { ...values }
+  for (const field of matrix.fields) {
+    if (!(field.id in all)) all[field.id] = field.default
+    if (!moduleMatrixMatches(field.enabledWhen, { ...all, ...values })) all[field.id] = null
+  }
+  return { values: all } as Parameters<ModuleInstance['execute']>[1]
+}
+
+function press(target: ModuleInstance, values: Record<string, unknown>) {
+  return target.execute('matrix', row(values), execution)
+}
+
+it('runs each of the six commands from a Matrix row against Studio', async () => {
+  const { studio, instance } = await start()
+  const feed = studio.feeds[0]!
+
+  expect(
+    await press(instance, {
+      actionType: 'apply-power-grade',
+      'module.feed': '1',
+      'module.powerGrade': 'rec709',
+    }),
+  ).toMatchObject({ status: 'success' })
+  expect(feed.power_grade).toBe('Rec709')
+
+  expect(
+    await press(instance, {
+      actionType: 'apply-fx-preset',
+      'module.feed': 'camera:cam1',
+      'module.fxPreset': 'Punch',
+    }),
+  ).toMatchObject({ status: 'success' })
+  expect(feed.fx_preset).toBe('Punch')
+
+  expect(
+    await press(instance, {
+      actionType: 'set-node-state',
+      'module.feed': 'id:152',
+      'module.node': 'Grade',
+      'module.state': 'off',
+    }),
+  ).toMatchObject({ status: 'success' })
+  expect(feed.nodes.find((node) => node.name === 'Grade')?.enabled).toBe(false)
+
+  // A formula can hand the module a number where the operator would type text.
+  expect(
+    await press(instance, { actionType: 'select-node', 'module.feed': 1, 'module.node': 3 }),
+  ).toMatchObject({ status: 'success' })
+  expect(feed.nodes.filter((node) => node.selected).map((node) => node.name)).toEqual(['ODT'])
+
+  expect(
+    await press(instance, {
+      actionType: 'set-lut-fade',
+      'module.state': 'off',
+      'module.fadeDurationMs': 250,
+    }),
+  ).toMatchObject({ status: 'success' })
+  expect(studio.fade).toEqual({ enabled: false, duration_ms: 250, steps: 29 })
+
+  expect(
+    await press(instance, { actionType: 'set-panel-lock', 'module.state': 'on' }),
+  ).toMatchObject({ status: 'success' })
+  expect(studio.panelsLocked).toBe(true)
+
+  expect(studio.commands).toEqual([
+    { method: 'PUT', path: '/api/v1/feeds/1/power-grade', body: { power_grade: 'rec709' } },
+    { method: 'PUT', path: '/api/v1/feeds/camera%3Acam1/fx-preset', body: { preset: 'Punch' } },
+    { method: 'PUT', path: '/api/v1/feeds/id%3A152/nodes/Grade', body: { enabled: false } },
+    { method: 'PUT', path: '/api/v1/feeds/1/selected-node', body: { node: '3' } },
+    { method: 'PUT', path: '/api/v1/fade', body: { enabled: false, duration_ms: 250 } },
+    { method: 'PUT', path: '/api/v1/panel-lock', body: { locked: true } },
+  ])
+})
+
+it('toggles a node, the fade and the panel lock from what Studio holds', async () => {
+  const { studio, instance } = await start()
+  const odt = studio.feeds[1]!.nodes.find((node) => node.name === 'ODT')!
+  expect(odt.enabled).toBe(false)
+
+  for (const expected of [true, false]) {
+    expect(
+      await press(instance, {
+        actionType: 'set-node-state',
+        'module.feed': '2',
+        'module.node': 'odt',
+        'module.state': 'toggle',
+      }),
+    ).toMatchObject({ status: 'success' })
+    expect(odt.enabled).toBe(expected)
+  }
+
+  expect(
+    await press(instance, { actionType: 'set-lut-fade', 'module.state': 'toggle' }),
+  ).toMatchObject({ status: 'success' })
+  expect(studio.fade).toEqual({ enabled: false, duration_ms: 1000, steps: 29 })
+
+  // "Don't change" leaves the fade on or off and sends only the numbers.
+  expect(
+    await press(instance, {
+      actionType: 'set-lut-fade',
+      'module.state': 'keep',
+      'module.fadeSteps': 12,
+    }),
+  ).toMatchObject({ status: 'success' })
+  expect(studio.fade).toEqual({ enabled: false, duration_ms: 1000, steps: 12 })
+  expect(studio.commands.at(-1)).toEqual({
+    method: 'PUT',
+    path: '/api/v1/fade',
+    body: { steps: 12 },
+  })
+
+  for (const expected of [true, false]) {
+    expect(
+      await press(instance, { actionType: 'set-panel-lock', 'module.state': 'toggle' }),
+    ).toMatchObject({ status: 'success' })
+    expect(studio.panelsLocked).toBe(expected)
+  }
+})
+
+it('fails a press with the reason and sends nothing more', async () => {
+  const { studio, instance } = await start()
+
+  expect(
+    await press(instance, {
+      actionType: 'apply-power-grade',
+      'module.feed': '1',
+      'module.powerGrade': 'Missing',
+    }),
+  ).toMatchObject({
+    status: 'failure',
+    message: 'CyanView Studio refused the command: No Power Grade Missing',
+  })
+  expect(
+    await press(instance, {
+      actionType: 'select-node',
+      'module.feed': '9',
+      'module.node': 'Grade',
+    }),
+  ).toMatchObject({ status: 'failure', message: 'CyanView Studio: No feed 9 in this project' })
+  expect(
+    await press(instance, {
+      actionType: 'set-node-state',
+      'module.feed': '1',
+      'module.node': 'Nowhere',
+      'module.state': 'toggle',
+    }),
+  ).toMatchObject({
+    status: 'failure',
+    message: 'CyanView Studio has no node "Nowhere" on feed 1',
+  })
+
+  studio.studioOpen = false
+  expect(
+    await press(instance, {
+      actionType: 'apply-fx-preset',
+      'module.feed': '1',
+      'module.fxPreset': 'Soft',
+    }),
+  ).toMatchObject({
+    status: 'failure',
+    message: 'No CyanView Studio window is open. Open the project in Studio, then press again.',
+  })
+
+  // A row missing a cell, or with nothing to change, never reaches Studio.
+  const sent = studio.commands.length
+  expect(
+    await press(instance, { actionType: 'apply-power-grade', 'module.powerGrade': 'SLOG3' }),
+  ).toMatchObject({ status: 'failure', message: 'Enter Feed for this action' })
+  expect(
+    await press(instance, { actionType: 'set-lut-fade', 'module.state': 'keep' }),
+  ).toMatchObject({
+    status: 'failure',
+    message: 'This row changes nothing. Choose a State, or enter a fade duration or steps.',
+  })
+  expect(
+    await press(instance, { actionType: 'set-panel-lock', 'module.state': 'keep' }),
+  ).toMatchObject({ status: 'failure' })
+  expect(studio.commands).toHaveLength(sent)
+
+  // Studio answered each time, so the connection is still up and the next press runs.
+  studio.studioOpen = true
+  expect(
+    await press(instance, { actionType: 'set-panel-lock', 'module.state': 'off' }),
+  ).toMatchObject({ status: 'success' })
+})
+
+it('lists feeds, Power Grades, FX presets and a feed’s nodes without sending a command', async () => {
+  const { studio, instance } = await start()
+  const list = async (provider: string, draft: Record<string, unknown> = {}, search = '') => {
+    const query: ModuleChoiceQuery = {
+      version: 2,
+      provider,
+      draft: draft as ModuleChoiceQuery['draft'],
+      search,
+      cursor: null,
+      limit: 50,
+      requestRevision: 0,
+    }
+    const page = await instance.discoverChoices!(query, { signal: execution.signal })
+    return page.choices
+  }
+
+  expect(await list('feeds')).toEqual([
+    { id: '1', label: '1 — Feed 1' },
+    { id: '2', label: '2 — Feed 2' },
+  ])
+  expect(await list('power-grades')).toEqual([
+    { id: 'SLOG3', label: 'SLOG3' },
+    { id: 'Rec709', label: 'Rec709' },
+  ])
+  expect(await list('fx-presets', {}, 'pun')).toEqual([{ id: 'Punch', label: '2 — Punch' }])
+  expect(await list('nodes', { 'module.feed': 'camera:cam1' })).toEqual([
+    { id: 'SLOG 3', label: '1 — SLOG 3' },
+    { id: 'Grade', label: '2 — Grade' },
+    { id: 'ODT', label: '3 — ODT' },
+  ])
+  await expect(list('nodes')).rejects.toThrow('Enter Feed first')
+  expect(studio.commands).toEqual([])
+
+  // Typing in a cell asks again for every key: those are one read of Studio, not one each.
+  for (const search of ['f', 'fe', 'fee']) await list('feeds', {}, search)
+  await list('nodes', { 'module.feed': 'camera:cam1' }, 'gr')
+  expect(studio.requests.filter((request) => request === 'GET /api/v1/state')).toHaveLength(1)
+  expect(studio.requests.filter((request) => request.endsWith('/nodes'))).toHaveLength(1)
+
+  await studio.close()
+  await expect(list('nodes', { 'module.feed': '2' })).rejects.toThrow(
+    'CyanView Studio is offline',
+  )
+})
+
+it('reads a list again once it is older than a moment, and after a failed read', async () => {
+  let time = 0
+  const catalog = vi
+    .fn<CyanViewStudioConnectionManagerContract['catalog']>()
+    .mockRejectedValueOnce(new CyanViewStudioConnectionError('cyanview_unavailable', 'private'))
+    .mockResolvedValue({
+      studioOpen: true,
+      feeds: [],
+      powerGrades: [
+        { id: 1, name: 'Look' },
+        { id: 2, name: 'look' },
+        { id: 3, name: '' },
+      ],
+      fxPresets: [{ number: 4, name: '' }],
+    })
+  const lists = cyanViewStudioChoiceLists({ catalog, nodes: vi.fn() }, 2_000, () => time)
+
+  await expect(lists('c', 'power-grades', {})).rejects.toThrow('CyanView Studio is offline')
+  // Two Power Grades of one name are one choice, and one with no name cannot be picked.
+  await expect(lists('c', 'power-grades', {})).resolves.toEqual([{ id: 'Look', label: 'Look' }])
+  await expect(lists('c', 'fx-presets', {})).resolves.toEqual([{ id: '4', label: '4' }])
+  time = 1_999
+  await lists('c', 'power-grades', {})
+  // The failed read, then one read that answered both lists.
+  expect(catalog).toHaveBeenCalledTimes(2)
+  time = 2_000
+  await lists('c', 'power-grades', {})
+  expect(catalog).toHaveBeenCalledTimes(3)
+  await expect(lists('c', 'macros', {})).rejects.toThrow('not one CyanView Studio provides')
+})
+
+it('keeps a panel lock or fade row configured, and a blank feed row unconfigured', () => {
+  const blank = { feedNumber: null, feedId: null, cameraId: null }
+  expect(moduleMatrixMatches(matrix.inactiveWhen, { ...blank, actionType: 'set-panel-lock' })).toBe(
+    false,
+  )
+  expect(moduleMatrixMatches(matrix.inactiveWhen, { ...blank, actionType: 'set-lut-fade' })).toBe(
+    false,
+  )
+  expect(
+    moduleMatrixMatches(matrix.inactiveWhen, { ...blank, actionType: 'select-feed-number' }),
+  ).toBe(true)
+  expect(moduleMatrixMatches(matrix.inactiveWhen, { ...blank, actionType: '' })).toBe(true)
+
+  const state = matrix.fields.find((field) => field.id === 'module.state')!
+  const labels = (actionType: string) =>
+    resolveModuleMatrixField(state, { actionType }).choices?.map((choice) => choice.label)
+  expect(labels('set-node-state')).toEqual(['On', 'Off', 'Toggle'])
+  expect(labels('set-panel-lock')).toEqual(['Lock', 'Unlock', 'Toggle'])
+  expect(labels('set-lut-fade')).toEqual(['On', 'Off', 'Toggle', "Don't change"])
+})

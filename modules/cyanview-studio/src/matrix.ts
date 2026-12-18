@@ -1,6 +1,27 @@
 import { ModuleMatrixSchema, type ModuleValues } from "@hubble/module-sdk";
 import { z } from "zod";
 
+/** The three older ways to open a feed. Each has its own cell for what it opens. */
+const FEED_SELECTORS = ["select-feed-number", "select-feed-id", "select-feed"] as const;
+/** Commands that act on one feed, named in the Feed cell. */
+const FEED_COMMANDS = [
+  "apply-power-grade",
+  "apply-fx-preset",
+  "set-node-state",
+  "select-node",
+] as const;
+const COMMANDS = [
+  ...FEED_SELECTORS,
+  ...FEED_COMMANDS,
+  "set-lut-fade",
+  "set-panel-lock",
+] as const;
+const SWITCH_CHOICES = [
+  { value: "on", label: "On" },
+  { value: "off", label: "Off" },
+  { value: "toggle", label: "Toggle" },
+];
+
 export const matrix = ModuleMatrixSchema.parse({
   id: "feed-selection",
   label: "CyanView Studio",
@@ -8,6 +29,9 @@ export const matrix = ModuleMatrixSchema.parse({
   feedbackId: "matrix",
   primaryField: "feedNumber",
   inactiveWhen: [
+    // Only a feed row with nothing to open is unconfigured. A panel lock or fade row names
+    // no feed and still runs; a blank Action leaves the row unconfigured as before.
+    { field: "actionType", values: [...FEED_SELECTORS, "", null] },
     { field: "feedNumber", values: [null] },
     { field: "feedId", values: [null] },
     { field: "cameraId", values: ["", null] },
@@ -17,7 +41,7 @@ export const matrix = ModuleMatrixSchema.parse({
     normalize: true,
     connectionType: "cyanview-studio",
   },
-  variants: ["select-feed-number", "select-feed-id", "select-feed"].map(
+  variants: FEED_SELECTORS.map(
     (command) => ({
       when: [{ field: "column.commandId", values: [command] }],
       fields: { actionType: { default: command } },
@@ -43,6 +67,12 @@ export const matrix = ModuleMatrixSchema.parse({
         { value: "select-feed-number", label: "Select feed number" },
         { value: "select-feed-id", label: "Select feed ID" },
         { value: "select-feed", label: "Select camera ID" },
+        { value: "apply-power-grade", label: "Apply Power Grade" },
+        { value: "apply-fx-preset", label: "Apply FX preset" },
+        { value: "set-node-state", label: "Turn node on or off" },
+        { value: "select-node", label: "Select node" },
+        { value: "set-lut-fade", label: "Set LUT fade" },
+        { value: "set-panel-lock", label: "Lock or unlock panels" },
       ],
     },
     {
@@ -81,21 +111,214 @@ export const matrix = ModuleMatrixSchema.parse({
       width: 200,
       enabledWhen: [{ field: "actionType", values: ["select-feed"] }],
     },
+    {
+      fill: "series",
+      id: "module.feed",
+      // A feed as Studio takes it: its number in the list, id:42, or camera:cam1.
+      label: "Feed",
+      type: "text",
+      default: "",
+      formula: true,
+      required: true,
+      width: 150,
+      choiceProvider: "feeds",
+      emptyMessage:
+        "Studio lists no feeds. Open the project in Studio, or type the feed number.",
+      enabledWhen: [{ field: "actionType", values: [...FEED_COMMANDS] }],
+    },
+    {
+      fill: "copy",
+      id: "module.powerGrade",
+      label: "Power Grade",
+      type: "text",
+      default: "",
+      formula: true,
+      required: true,
+      width: 200,
+      choiceProvider: "power-grades",
+      emptyMessage:
+        "Studio lists no Power Grades. Save one in Studio, or type its name.",
+      enabledWhen: [{ field: "actionType", values: ["apply-power-grade"] }],
+    },
+    {
+      fill: "copy",
+      id: "module.fxPreset",
+      label: "FX Preset",
+      type: "text",
+      default: "",
+      formula: true,
+      required: true,
+      width: 200,
+      choiceProvider: "fx-presets",
+      emptyMessage:
+        "Studio lists no FX presets. Save one in Studio, or type its name or number.",
+      enabledWhen: [{ field: "actionType", values: ["apply-fx-preset"] }],
+    },
+    {
+      fill: "copy",
+      id: "module.node",
+      // A name survives a Power Grade, which replaces the nodes and their ids.
+      label: "Node",
+      type: "text",
+      default: "",
+      formula: true,
+      required: true,
+      width: 200,
+      choiceProvider: "nodes",
+      emptyMessage:
+        "This feed has no nodes in Studio. Type the node's name or number.",
+      enabledWhen: [
+        { field: "actionType", values: ["set-node-state", "select-node"] },
+      ],
+    },
+    {
+      fill: "copy",
+      id: "module.state",
+      label: "State",
+      type: "choice",
+      default: "on",
+      width: 150,
+      choices: SWITCH_CHOICES,
+      rules: [
+        {
+          when: [{ field: "actionType", values: ["set-panel-lock"] }],
+          set: {
+            choices: [
+              { value: "on", label: "Lock" },
+              { value: "off", label: "Unlock" },
+              { value: "toggle", label: "Toggle" },
+            ],
+          },
+        },
+        {
+          when: [{ field: "actionType", values: ["set-lut-fade"] }],
+          set: {
+            choices: [
+              ...SWITCH_CHOICES,
+              { value: "keep", label: "Don't change" },
+            ],
+          },
+        },
+      ],
+      enabledWhen: [
+        {
+          field: "actionType",
+          values: ["set-node-state", "set-panel-lock", "set-lut-fade"],
+        },
+      ],
+    },
+    {
+      fill: "copy",
+      id: "module.fadeDurationMs",
+      // Blank leaves Studio's duration as it is.
+      label: "Fade Duration (ms)",
+      type: "number",
+      default: null,
+      integer: true,
+      min: 0,
+      max: 60000,
+      formula: true,
+      required: false,
+      width: 170,
+      enabledWhen: [{ field: "actionType", values: ["set-lut-fade"] }],
+    },
+    {
+      fill: "copy",
+      id: "module.fadeSteps",
+      // Blank leaves Studio's steps as they are.
+      label: "Fade Steps",
+      type: "number",
+      default: null,
+      integer: true,
+      min: 0,
+      max: 199,
+      formula: true,
+      required: false,
+      width: 130,
+      enabledWhen: [{ field: "actionType", values: ["set-lut-fade"] }],
+    },
   ],
 });
 
-export function matrixAction(fields: ModuleValues) {
+export function matrixAction(fields: ModuleValues): {
+  id: string;
+  fields: ModuleValues;
+} {
   const values = z.record(z.string(), z.json()).parse(fields.values);
-  const command = z
-    .enum(["select-feed-number", "select-feed-id", "select-feed"])
-    .parse(values.actionType);
-  const field = {
-    "select-feed-number": "feedNumber",
-    "select-feed-id": "feedId",
-    "select-feed": "cameraId",
-  }[command];
-  return {
-    id: `cyanview-studio.${command}`,
-    fields: { [field]: values[field] ?? null },
-  };
+  const command = z.enum(COMMANDS).parse(values.actionType);
+  const id = `cyanview-studio.${command}`;
+  switch (command) {
+    case "select-feed-number":
+      return { id, fields: { feedNumber: values.feedNumber ?? null } };
+    case "select-feed-id":
+      return { id, fields: { feedId: values.feedId ?? null } };
+    case "select-feed":
+      return { id, fields: { cameraId: values.cameraId ?? null } };
+    case "set-lut-fade":
+      return {
+        id,
+        fields: {
+          state: state(values, ["on", "off", "toggle", "keep"]),
+          durationMs: values["module.fadeDurationMs"] ?? null,
+          steps: values["module.fadeSteps"] ?? null,
+        },
+      };
+    case "apply-power-grade":
+      return {
+        id,
+        fields: {
+          feed: entered(values, "module.feed", "Feed"),
+          powerGrade: entered(values, "module.powerGrade", "Power Grade"),
+        },
+      };
+    case "apply-fx-preset":
+      return {
+        id,
+        fields: {
+          feed: entered(values, "module.feed", "Feed"),
+          preset: entered(values, "module.fxPreset", "FX Preset"),
+        },
+      };
+    case "set-node-state":
+      return {
+        id,
+        fields: {
+          feed: entered(values, "module.feed", "Feed"),
+          node: entered(values, "module.node", "Node"),
+          state: state(values, ["on", "off", "toggle"]),
+        },
+      };
+    case "select-node":
+      return {
+        id,
+        fields: {
+          feed: entered(values, "module.feed", "Feed"),
+          node: entered(values, "module.node", "Node"),
+        },
+      };
+    case "set-panel-lock":
+      return { id, fields: { state: state(values, ["on", "off", "toggle"]) } };
+  }
+}
+
+/** A cell the command cannot run without. Its heading names it in the failure. */
+function entered(
+  values: Readonly<Record<string, unknown>>,
+  field: string,
+  label: string,
+): string | number {
+  const value = values[field];
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 1)
+    return value;
+  if (typeof value === "string" && value.trim() !== "") return value;
+  throw new Error(`Enter ${label} for this action`);
+}
+
+function state<const Allowed extends readonly string[]>(
+  values: Readonly<Record<string, unknown>>,
+  allowed: Allowed,
+): Allowed[number] {
+  const value = values["module.state"] ?? "on";
+  if (typeof value === "string" && allowed.includes(value)) return value;
+  throw new Error("Choose a State this action has: On, Off or Toggle");
 }

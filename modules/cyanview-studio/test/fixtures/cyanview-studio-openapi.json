@@ -1,19 +1,16 @@
 {
   "openapi": "3.0.0",
   "info": {
-    "description": "External control API: run macros and (soon) raw camera/group commands.",
+    "description": "Control the dashboard and the studio. No authentication: use a trusted network.\nUse an IP address, `localhost` or a `.local` name. Put other host names in `CY_API_HOSTS`.\n\n- Numbers start at 1 and follow the list order. They change when the list changes. Feed ids do not change.\n- A feed is a number (`1`), an id (`id:42`) or a camera (`camera:cam1`). `GET /api/v1/state` lists all three.\n- Names are not case-sensitive. Camera ids (cy_id) are case-sensitive.\n- A text with only digits (`\"3\"`) is a number if nothing has that name. For a node it is always the number.\n- Feed and preview commands need an open studio window. They use the project in that window.\n- A node is a number (`1`, as in the graph), an id (`id:5`) or a name (`Primaries`). `GET /api/v1/feeds/1/nodes` lists all three.\n- Nodes that are not connected come last. They have no number in the graph.\n- You can turn a locked node on or off. The LUT commands do not change a locked node.\n- A Power Grade replaces the nodes and their ids. On buttons, use node names.\n- Nodes in a group are not available. If two nodes have the same name, the API uses the first.\n- A grab runs once per project, also with two studio windows open. A grab sent while another one runs is a new grab.\n- The slate is the slate of the last opened project.\n- `202`: the API sent the command. It does not confirm the result.\n- Malformed JSON returns `400`.\n",
     "title": "CyanView Dashboard API",
     "version": "1.0.0"
   },
   "paths": {
     "/api/control/feed": {
       "post": {
-        "callbacks": {},
-        "description": "Selects a studio feed either by its display number (1-based position in the feed strip, same order as the cmd+1..0 shortcuts) or by the camera cy_id linked to it (exactly one of the two is required). Each studio window resolves the target in its currently open project.",
-        "operationId": "CyCameraCompanionWeb.Api.StudioControlController.select_feed",
         "parameters": [
           {
-            "description": "Feed display number (1-based strip position)",
+            "description": "Feed number. Use this or camera_id.",
             "example": 1,
             "in": "query",
             "name": "feed_number",
@@ -24,7 +21,7 @@
             }
           },
           {
-            "description": "Camera cy_id",
+            "description": "Camera cy_id. Use this or feed_number.",
             "example": "cam1",
             "in": "query",
             "name": "camera_id",
@@ -36,60 +33,421 @@
             }
           }
         ],
+        "summary": "Open a feed",
         "responses": {
           "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommandResponse"
-                }
-              }
-            },
             "description": "Command accepted"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Invalid parameter combination"
+            "description": "Invalid parameters"
           }
-        },
-        "summary": "Set active feed",
-        "tags": ["Studio"]
+        }
       }
-    }
-  },
-  "components": {
-    "schemas": {
-      "CommandResponse": {
-        "description": "Command accepted and broadcast to connected UIs",
-        "properties": {
-          "status": {
-            "description": "Always \"ok\"",
-            "example": "ok",
-            "type": "string"
+    },
+    "/api/v1/state": {
+      "get": {
+        "parameters": [],
+        "summary": "Get the studio state",
+        "responses": {
+          "200": {
+            "description": "Studio state"
           }
-        },
-        "required": ["status"],
-        "title": "CommandResponse",
-        "type": "object"
+        }
+      }
+    },
+    "/api/v1/fade": {
+      "get": {
+        "parameters": [],
+        "summary": "Get the LUT fade",
+        "responses": {
+          "200": {
+            "description": "LUT fade"
+          }
+        }
       },
-      "ErrorResponse": {
-        "description": "Generic error payload",
-        "properties": {
-          "error": {
-            "description": "Machine-readable error code",
-            "example": "not_found",
-            "type": "string"
-          }
+      "put": {
+        "description": "Send only the fields to change.",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "example": {
+                  "duration_ms": 1000,
+                  "enabled": true,
+                  "steps": 25
+                },
+                "minProperties": 1,
+                "properties": {
+                  "duration_ms": {
+                    "maximum": 60000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "steps": {
+                    "maximum": 199,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "",
+          "required": true
         },
-        "required": ["error"],
-        "title": "ErrorResponse",
-        "type": "object"
+        "summary": "Set the LUT fade",
+        "responses": {
+          "200": {
+            "description": "LUT fade"
+          },
+          "422": {
+            "description": "Invalid request"
+          },
+          "500": {
+            "description": "Not saved"
+          }
+        }
+      }
+    },
+    "/api/v1/feeds/{feed}/nodes": {
+      "get": {
+        "parameters": [
+          {
+            "description": "Feed number (`1` = first in the list), `id:` and the feed id (`id:42`), or `camera:` and the camera id (`camera:cam1`)",
+            "example": "1",
+            "in": "path",
+            "name": "feed",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "summary": "List the nodes",
+        "responses": {
+          "200": {
+            "description": "Nodes in signal order"
+          },
+          "404": {
+            "description": "No such feed in the last opened project"
+          },
+          "422": {
+            "description": "Invalid request"
+          }
+        }
+      }
+    },
+    "/api/v1/feeds/{feed}/power-grade": {
+      "put": {
+        "parameters": [
+          {
+            "description": "Feed number (`1` = first in the list), `id:` and the feed id (`id:42`), or `camera:` and the camera id (`camera:cam1`)",
+            "example": "1",
+            "in": "path",
+            "name": "feed",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "example": {
+                  "power_grade": "Song 3"
+                },
+                "properties": {
+                  "power_grade": {
+                    "anyOf": [
+                      {
+                        "maxLength": 255,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "minimum": 1,
+                        "type": "integer"
+                      }
+                    ],
+                    "description": "Name or id"
+                  }
+                },
+                "required": [
+                  "power_grade"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "",
+          "required": true
+        },
+        "summary": "Apply a Power Grade",
+        "responses": {
+          "202": {
+            "description": "Sent to the studio"
+          },
+          "409": {
+            "description": "No studio window is open"
+          },
+          "422": {
+            "description": "Invalid request"
+          }
+        }
+      }
+    },
+    "/api/v1/feeds/{feed}/nodes/{node}": {
+      "put": {
+        "parameters": [
+          {
+            "description": "Feed number (`1` = first in the list), `id:` and the feed id (`id:42`), or `camera:` and the camera id (`camera:cam1`)",
+            "example": "1",
+            "in": "path",
+            "name": "feed",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Node number (`1`, as in the graph), `id:` and the node id (`id:5`), or the node name (`Primaries`)",
+            "example": "1",
+            "in": "path",
+            "name": "node",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "example": {
+                  "enabled": false
+                },
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "",
+          "required": true
+        },
+        "summary": "Turn a node on or off",
+        "responses": {
+          "202": {
+            "description": "Sent to the studio"
+          },
+          "409": {
+            "description": "No studio window is open"
+          },
+          "422": {
+            "description": "Invalid request"
+          }
+        }
+      }
+    },
+    "/api/v1/feeds/{feed}/selected-node": {
+      "put": {
+        "parameters": [
+          {
+            "description": "Feed number (`1` = first in the list), `id:` and the feed id (`id:42`), or `camera:` and the camera id (`camera:cam1`)",
+            "example": "1",
+            "in": "path",
+            "name": "feed",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "example": {
+                  "node": 1
+                },
+                "properties": {
+                  "node": {
+                    "anyOf": [
+                      {
+                        "maxLength": 255,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "minimum": 1,
+                        "type": "integer"
+                      }
+                    ],
+                    "description": "Node number (`1`, as in the graph), `id:` and the node id (`id:5`), or the node name (`Primaries`)"
+                  }
+                },
+                "required": [
+                  "node"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "",
+          "required": true
+        },
+        "summary": "Select a node",
+        "responses": {
+          "202": {
+            "description": "Sent to the studio"
+          },
+          "409": {
+            "description": "No studio window is open"
+          },
+          "422": {
+            "description": "Invalid request"
+          }
+        }
+      }
+    },
+    "/api/v1/feeds/{feed}/fx-preset": {
+      "put": {
+        "parameters": [
+          {
+            "description": "Feed number (`1` = first in the list), `id:` and the feed id (`id:42`), or `camera:` and the camera id (`camera:cam1`)",
+            "example": "1",
+            "in": "path",
+            "name": "feed",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "example": {
+                  "preset": "Chorus"
+                },
+                "properties": {
+                  "preset": {
+                    "anyOf": [
+                      {
+                        "maxLength": 255,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "minimum": 1,
+                        "type": "integer"
+                      }
+                    ],
+                    "description": "Name or number"
+                  }
+                },
+                "required": [
+                  "preset"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "",
+          "required": true
+        },
+        "summary": "Apply an FX preset",
+        "responses": {
+          "202": {
+            "description": "Sent to the studio"
+          },
+          "409": {
+            "description": "No studio window is open"
+          },
+          "422": {
+            "description": "Invalid request"
+          }
+        }
+      }
+    },
+    "/api/v1/panel-lock": {
+      "get": {
+        "parameters": [],
+        "summary": "Get the panel lock",
+        "responses": {
+          "200": {
+            "description": "Lock state"
+          }
+        }
+      },
+      "put": {
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "example": {
+                  "locked": true
+                },
+                "properties": {
+                  "locked": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "locked"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "",
+          "required": true
+        },
+        "summary": "Lock or unlock the control panels",
+        "responses": {
+          "200": {
+            "description": "Lock state"
+          },
+          "422": {
+            "description": "Invalid request"
+          },
+          "500": {
+            "description": "Not saved"
+          }
+        }
+      }
+    },
+    "/api/v1/panel-lock/toggle": {
+      "post": {
+        "parameters": [],
+        "summary": "Toggle the panel lock",
+        "responses": {
+          "200": {
+            "description": "Lock state"
+          },
+          "500": {
+            "description": "Not saved"
+          }
+        }
       }
     }
   }
