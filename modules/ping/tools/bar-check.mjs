@@ -1,4 +1,4 @@
-// Checks the Pinging row (0.8.0) with real input against a running `PING_PREVIEW_FAKE=1 pnpm preview`
+// Checks the Pinging row (0.7.1) with real input against a running `PING_PREVIEW_FAKE=1 pnpm preview`
 // started with
 // PING_PREVIEW_DEVICES="Core switch=10.192.54.1,Router=10.192.54.20,Camera A=10.192.60.11,Camera B=198.51.100.12,RIO 1=10.192.70.5,Spare=192.0.2.1"
 // It sets up a Cameras lane with both cameras as another window would, then: the row is the first under

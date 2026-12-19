@@ -11,7 +11,7 @@ export const MAX_DEVICES = 128;
 
 export const INTERVALS_MS = [200, 500, 1000, 2000, 5000, 10_000, 30_000, 60_000] as const;
 /**
- * The data each ping carries. 8 bytes (0.8.0) is the lightest, for a busy network; fping reports
+ * The data each ping carries. 8 bytes (0.7.1) is the lightest, for a busy network; fping reports
  * it as 16 bytes, with the ICMP header. A list saved with it opens on Ping 0.7.0 or earlier as invalid.
  */
 export const SIZES_BYTES = [8, 32, 56, 128, 512, 1024, 1400] as const;

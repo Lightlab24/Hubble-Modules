@@ -205,7 +205,7 @@ describe("the saved device list", () => {
     expect(() => validateDocument({ ...doc, settings: { ...doc.settings, intervalMs: 50 } })).toThrow(/ping time/u);
     expect(() => validateDocument({ ...doc, settings: { ...doc.settings, sizeBytes: 9000 } })).toThrow(/ping size/u);
     expect(() => validateDocument({ ...doc, settings: { ...doc.settings, sizeBytes: 4 } })).toThrow(/ping size/u);
-    // 8 bytes, the lightest ping (0.8.0), before 32 and the rest.
+    // 8 bytes, the lightest ping (0.7.1), before 32 and the rest.
     expect(validateDocument({ ...doc, settings: { ...doc.settings, sizeBytes: 8 } }).settings.sizeBytes).toBe(8);
     expect(SIZES_BYTES.slice(0, 2)).toEqual([8, 32]);
   });
