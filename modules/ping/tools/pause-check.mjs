@@ -104,7 +104,7 @@ await page.waitForTimeout(150);
 {
   const cams = await lane("cams");
   const a = await cellsOf("seed-3");
-  check("The press shows at once: the switch off, the lane Paused, its cameras Paused, before the save lands", cams.on === "false" && /Paused/u.test(cams.head) && a.status?.text === "Paused" && (await inspect()).document.lanes?.find((item) => item.id === "cams")?.paused === undefined, JSON.stringify({ cams, a }));
+  check("The press shows at once: the switch off, the lane's strip Paused, its cameras Paused, before the save lands", cams.on === "false" && /Paused/u.test(cams.foot) && a.status?.text === "Paused" && (await inspect()).document.lanes?.find((item) => item.id === "cams")?.paused === undefined, JSON.stringify({ cams, a }));
   check("A toast offers Undo", await frame.getByText("Pinging paused for Cameras").isVisible().catch(() => false));
 }
 await frame.getByRole("button", { name: "Collapse Cameras" }).click();
@@ -162,6 +162,24 @@ await page.waitForTimeout(1200);
 {
   const saved = (await inspect()).document.lanes?.find((item) => item.id === "cams");
   check("A failed save puts the switch back on and the cameras back to Online", (await lane("cams")).on === "true" && !saved?.paused && (await cellsOf("seed-3")).status?.text === "Online", JSON.stringify({ lane: await lane("cams"), saved }));
+}
+
+// 5. Switching a lane off and on moves nothing in its header: no dot comes before its name.
+{
+  const header = (laneId) =>
+    f.evaluate((id) => {
+      const head = document.querySelector(`#device-grid th.lane-head[data-lane-id="${id}"]`);
+      const left = (selector) => Math.round(head.querySelector(selector).getBoundingClientRect().left);
+      return { name: left(".lane-slot [class*=lane-name]"), switch: left('[role="switch"]'), dots: head.querySelectorAll('.lane-slot [role="img"]').length };
+    }, laneId);
+  const on = await header("devices:devices");
+  await frame.getByRole("switch", { name: "Ping the devices in Devices" }).click();
+  await page.waitForTimeout(800);
+  const off = await header("devices:devices");
+  await frame.getByRole("switch", { name: "Ping the devices in Devices" }).click();
+  await page.waitForTimeout(800);
+  const back = await header("devices:devices");
+  check("A lane switched off and on keeps its name and switch where they were, with no dot added", off.dots === 0 && off.name === on.name && off.switch === on.switch && back.name === on.name && back.switch === on.switch, JSON.stringify({ on, off, back }));
 }
 
 check("No page errors", errors.length === 0, errors.join(" | "));

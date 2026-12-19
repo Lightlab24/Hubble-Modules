@@ -449,9 +449,10 @@ export async function createDeviceGrid(options: GridOptions) {
       separate: true,
       // What needs a look is said beside the lane's name too: the strip is off screen in a long list.
       // A lane whose devices all answer has Hubble's green dot; one with a device that does not answer has Ping's purple count.
-      // A paused lane says so beside its name, with the off dot: its devices are not being checked.
+      // A paused lane has no status of its own: Hubble's status draws a dot before the name, which moved the name and the
+      // switch each time the lane was switched on and off (the owner's report). Its switch, its strip and its devices say Paused.
       ...(off
-        ? { status: { tone: "off" as const, text: "Paused" } }
+        ? {}
         : warning
           ? { status: { tone: "attention" as const, text: warning } }
           : counts.checked > 0 && !counts.offline

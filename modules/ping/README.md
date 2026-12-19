@@ -106,8 +106,9 @@ until one is added. It needs `module-spreadsheet-column-groups-v1`.
 - **Double-click a lane's name** to type a new one in place: Enter keeps it, Escape leaves it.
 - **A lane's own Pinging switch** (0.7.0), at the right of its name, pauses that lane while the
   others go on: its devices are left out of what fping is sent, read **Paused** (never Offline),
-  raise no alert, and show as unknown on their keys. The lane's name says Paused with a grey dot,
-  its strip says "N devices · Paused", the header counts them ("4 of 4 online · 2 paused"), and a
+  raise no alert, and show as unknown on their keys. The switch is off and the lane's strip says
+  "N devices · Paused"; nothing is added before the lane's name, so the name and the switch never
+  move when it is switched off or on. The header counts them ("4 of 4 online · 2 paused"), and a
   toast offers Undo. Switched on again, a device's lost time counts from then, not from its last
   answer before the pause. The switch is saved with the lane (`paused`), so a restart and every
   window follow it; a list from before 0.7.0 has none, and every lane is pinged. The toolbar's
