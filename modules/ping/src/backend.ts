@@ -13,7 +13,7 @@ import {
 import { DEVICE_FIELD, DEVICE_PROVIDER, FEEDBACK, MATRIX_ACTION, PAGE_ID } from "./actions.js";
 import { Pinger, type PingerOptions, type PingSample } from "./engine.js";
 import { HISTORY_SPAN_MS, type Series } from "./history.js";
-import { applyMutation, DOCUMENT_ID, rulesOf, same, sameName, spanOf, validateDocument, valueOf, type DeviceRow, type Mutation, type PingDocument } from "./model.js";
+import { applyMutation, DOCUMENT_ID, rowPaused, rulesOf, same, sameName, spanOf, validateDocument, valueOf, type DeviceRow, type Mutation, type PingDocument } from "./model.js";
 import { placeStore } from "./place-store.js";
 import { windowParts } from "./sheet-window.js";
 import { DeviceWatch, type Alert, type DeviceState, type DeviceSummary } from "./watch.js";
@@ -50,6 +50,8 @@ const failure = (
 ): ModuleActionResult => ({ status: "failure", category, message });
 
 const pingable = (row: DeviceRow) => valueOf(row, "enabled") === "TRUE" && valueOf(row, "host") !== "";
+/** A device that is pinged while the page's own Pinging is on: enabled, with an address, in a lane that isn't paused. */
+const sent = (doc: PingDocument, row: DeviceRow) => pingable(row) && !rowPaused(doc, row);
 
 export function createBackend(context: ModuleContext, options: BackendOptions = {}): ModuleInstance {
   if (!context.services) throw Error("Ping needs Hubble's portable documents.");
@@ -107,7 +109,7 @@ export function createBackend(context: ModuleContext, options: BackendOptions = 
   }
 
   const active = () => plan?.settings.pinging === true && context.connectionEnabled !== false;
-  const watching = (row: DeviceRow) => active() && pingable(row);
+  const watching = (row: DeviceRow) => active() && !!plan && sent(plan, row);
 
   /** Takes a new copy of the plan: drops results for removed or re-addressed devices, then pings what is left. */
   function adopt(doc: PingDocument) {
@@ -117,8 +119,12 @@ export function createBackend(context: ModuleContext, options: BackendOptions = 
       if (!row || valueOf(row, "host") !== watch.address) watches.delete(id);
     }
     for (const row of doc.devices) if (pingable(row) && !watches.has(row.id)) watches.set(row.id, new DeviceWatch(valueOf(row, "host")));
+    // A device that isn't pinged now (its lane or the whole page paused, or switched off) counts no
+    // silence while it waits: when it is pinged again its lost time starts from then.
+    for (const row of doc.devices) if (!watching(row)) watches.get(row.id)?.pause();
     pinger.configure({
-      addresses: active() ? doc.devices.filter(pingable).map((row) => valueOf(row, "host")) : [],
+      // A paused lane's devices are left out, unless a device pinged elsewhere has the same address.
+      addresses: active() ? doc.devices.filter((row) => sent(doc, row)).map((row) => valueOf(row, "host")) : [],
       intervalMs: doc.settings.intervalMs,
       sizeBytes: doc.settings.sizeBytes,
     });
