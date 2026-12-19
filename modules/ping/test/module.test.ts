@@ -642,6 +642,21 @@ describe("the module", () => {
     expect(feedback.filter((item) => (item.fields as { values: Record<string, string> }).values["module.device"] === "Nobody"), "a key naming no device stays unknown").toHaveLength(1);
   });
 
+  it("counts only devices that do not answer for the sidebar's badge, never a slow one", async () => {
+    const fake = fakePing();
+    const { instance, states } = backend([row("a", "Camera A", "10.0.0.5", { over: "50", lost: "2" }), row("b", "Router", "10.0.0.6")], { start: fake.start, now: () => 110_000 });
+    await instance.start!();
+    expect(source.pages?.find((page) => page.id === "ping")?.badge).toEqual({ value: "offline" });
+    // Camera A answers over its 50 ms limit: Slow, an alert, and no badge.
+    fake.current().say(answer("10.0.0.5", 100, 140));
+    fake.current().say(answer("10.0.0.6", 100, 2));
+    expect(states.at(-1)!.values).toMatchObject({ online: 2, alerts: 1, offline: 0, checked: 2 });
+    // The router stops answering: the badge counts it.
+    fake.current().say(timeout("10.0.0.6", 101));
+    fake.current().say(timeout("10.0.0.6", 104));
+    expect(states.at(-1)!.values).toMatchObject({ online: 1, alerts: 2, offline: 1, checked: 2 });
+  });
+
   it("pings two devices that share a name, and a key naming it follows the first", async () => {
     const fake = fakePing();
     const { instance, feedback, live } = backend([row("a", "RCP", "10.0.0.5", { lost: "2" }), row("b", "rcp", "10.0.0.6")], { start: fake.start, now: () => 110_000 });

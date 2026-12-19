@@ -67,8 +67,9 @@ export default defineModuleManifest({
       id: PAGE_ID,
       label: "Ping",
       icon: "ui/ping.svg",
-      // Devices that are Offline or Slow right now, from the published state.
-      badge: { value: "alerts" },
+      // Devices that are Offline right now, from the published state. A slow device answers, so it
+      // is not counted (0.7.1): the page, its lanes and its keys say what is slow.
+      badge: { value: "offline" },
       layout: "full-page",
       sections: [
         {

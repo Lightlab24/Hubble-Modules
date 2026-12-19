@@ -75,15 +75,18 @@ export function createBackend(context: ModuleContext, options: BackendOptions = 
   function counts() {
     let online = 0;
     let alerts = 0;
+    let offline = 0;
     let checked = 0;
     for (const row of plan?.devices ?? []) {
       const state = watching(row) ? (watches.get(row.id)?.state ?? "not-checked") : "not-checked";
       if (state === "not-checked") continue;
       checked++;
       if (state === "offline" || state === "slow") alerts++;
-      if (state !== "offline") online++;
+      if (state === "offline") offline++;
+      else online++;
     }
-    return { online, alerts, checked };
+    // `offline` is the sidebar's count (manifest); `alerts`, slow ones too, stays for what read it before 0.7.1.
+    return { online, alerts, offline, checked };
   }
 
   function publish() {

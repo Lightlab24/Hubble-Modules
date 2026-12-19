@@ -280,8 +280,11 @@ added device never announces one that was already down; every change after that 
 
 - writes a line to the Status Log, such as *RIO Truck B (10.192.4.31) stopped answering: no answer for 3 s*;
 - raises a macOS notification when Notifications is on (no Dock bounce);
-- changes any key that shows the device;
-- counts in the badge on the Ping tab in the sidebar.
+- changes any key that shows the device.
+
+The red count on the Ping tab in the sidebar is the devices that are **Offline** right now. A Slow
+device still answers, so from 0.7.1 it is not counted there (published as `offline`; `alerts`, which
+counts Slow ones too, is still published).
 
 ## Buttons
 
