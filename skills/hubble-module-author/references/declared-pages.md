@@ -146,6 +146,14 @@ in Hubble-Modules is a full controls page.
   it is a whole number above zero. Zero, a missing value or a stopped module shows
   nothing. `tone` is `alert` (red, the default) or `info`. Publish state when the count
   changes.
+- **Your own marks.** With `module-page-custom-badges-v1` the value may also be a mark of
+  your own, `{ text, color, label }`, or a list of up to four, shown in order
+  (`ModulePageBadgeValue` in the SDK). `text` is words or a number, up to 24 characters;
+  `color` is any `#RRGGBB`, and Hubble writes the words in black or white, whichever reads
+  on it; `label` is what a screen reader hears, such as "3 offline". The marks sit after
+  the tab's name and never cover it: the name shortens first, then a long mark shortens
+  its words. With the sidebar collapsed only the first shows, on the icon's corner.
+  Publish an empty list to show none.
 
 ## Keeping saved data
 

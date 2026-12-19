@@ -4,7 +4,8 @@ Module ID `network-ping`, version 0.7.1. Pings network devices, keeps a timeline
 alerts when a device stops answering or answers slowly. It is a workspace module: add it once, and
 its **Ping** page lists every device. It needs a Hubble with module windows and the page kit
 (`module-page-windows-v1` and `module-page-kit-v1`, Hubble 2.4.0 beta 14 or later); 0.1.8 is the
-last version for a Hubble without module windows.
+last version for a Hubble without module windows. 0.7.1 also needs `module-page-custom-badges-v1`
+(Hubble 2.5.0-beta.7 or later) for its purple sidebar count; 0.7.0 is the last for an older Hubble.
 
 ## The Ping page
 
@@ -282,9 +283,10 @@ added device never announces one that was already down; every change after that 
 - raises a macOS notification when Notifications is on (no Dock bounce);
 - changes any key that shows the device.
 
-The red count on the Ping tab in the sidebar is the devices that are **Offline** right now. A Slow
-device still answers, so from 0.7.1 it is not counted there (published as `offline`; `alerts`, which
-counts Slow ones too, is still published).
+The count on the Ping tab in the sidebar is the devices that are **Offline** right now, in Ping's
+No answer purple (0.7.1; it was red, and counted Slow ones too). A Slow device still answers, so it
+is not counted there. It is Ping's own mark (`module-page-custom-badges-v1`, Hubble 2.5.0-beta.7 or
+later), published as `sidebar`; `offline` and `alerts` (Slow ones too) are still published.
 
 ## Buttons
 

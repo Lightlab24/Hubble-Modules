@@ -9,7 +9,7 @@ export default defineModuleManifest({
   // One Ping module per workspace; its page lists every device.
   instanceScope: "workspace",
   host: {
-    minimumVersion: "2.4.0-beta.14",
+    minimumVersion: "2.5.0-beta.7",
     requiredFeatures: [
       // Every general piece of the page is Hubble's: one feature for the whole page kit.
       "module-page-kit-v1",
@@ -47,8 +47,9 @@ export default defineModuleManifest({
       "module-feedback-trigger-groups-v1",
       // Lets an alert ask for a notification without the Dock bounce.
       "host-alert-choices-v1",
-      // The alert count on the Ping tab in the sidebar.
+      // The count of offline devices on the Ping tab in the sidebar, in Ping's purple (0.7.1).
       "module-page-badges-v1",
+      "module-page-custom-badges-v1",
       // The page can be open in several HubDash windows at once.
       "module-page-windows-v1",
       // Where each window was last left is kept on this computer, out of the workspace.
@@ -67,9 +68,10 @@ export default defineModuleManifest({
       id: PAGE_ID,
       label: "Ping",
       icon: "ui/ping.svg",
-      // Devices that are Offline right now, from the published state. A slow device answers, so it
-      // is not counted (0.7.1): the page, its lanes and its keys say what is slow.
-      badge: { value: "offline" },
+      // Devices that are Offline right now, from the published state, in the purple of No answer
+      // (module-page-custom-badges-v1). A slow device answers, so it is not counted (0.7.1): the page,
+      // its lanes and its keys say what is slow.
+      badge: { value: "sidebar" },
       layout: "full-page",
       sections: [
         {

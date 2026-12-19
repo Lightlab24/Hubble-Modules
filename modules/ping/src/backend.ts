@@ -9,11 +9,12 @@ import {
   type ModuleFeedbackSubscription,
   type ModuleInstance,
   type ModuleJsonValue,
+  type ModulePageBadgeValue,
 } from "@hubble/module-sdk";
 import { DEVICE_FIELD, DEVICE_PROVIDER, FEEDBACK, MATRIX_ACTION, PAGE_ID } from "./actions.js";
 import { Pinger, type PingerOptions, type PingSample } from "./engine.js";
 import { HISTORY_SPAN_MS, type Series } from "./history.js";
-import { applyMutation, DOCUMENT_ID, rowPaused, rulesOf, same, sameName, spanOf, validateDocument, valueOf, type DeviceRow, type Mutation, type PingDocument } from "./model.js";
+import { applyMutation, DOCUMENT_ID, PING_COLORS, rowPaused, rulesOf, same, sameName, spanOf, validateDocument, valueOf, type DeviceRow, type Mutation, type PingDocument } from "./model.js";
 import { placeStore } from "./place-store.js";
 import { windowParts } from "./sheet-window.js";
 import { DeviceWatch, type Alert, type DeviceState, type DeviceSummary } from "./watch.js";
@@ -85,8 +86,10 @@ export function createBackend(context: ModuleContext, options: BackendOptions = 
       if (state === "offline") offline++;
       else online++;
     }
-    // `offline` is the sidebar's count (manifest); `alerts`, slow ones too, stays for what read it before 0.7.1.
-    return { online, alerts, offline, checked };
+    // The Ping tab's mark in the sidebar (manifest: badge): the devices that do not answer, in the
+    // purple of No answer, never a slow one (0.7.1). `alerts`, slow ones too, stays for what read it.
+    const sidebar: ModulePageBadgeValue = offline ? [{ text: offline, color: PING_COLORS.lost.toLowerCase(), label: `${offline} offline` }] : [];
+    return { online, alerts, offline, checked, sidebar };
   }
 
   function publish() {
