@@ -4,7 +4,7 @@
 // (198.51.100.x answers in about 150 ms, 192.0.2.x never). It sets up a Cameras lane with both
 // cameras and the Colors editor's times as another window would, then: Online in bold green for a
 // device over its limit, Now in its bar's colour, the lane's switch pressed with the save held and a
-// second edit before it lands, fping's addresses, no alert while paused, Undo, and a failed save.
+// second edit before it lands, fping's addresses, no alert while paused, no toast, and a failed save.
 // Run it from a folder that has @playwright/test. Cropped pictures go to the folder given, or /tmp.
 import { createRequire } from "node:module";
 // Playwright comes from the folder it is run in, as this module doesn't carry it.
@@ -105,7 +105,7 @@ await page.waitForTimeout(150);
   const cams = await lane("cams");
   const a = await cellsOf("seed-3");
   check("The press shows at once: the switch off, the lane's strip Paused, its cameras Paused, before the save lands", cams.on === "false" && /Paused/u.test(cams.foot) && a.status?.text === "Paused" && (await inspect()).document.lanes?.find((item) => item.id === "cams")?.paused === undefined, JSON.stringify({ cams, a }));
-  check("A toast offers Undo", await frame.getByText("Pinging paused for Cameras").isVisible().catch(() => false));
+  check("The switch raises no toast: pressing it again is its undo", (await frame.getByText(/Pinging paused/u).count()) === 0 && (await frame.getByRole("button", { name: "Undo" }).count()) === 0);
 }
 await frame.getByRole("button", { name: "Collapse Cameras" }).click();
 await page.waitForTimeout(150);
@@ -134,7 +134,7 @@ await page.waitForTimeout(800);
   await frame.locator("#device-grid").screenshot({ path: `${shots}/ping-cameras-paused.png` });
 }
 
-// 3. The switch pressed again pings the lane again; switched off once more, the toast's Undo puts it back on.
+// 3. The switch pressed again pings the lane again.
 await frame.getByRole("switch", { name: "Ping the devices in Cameras" }).click();
 await page.waitForTimeout(2500);
 {
@@ -145,14 +145,6 @@ await page.waitForTimeout(2500);
   check("Camera B reads Online again once it answers, its Now red", b.status?.text === "Online" && b.now?.color === rgb(LEVELS.red), JSON.stringify(b));
   const fresh = now.logs.map((item) => item.message).filter((line) => /Camera/u.test(line) && /stopped answering/u.test(line));
   check("Switching on raises no lost alert for the time it was paused", fresh.length === 0, JSON.stringify(fresh));
-}
-await frame.getByRole("switch", { name: "Ping the devices in Cameras" }).click();
-await page.waitForTimeout(600);
-await frame.getByRole("button", { name: "Undo" }).click();
-await page.waitForTimeout(1200);
-{
-  const saved = (await inspect()).document.lanes?.find((item) => item.id === "cams");
-  check("The toast's Undo switches the lane back on", saved && !("paused" in saved) && (await lane("cams")).on === "true", JSON.stringify(saved));
 }
 
 // 4. A save that fails puts the switch back and says so.

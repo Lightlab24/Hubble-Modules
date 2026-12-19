@@ -844,11 +844,8 @@ try {
       lanes: () => shown.lanes(),
       laneItems: (lane) => laneItems(pane, lane),
       onRenameLane: (laneId, name) => tryChange(() => renameLane(store.document, laneId, name)),
-      onPauseLane: (laneId, paused) => {
-        const lane = allLanes(store.document).find((item) => item.id === laneId);
-        // A lane switched off says so, with Undo, as Hubble's lanes do; switched on, its devices answer for it.
-        if (tryChange(() => setLanePaused(store.document, laneId, paused)) && paused && lane) offerUndo(`Pinging paused for ${lane.name}`);
-      },
+      // A lane's switch raises no toast: pressing it again is its undo (the owner's choice). Edit › Undo still has it.
+      onPauseLane: (laneId, paused) => void tryChange(() => setLanePaused(store.document, laneId, paused)),
       span: () => place.now.span,
       sheet: () => shown.openId(),
       // A sheet's own window has no pane bar: its one list's zoom sits in the toolbar.
