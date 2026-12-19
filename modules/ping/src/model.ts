@@ -10,7 +10,11 @@ export const DOCUMENT_ID = "ping-plan";
 export const MAX_DEVICES = 128;
 
 export const INTERVALS_MS = [200, 500, 1000, 2000, 5000, 10_000, 30_000, 60_000] as const;
-export const SIZES_BYTES = [32, 56, 128, 512, 1024, 1400] as const;
+/**
+ * The data each ping carries. 8 bytes (0.8.0) is the lightest, for a busy network; fping reports
+ * it as 16 bytes, with the ICMP header. A list saved with it opens on Ping 0.7.0 or earlier as invalid.
+ */
+export const SIZES_BYTES = [8, 32, 56, 128, 512, 1024, 1400] as const;
 export const SPANS = [
   { id: "1m", label: "1 min", heading: "Last 1 Min", ms: 60_000 },
   { id: "10m", label: "10 min", heading: "Last 10 Min", ms: 600_000 },
@@ -858,6 +862,16 @@ export const setLanePaused = (document: PingDocument, id: string, paused: boolea
     if (paused) lane.paused = true;
     else delete lane.paused;
   });
+/** The lanes whose own Pinging switch is off, on every sheet. */
+export const pausedLanes = (document: PingDocument): Lane[] => allLanes(document).filter((lane) => lane.paused === true);
+/** Turns every lane's own Pinging switch back on, on every sheet, as one step; null when none is off. */
+export function pingAllLanes(document: PingDocument): LanesChange | null {
+  if (!pausedLanes(document).length) return null;
+  return lanesChange(
+    document,
+    clone(allLanes(document)).map(({ paused: _paused, ...lane }) => lane),
+  );
+}
 /** Whether a lane's own Pinging switch is off. */
 export const lanePaused = (document: PingDocument, laneId: string) => allLanes(document).some((lane) => lane.id === laneId && lane.paused === true);
 /** Whether a device is in a lane whose Pinging switch is off, so it is not pinged whatever the page's own switch says. */

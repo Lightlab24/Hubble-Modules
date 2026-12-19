@@ -16,6 +16,9 @@ import {
   moveRowInLane,
   moveRowsToLane,
   moveRowsToSheet,
+  addSheet,
+  pausedLanes,
+  pingAllLanes,
   removeLane,
   renameLane,
   rowPaused,
@@ -155,6 +158,26 @@ describe("lanes", () => {
     const back = applyMutation(after, { ...inverse(document, pause), strict: true });
     expect(lanePaused(back, "cams")).toBe(false);
     expect(back.devices.some((row) => rowPaused(back, row))).toBe(false);
+  });
+
+  it("Ping all lanes switches every paused lane back on, on every sheet, as one step that Undo takes back", () => {
+    let document = applyMutation(start(), addLane(start(), "cams", "devices", "Cameras"));
+    document = applyMutation(document, moveRowsToLane(document, ["b"], "cams")!);
+    document = applyMutation(document, addSheet(document, "stage", "Stage"));
+    document = applyMutation(document, addLane(document, "rio", "stage", "RIO"));
+    expect(pingAllLanes(document)).toBeNull();
+    const first = lanesOf(document, "devices")[0]!.id;
+    for (const id of [first, "cams", "rio"]) document = applyMutation(document, setLanePaused(document, id, true)!);
+    expect(pausedLanes(document).map((lane) => lane.id)).toEqual([first, "cams", "rio"]);
+    const all = pingAllLanes(document)!;
+    const after = applyMutation(document, all);
+    expect(pausedLanes(after)).toEqual([]);
+    expect(after.devices.some((row) => rowPaused(after, row))).toBe(false);
+    // Only the switches change: every lane keeps its name, sheet and place, written as before 0.7.0.
+    expect(allLanes(after)).toEqual(allLanes(document).map(({ paused: _paused, ...lane }) => lane));
+    expect(pingAllLanes(after)).toBeNull();
+    const back = applyMutation(after, { ...inverse(document, all), strict: true });
+    expect(pausedLanes(back).map((lane) => lane.id)).toEqual([first, "cams", "rio"]);
   });
 
   it("a pause in one window and a rename or fold in another both stay", () => {

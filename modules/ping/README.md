@@ -1,6 +1,6 @@
 # Ping
 
-Module ID `network-ping`, version 0.7.0. Pings network devices, keeps a timeline of each one, and
+Module ID `network-ping`, version 0.8.0. Pings network devices, keeps a timeline of each one, and
 alerts when a device stops answering or answers slowly. It is a workspace module: add it once, and
 its **Ping** page lists every device. It needs a Hubble with module windows and the page kit
 (`module-page-windows-v1` and `module-page-kit-v1`, Hubble 2.4.0 beta 14 or later); 0.1.8 is the
@@ -112,8 +112,9 @@ until one is added. It needs `module-spreadsheet-column-groups-v1`.
   move when it is switched off or on. The header counts them ("4 of 4 online · 2 paused"). It raises
   no toast: pressing the switch again puts it back. Switched on again, a device's lost time counts from then, not from its last
   answer before the pause. The switch is saved with the lane (`paused`), so a restart and every
-  window follow it; a list from before 0.7.0 has none, and every lane is pinged. The toolbar's
-  **Pinging** still pauses every lane at once.
+  window follow it; a list from before 0.7.0 has none, and every lane is pinged. The page's own
+  **Pinging** switch still pauses every lane at once, and **Ping all lanes** (0.8.0) turns every
+  lane's switch back on.
 - **A lane's own menu** (the button at the end of its name): Add device, Add lane, Rename lane…,
   Move lane left and right, **Match all lanes**, which gives every lane on every sheet the columns
   this one keeps while collapsed, and Remove lane, which takes the lane's devices with it after
@@ -128,7 +129,7 @@ until one is added. It needs `module-spreadsheet-column-groups-v1`.
 
 With lanes, a row of the sheet is no longer one device, so the list has no row numbers, and three
 things from 0.5.1 are gone: picking whole rows by their numbers, dragging a row number to move a
-device (drag its grip instead), and making a row taller. `tools/lanes-check.mjs` checks lanes with real input. `tools/pause-check.mjs` checks a lane's Pinging switch, Online and the Now colour the same way, against a preview started with `PING_PREVIEW_FAKE=1`; the preview's `/__inspect` says which addresses its stand-in fping was given.
+device (drag its grip instead), and making a row taller. `tools/lanes-check.mjs` checks lanes with real input. `tools/pause-check.mjs` checks a lane's Pinging switch, Online and the Now colour the same way, against a preview started with `PING_PREVIEW_FAKE=1`; the preview's `/__inspect` says which addresses and size its stand-in fping was given. `tools/bar-check.mjs` checks the Pinging row, Ping all lanes and 8 bytes the same way.
 
 **Add device** adds one row. The **Devices** box beside it sets how many rows there are: type a
 number to add blank rows at the end or take the last ones off. Blank rows go without asking; a row
@@ -139,10 +140,21 @@ dragging or Shift-clicking cells, or by the row numbers: click one, Shift-click 
 Command-click to add or drop one. Right-clicking outside the selection removes only that row. One
 Undo brings them all back.
 
-The toolbar sets what every device shares: **Pinging** (On or Paused, every lane at once; each lane
-also has its own switch), **Ping every** (0.2 s to
-60 s) and **Size** (32 to 1400 bytes). The **Alerts** row under it sets the global **Answer over**
-and **No answer for**, and whether an alert also raises a macOS **notification**.
+**The Pinging row** (0.8.0) is the page's first row under its header, across the whole page, so
+whether Ping is sending is the first thing seen. It holds:
+
+- **Pinging**, On or Paused: every lane at once. Each lane also has its own switch.
+- **Ping all lanes**: turns Pinging on, and every lane's own switch, on every sheet, after lanes
+  were switched off one by one. It is dimmed, with "Every lane is pinging" as its tip, while
+  nothing is off. The page's switch and the lanes are each one Undo step (⌘Z in the list), and it
+  raises no toast, as the switches raise none.
+- **Ping every** (0.2 s to 60 s) and **Size** (8 to 1400 bytes). 8 bytes (0.8.0) is the lightest ping,
+  for a busy network; fping reports it as 16 bytes, its data and the ICMP header. A list saved with 8 bytes is refused by Ping 0.7.0 and earlier.
+
+The row says nothing of what is paused: the switches, the lanes' strips and the header do. The
+toolbar under it adds devices and lanes and sets how the sheet looks. The **Alerts** row under that
+sets the global **Answer over** and **No answer for**, and whether an alert also raises a macOS
+**notification**.
 
 **Sheets** sit under the device list, on Hubble's own sheet tabs, so different things can be
 tracked apart: Cameras, Network, RIO. Each device is on one sheet, and every sheet's devices are
