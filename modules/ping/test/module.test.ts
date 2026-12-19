@@ -6,7 +6,7 @@ import { findFping, parsePingLine, pingArguments, Pinger, type PingProcess, type
 import { History } from "../src/history.js";
 import source from "../src/manifest.js";
 import { readPlace, startingPlace } from "../src/place.js";
-import { addSheet, setLanePaused, type Lane, moveRowsToSheet, moveSheet, removeSheet, renameSheet, sheetOf, sheetRows, sheetsOf, applyMutation, bytesPerSecond, colorFor, colorsOf, contrastRatio, lostWordsReadable, defaultDocument, PING_COLORS, roundScale, scaleStep, stepScale, DOCUMENT_ID, deviceHasData, formatRate, insertRows, inverse, newDevice, normalizeValue, rulesOf, ruleText, setDeviceCount, validateDocument, validateValue, valueOf, type DeviceRow, type Mutation, type PingDocument } from "../src/model.js";
+import { addSheet, setLanePaused, SIZES_BYTES, type Lane, moveRowsToSheet, moveSheet, removeSheet, renameSheet, sheetOf, sheetRows, sheetsOf, applyMutation, bytesPerSecond, colorFor, colorsOf, contrastRatio, lostWordsReadable, defaultDocument, PING_COLORS, roundScale, scaleStep, stepScale, DOCUMENT_ID, deviceHasData, formatRate, insertRows, inverse, newDevice, normalizeValue, rulesOf, ruleText, setDeviceCount, validateDocument, validateValue, valueOf, type DeviceRow, type Mutation, type PingDocument } from "../src/model.js";
 import { DeviceWatch } from "../src/watch.js";
 
 const cleanup: (() => unknown)[] = [];
@@ -204,6 +204,10 @@ describe("the saved device list", () => {
     const doc = defaultDocument();
     expect(() => validateDocument({ ...doc, settings: { ...doc.settings, intervalMs: 50 } })).toThrow(/ping time/u);
     expect(() => validateDocument({ ...doc, settings: { ...doc.settings, sizeBytes: 9000 } })).toThrow(/ping size/u);
+    expect(() => validateDocument({ ...doc, settings: { ...doc.settings, sizeBytes: 4 } })).toThrow(/ping size/u);
+    // 8 bytes, the lightest ping (0.7.1), before 32 and the rest.
+    expect(validateDocument({ ...doc, settings: { ...doc.settings, sizeBytes: 8 } }).settings.sizeBytes).toBe(8);
+    expect(SIZES_BYTES.slice(0, 2)).toEqual([8, 32]);
   });
 
   it("reads where a window was left, and a list saved before 0.2.1 for where a page opens", () => {
@@ -380,10 +384,13 @@ describe("reading fping", () => {
     expect(parsePingLine("[1795132194.12204] 192.0.2.1 : [0], timed out (NaN avg, 100% loss)")).toEqual({ address: "192.0.2.1", at: 1795132194122, rtt: null });
     expect(parsePingLine("127.0.0.1 : xmt/rcv/%loss = 4/4/0%, min/avg/max = 0.112/0.171/0.242")).toBeNull();
     expect(parsePingLine("")).toBeNull();
+    // An 8-byte ping, as fping 5.1 on macOS prints it: its data and the 8-byte ICMP header.
+    expect(parsePingLine("[1797701653.24243] 127.0.0.1 : [1], 16 bytes, 0.212 ms (0.168 avg, 0% loss)")).toEqual({ address: "127.0.0.1", at: 1797701653242, rtt: 0.212 });
   });
 
   it("asks fping for the chosen time and size", () => {
     expect(pingArguments({ addresses: ["10.0.0.1", "10.0.0.2"], intervalMs: 500, sizeBytes: 1400 })).toEqual(["-l", "-D", "-p", "500", "-i", "1", "-b", "1400", "10.0.0.1", "10.0.0.2"]);
+    expect(pingArguments({ addresses: ["10.0.0.1"], intervalMs: 1000, sizeBytes: 8 })).toEqual(["-l", "-D", "-p", "1000", "-i", "1", "-b", "8", "10.0.0.1"]);
   });
 
   it("starts again with a new plan, stops for an empty one, and restarts after a crash", async () => {
@@ -633,6 +640,23 @@ describe("the module", () => {
     expect(feedback.at(-1)).toMatchObject({ state: "active", appearance: { triggers: ["online"] } });
     expect(states.at(-1)!.values).toMatchObject({ online: 2, alerts: 0 });
     expect(feedback.filter((item) => (item.fields as { values: Record<string, string> }).values["module.device"] === "Nobody"), "a key naming no device stays unknown").toHaveLength(1);
+  });
+
+  it("counts only devices that do not answer for the sidebar's badge, never a slow one", async () => {
+    const fake = fakePing();
+    const { instance, states } = backend([row("a", "Camera A", "10.0.0.5", { over: "50", lost: "2" }), row("b", "Router", "10.0.0.6")], { start: fake.start, now: () => 110_000 });
+    await instance.start!();
+    // The Ping tab's mark: the offline devices in the purple of No answer (module-page-custom-badges-v1).
+    expect(source.pages?.find((page) => page.id === "ping")?.badge).toEqual({ value: "sidebar" });
+    expect(source.host).toMatchObject({ requiredFeatures: expect.arrayContaining(["module-page-custom-badges-v1"]) });
+    // Camera A answers over its 50 ms limit: Slow, an alert, and no badge.
+    fake.current().say(answer("10.0.0.5", 100, 140));
+    fake.current().say(answer("10.0.0.6", 100, 2));
+    expect(states.at(-1)!.values).toMatchObject({ online: 2, alerts: 1, offline: 0, checked: 2, sidebar: [] });
+    // The router stops answering: the badge counts it.
+    fake.current().say(timeout("10.0.0.6", 101));
+    fake.current().say(timeout("10.0.0.6", 104));
+    expect(states.at(-1)!.values).toMatchObject({ online: 1, alerts: 2, offline: 1, checked: 2, sidebar: [{ text: 1, color: "#a97cf0", label: "1 offline" }] });
   });
 
   it("pings two devices that share a name, and a key naming it follows the first", async () => {

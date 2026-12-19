@@ -543,6 +543,13 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "pages[].badge: a count on the sidebar tab, read from a published state value.",
   ),
   feature(
+    "module-page-custom-badges-v1",
+    "2.5.0-beta.7",
+    "pages",
+    "declared-pages.md",
+    "pages[].badge's value may be the module's own marks: words and a colour, up to four at once.",
+  ),
+  feature(
     "module-theme-v1",
     "2.2.3-beta.9",
     "pages",

@@ -16,6 +16,21 @@
   <div id="gone" class="gone" data-hubble-region hidden>
     <div data-hubble-state="empty" role="status"><h2 data-hubble-state-title>This sheet is no longer here</h2><p data-hubble-state-body>It was removed from Ping. If it is put back, it shows here again.</p></div>
   </div>
+  <div class="toolbar pinging-bar" id="pinging-bar" data-hubble-strip="toolbar" role="toolbar" aria-label="Pinging">
+    <div class="toolbar-group" data-hubble-group><div id="pinging"></div></div>
+    <div class="toolbar-group" data-hubble-group>
+      <button id="ping-all-lanes" type="button" data-hubble-button="other" data-hubble-key="ping-all-lanes" data-hubble-tip="Turns Pinging on, and every lane's own switch, on every sheet">Ping all lanes</button>
+    </div>
+    <span class="toolbar-divider" data-hubble-divider></span>
+    <div class="toolbar-group" data-hubble-group>
+      <span data-hubble-label aria-hidden="true">Ping every</span>
+      <select id="every" data-hubble-field data-hubble-key="every" aria-label="Ping every"></select>
+    </div>
+    <div class="toolbar-group" data-hubble-group>
+      <span data-hubble-label aria-hidden="true">Size</span>
+      <select id="size" data-hubble-field data-hubble-key="size" aria-label="Ping size"></select>
+    </div>
+  </div>
   <div class="toolbar" data-hubble-strip="toolbar" role="toolbar" aria-label="Ping controls">
     <div class="toolbar-group" data-hubble-group>
       <button id="add-device" type="button" data-hubble-button="other" data-hubble-key="add-device"><span aria-hidden="true">+</span> Add device</button>
@@ -27,16 +42,6 @@
     <div class="toolbar-group" data-hubble-group>
       <button id="add-lane" type="button" data-hubble-button="quiet" data-hubble-key="add-lane" data-hubble-tip="Another lane beside this sheet's others, with its own devices"><span aria-hidden="true">+</span> Add lane</button>
       <button id="fold-lanes" type="button" data-hubble-button="quiet" data-hubble-key="fold-lanes" data-hubble-tip="Collapse every lane on this sheet to the columns it keeps">Collapse all</button>
-    </div>
-    <span class="toolbar-divider" data-hubble-divider></span>
-    <div class="toolbar-group" data-hubble-group><div id="pinging"></div></div>
-    <div class="toolbar-group" data-hubble-group>
-      <span data-hubble-label aria-hidden="true">Ping every</span>
-      <select id="every" data-hubble-field data-hubble-key="every" aria-label="Ping every"></select>
-    </div>
-    <div class="toolbar-group" data-hubble-group>
-      <span data-hubble-label aria-hidden="true">Size</span>
-      <select id="size" data-hubble-field data-hubble-key="size" aria-label="Ping size"></select>
     </div>
     <span data-hubble-spacer></span>
     <div class="toolbar-group toolbar-end" data-hubble-group><div id="span"></div></div>

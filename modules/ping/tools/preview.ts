@@ -92,10 +92,13 @@ const context = {
  */
 /** The addresses the stand-in fping was last started with, for a check to read from /__inspect. */
 let pinging: readonly string[] = [];
+/** The size, in bytes, the stand-in fping was last started with (its -b). */
+let pingBytes: number | null = null;
 function fakePinger(args: readonly string[]): PingProcess {
   const every = Number(args[args.indexOf("-p") + 1]) || 1000;
   const addresses = args.slice(args.indexOf("-b") + 2);
   pinging = addresses;
+  pingBytes = Number(args[args.indexOf("-b") + 1]);
   const listeners: ((chunk: string) => void)[] = [];
   let count = 0;
   // A fixed sequence, so every run of the preview draws the same picture.
@@ -203,7 +206,7 @@ const server = createServer(async (request, response) => {
     if (url.pathname === "/__inspect") {
       // Where the whole page was last left (place.ts), which the worker keeps apart from the list.
       const remembered = (await instance.call!("page.ping", { sectionId: "frontend", commandId: "place", value: { key: url.searchParams.get("key") ?? "" } } as never, { signal: new AbortController().signal } as never)) as { place?: unknown };
-      return send({ document: saved.value, revision: saved.revision, writes, logs, alerts, feedback: feedback.slice(-20), state, place: remembered.place ?? null, pinging });
+      return send({ document: saved.value, revision: saved.revision, writes, logs, alerts, feedback: feedback.slice(-20), state, place: remembered.place ?? null, pinging, pingBytes });
     }
     if (url.pathname === "/__state") return send(state);
     if (url.pathname.startsWith("/api/module-controls/")) {

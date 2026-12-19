@@ -287,7 +287,8 @@ export const ModulePageSchema = z.strictObject({
   /**
    * A count on the page's sidebar tab, such as alerts waiting. Hubble reads the published state value named by
    * `value` and shows it while it is a whole number above zero; anything else shows no badge. `tone` is `alert`
-   * (the default, red) or `info`. Requires module-page-badges-v1.
+   * (the default, red) or `info`. Requires module-page-badges-v1. With module-page-custom-badges-v1 the value
+   * may also be a ModulePageBadgeValue: the module's own words and colour, or a list of up to four marks.
    */
   badge: z
     .strictObject({
@@ -390,6 +391,27 @@ export const ModuleFeedbackDefinitionSchema = z.strictObject({
   description: DescriptionSchema,
   fields: FieldsSchema,
 });
+/**
+ * One mark on a page's sidebar tab, published in the state value its `badge` names
+ * (module-page-custom-badges-v1): `text` (words or a number, up to 24 characters), an optional
+ * `color` (#RRGGBB, the module's own; Hubble writes the words in black or white, whichever reads
+ * on it) and an optional `label`, what a screen reader hears ("3 offline").
+ */
+export type ModulePageBadgeMark = {
+  text: string | number;
+  color?: string;
+  label?: string;
+};
+/**
+ * What a page's `badge` value may hold: a whole number above zero (module-page-badges-v1), one
+ * mark, or a list of up to four, shown in order (module-page-custom-badges-v1). Anything else,
+ * zero, an empty list or a missing value, shows nothing.
+ */
+export type ModulePageBadgeValue =
+  | number
+  | ModulePageBadgeMark
+  | (number | ModulePageBadgeMark)[];
+
 export const ModuleManifestSchema = z
   .strictObject({
     formatVersion: z.literal(1),

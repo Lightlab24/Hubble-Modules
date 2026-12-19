@@ -43,6 +43,8 @@ import {
   setLanesHidden,
   setLaneKept,
   setLanePaused,
+  pausedLanes,
+  pingAllLanes,
   rowPaused,
   laneRows,
   lanesMatch,
@@ -1268,6 +1270,7 @@ try {
         ? `${count} device${count === 1 ? "" : "s"}${pausedCount ? ` (${pausedCount} paused)` : ""} · ${settings().sizeBytes} bytes every ${formatInterval(settings().intervalMs)} · about ${formatRate(bytesPerSecond(count, settings()))} in total · Alerts go to the Status Log${settings().notify ? ", a notification" : ""} and any key that shows the device`
         : "Paused · nothing is being sent",
     );
+    refreshPingingBar();
     refreshTarget();
     for (const pane of panes) {
       // A sheet with several lanes always shows them, each with its own Add device; one empty lane shows the sheet's words.
@@ -1292,6 +1295,30 @@ try {
     updateTimeline();
   }
   store.subscribe(update);
+
+  /**
+   * The Pinging row, the page's first under its header: the page's own switch, Ping all lanes, which
+   * switches the page and every lane back on, Ping every and Size. It says nothing of what is paused:
+   * the switches and the lanes' strips do (the owner's choice, December 2026).
+   */
+  function refreshPingingBar() {
+    const off = pausedLanes(store.document).length;
+    const on = settings().pinging;
+    const button = el<HTMLButtonElement>("ping-all-lanes");
+    button.disabled = on && !off;
+    const paused = off === 1 ? "the paused lane" : `the ${off} paused lanes`;
+    const where = sheetsOf(store.document).length > 1 ? ", on every sheet" : "";
+    setAttribute(
+      button,
+      "data-hubble-tip",
+      !on ? (off ? `Turns Pinging on, and ${paused}${where}` : "Turns Pinging on") : off ? `Turns on ${paused}${where}` : "Every lane is pinging",
+    );
+  }
+  // The page's own switch first, as it can be off with every lane on, then every lane, each its own step.
+  el("ping-all-lanes").addEventListener("click", () => {
+    if (!settings().pinging) setSettings({ pinging: true });
+    tryChange(() => pingAllLanes(store.document));
+  });
 
   el("add-device").addEventListener("click", () => insert(activePane(), undefined, null));
   el("add-lane").addEventListener("click", () => void addLaneTo(activePane()));
