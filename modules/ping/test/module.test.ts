@@ -6,7 +6,7 @@ import { findFping, parsePingLine, pingArguments, Pinger, type PingProcess, type
 import { History } from "../src/history.js";
 import source from "../src/manifest.js";
 import { readPlace, startingPlace } from "../src/place.js";
-import { addSheet, moveRowsToSheet, moveSheet, removeSheet, renameSheet, sheetOf, sheetRows, sheetsOf, applyMutation, bytesPerSecond, colorFor, colorsOf, contrastRatio, lostWordsReadable, defaultDocument, PING_COLORS, roundScale, scaleStep, stepScale, DOCUMENT_ID, deviceHasData, formatRate, insertRows, inverse, newDevice, normalizeValue, rulesOf, ruleText, setDeviceCount, validateDocument, validateValue, valueOf, type DeviceRow, type Mutation, type PingDocument } from "../src/model.js";
+import { addSheet, setLanePaused, type Lane, moveRowsToSheet, moveSheet, removeSheet, renameSheet, sheetOf, sheetRows, sheetsOf, applyMutation, bytesPerSecond, colorFor, colorsOf, contrastRatio, lostWordsReadable, defaultDocument, PING_COLORS, roundScale, scaleStep, stepScale, DOCUMENT_ID, deviceHasData, formatRate, insertRows, inverse, newDevice, normalizeValue, rulesOf, ruleText, setDeviceCount, validateDocument, validateValue, valueOf, type DeviceRow, type Mutation, type PingDocument } from "../src/model.js";
 import { DeviceWatch } from "../src/watch.js";
 
 const cleanup: (() => unknown)[] = [];
@@ -76,9 +76,13 @@ function fakePing() {
 const answer = (address: string, seconds: number, ms: number) => `[${seconds.toFixed(5)}] ${address} : [0], 64 bytes, ${ms} ms (${ms} avg, 0% loss)`;
 const timeout = (address: string, seconds: number) => `[${seconds.toFixed(5)}] ${address} : [0], timed out (NaN avg, 100% loss)`;
 
-function backend(devices: DeviceRow[], options: BackendOptions & { connectionEnabled?: boolean; settings?: Partial<PingDocument["settings"]>; hostFeatures?: readonly string[] } = {}) {
-  const initial = defaultDocument();
-  initial.devices = devices;
+function backend(
+  devices: DeviceRow[],
+  options: BackendOptions & { connectionEnabled?: boolean; settings?: Partial<PingDocument["settings"]>; hostFeatures?: readonly string[]; lanes?: Lane[]; saved?: PingDocument } = {},
+) {
+  const initial = options.saved ? structuredClone(options.saved) : defaultDocument();
+  if (!options.saved) initial.devices = devices;
+  if (options.lanes) initial.lanes = options.lanes;
   Object.assign(initial.settings, options.settings);
   const documents = documentStore(initial);
   const states: { values: { online: number; alerts: number; checked: number } }[] = [];
@@ -841,4 +845,99 @@ describe.runIf(Boolean(findFping()))("real pings", () => {
     // It never answered, so Offline is where it started: shown, but not announced.
     expect(logs).toEqual([]);
   }, 20_000);
+});
+
+describe("a lane's own Pinging switch", () => {
+  const lanes = (paused: boolean): Lane[] => [
+    { id: "cams", name: "Cameras", sheetId: "devices", ...(paused ? { paused: true } : {}) },
+    { id: "net", name: "Network", sheetId: "devices" },
+  ];
+  const inLane = (laneId: string, device: DeviceRow): DeviceRow => ({ ...device, laneId });
+  const addresses = (fake: ReturnType<typeof fakePing>) => fake.current().args.slice(8);
+  const key = (device: string) => ({ id: "device", fields: { actionId: "row", actionColumnId: "column", values: { "module.device": device } } });
+
+  it("leaves a paused lane's devices out of fping's list while the other lanes go on, and shows their keys as unknown, not down", async () => {
+    const fake = fakePing();
+    const { instance, live, states, feedback } = backend([inLane("cams", row("a", "Camera A", "10.0.0.11")), inLane("net", row("b", "Switch", "10.0.0.1"))], {
+      start: fake.start,
+      lanes: lanes(true),
+    });
+    await instance.start!();
+    instance.subscribeFeedback!([key("Camera A"), key("Switch")] as never, { signal: new AbortController().signal });
+    expect(addresses(fake)).toEqual(["10.0.0.1"]);
+    fake.current().say(answer("10.0.0.1", 100, 2));
+    const reply = await live();
+    expect(reply.devices.b?.state).toBe("online");
+    expect(reply.devices.a?.state).toBe("not-checked");
+    expect(states.at(-1)!.values).toMatchObject({ online: 1, alerts: 0, checked: 1 });
+    const camera = feedback.filter((item) => (item.fields as { values: Record<string, string> }).values["module.device"] === "Camera A");
+    expect(camera.map((item) => item.state)).toEqual(["unavailable"]);
+  });
+
+  it("pings nothing when every lane with devices is paused", async () => {
+    const fake = fakePing();
+    const { instance } = backend([inLane("cams", row("a", "Camera A", "10.0.0.11"))], { start: fake.start, lanes: [...lanes(true), { id: "spare", name: "Spare", sheetId: "devices" }] });
+    await instance.start!();
+    expect(fake.runs).toHaveLength(0);
+  });
+
+  it("saves the switch in the Ping list, so a restart and every other window follow it", async () => {
+    const fake = fakePing();
+    const { instance, call, documents } = backend([inLane("cams", row("a", "Camera A", "10.0.0.11")), inLane("net", row("b", "Switch", "10.0.0.1"))], { start: fake.start, lanes: lanes(false) });
+    await instance.start!();
+    expect(addresses(fake)).toEqual(["10.0.0.1", "10.0.0.11"]);
+    await call("save", { operation: setLanePaused(documents.saved(), "cams", true) });
+    expect(documents.saved().lanes?.find((lane) => lane.id === "cams")).toMatchObject({ name: "Cameras", paused: true });
+    expect(addresses(fake)).toEqual(["10.0.0.1"]);
+    // Hubble restarts the module: it reads the paused lane back from the saved list.
+    const restarted = fakePing();
+    const again = backend([], { start: restarted.start, saved: documents.saved() });
+    await again.instance.start!();
+    expect(addresses(restarted)).toEqual(["10.0.0.1"]);
+    // Switched back on in another window: this one pings the lane again, and On is saved as nothing.
+    const saved = documents.saved();
+    documents.writeFromElsewhere(applyMutation(saved, setLanePaused(saved, "cams", false)!));
+    await until(() => addresses(fake).includes("10.0.0.11"), "the lane is pinged again");
+    expect(documents.saved().lanes?.find((lane) => lane.id === "cams")).not.toHaveProperty("paused");
+  });
+
+  it("raises no alert while paused, and once switched on counts no silence from the pause", async () => {
+    const fake = fakePing();
+    const { instance, call, documents, logs, alerts, live } = backend(
+      [inLane("cams", row("a", "Camera A", "10.0.0.11", { lost: "2", over: "50" })), inLane("net", row("b", "Switch", "10.0.0.1"))],
+      { start: fake.start, lanes: lanes(false), now: () => 400_000 },
+    );
+    await instance.start!();
+    fake.current().say(answer("10.0.0.11", 100, 3));
+    expect((await live()).devices.a?.state).toBe("online");
+    await call("save", { operation: setLanePaused(documents.saved(), "cams", true) });
+    // Nothing is sent to it while paused, so nothing can say it is down or slow, and it reads as not checked.
+    expect(addresses(fake)).toEqual(["10.0.0.1"]);
+    expect((await live()).devices.a?.state).toBe("not-checked");
+    await call("save", { operation: setLanePaused(documents.saved(), "cams", false) });
+    expect(addresses(fake)).toContain("10.0.0.11");
+    // Back five minutes later: its first lost ping is no five-minute silence, so no alert yet.
+    fake.current().say(timeout("10.0.0.11", 400));
+    fake.current().say(timeout("10.0.0.11", 401));
+    expect(logs).toEqual([]);
+    fake.current().say(timeout("10.0.0.11", 402));
+    expect(logs).toEqual([{ level: "error", stage: "device-offline", message: "Camera A (10.0.0.11) stopped answering: no answer for 2 s" }]);
+    expect(alerts).toHaveLength(1);
+  });
+
+  it("keeps a paused device quiet even when a device in another lane has its address", async () => {
+    const fake = fakePing();
+    const { instance, logs, live } = backend([inLane("cams", row("a", "Camera A", "10.0.0.5", { lost: "2" })), inLane("net", row("b", "Same box", "10.0.0.5", { lost: "2" }))], {
+      start: fake.start,
+      lanes: lanes(true),
+    });
+    await instance.start!();
+    expect(addresses(fake)).toEqual(["10.0.0.5"]);
+    fake.current().say(answer("10.0.0.5", 100, 3));
+    for (const second of [101, 102, 103]) fake.current().say(timeout("10.0.0.5", second));
+    expect(logs.map((item) => item.message)).toEqual(["Same box (10.0.0.5) stopped answering: no answer for 2 s"]);
+    const reply = await live();
+    expect(reply.devices.a?.state).toBe("not-checked");
+    expect(reply.devices.b?.state).toBe("offline");
+  });
 });

@@ -90,9 +90,12 @@ const context = {
  * be looked at without waiting for a real network to misbehave. Addresses in 192.0.2.x never answer,
  * and addresses in 198.51.100.x answer in about 150 ms, so a device with an alert limit is Slow.
  */
+/** The addresses the stand-in fping was last started with, for a check to read from /__inspect. */
+let pinging: readonly string[] = [];
 function fakePinger(args: readonly string[]): PingProcess {
   const every = Number(args[args.indexOf("-p") + 1]) || 1000;
   const addresses = args.slice(args.indexOf("-b") + 2);
+  pinging = addresses;
   const listeners: ((chunk: string) => void)[] = [];
   let count = 0;
   // A fixed sequence, so every run of the preview draws the same picture.
@@ -122,7 +125,10 @@ function fakePinger(args: readonly string[]): PingProcess {
   return {
     stdout: { on: (_event: "data", listener: (chunk: Buffer | string) => void) => void listeners.push(listener) },
     on: () => undefined,
-    kill: () => clearInterval(timer),
+    kill: () => {
+      clearInterval(timer);
+      if (pinging === addresses) pinging = [];
+    },
   };
 }
 const instance = createBackend(context, process.env.PING_PREVIEW_FAKE ? { start: fakePinger } : {});
@@ -197,7 +203,7 @@ const server = createServer(async (request, response) => {
     if (url.pathname === "/__inspect") {
       // Where the whole page was last left (place.ts), which the worker keeps apart from the list.
       const remembered = (await instance.call!("page.ping", { sectionId: "frontend", commandId: "place", value: { key: url.searchParams.get("key") ?? "" } } as never, { signal: new AbortController().signal } as never)) as { place?: unknown };
-      return send({ document: saved.value, revision: saved.revision, writes, logs, alerts, feedback: feedback.slice(-20), state, place: remembered.place ?? null });
+      return send({ document: saved.value, revision: saved.revision, writes, logs, alerts, feedback: feedback.slice(-20), state, place: remembered.place ?? null, pinging });
     }
     if (url.pathname === "/__state") return send(state);
     if (url.pathname.startsWith("/api/module-controls/")) {

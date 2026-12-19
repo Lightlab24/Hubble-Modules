@@ -1,6 +1,6 @@
 # Ping
 
-Module ID `network-ping`, version 0.6.0. Pings network devices, keeps a timeline of each one, and
+Module ID `network-ping`, version 0.7.0. Pings network devices, keeps a timeline of each one, and
 alerts when a device stops answering or answers slowly. It is a workspace module: add it once, and
 its **Ping** page lists every device. It needs a Hubble with module windows and the page kit
 (`module-page-windows-v1` and `module-page-kit-v1`, Hubble 2.4.0 beta 14 or later); 0.1.8 is the
@@ -28,8 +28,9 @@ covers the newest bars.
 | IP Address | An IPv4 address. Fills down as a series. |
 | Alert Over | An answer time in ms. Empty follows the global setting; `off` never alerts. |
 | Alert Lost For | A time in seconds without an answer. Empty follows the global setting; `off` never alerts. |
-| Status | Online, Slow, Offline or Not checked. |
-| Now, Average, Best, Worst, Jitter, Lost | Over the time chosen in Show last. Best and Jitter start hidden. |
+| Status | Online, Offline, Paused, No IP address or Not checked. A device that answers is Online, however slowly (0.7.0). |
+| Now | The last answer time, in the colour of its bar on the timeline. |
+| Average, Best, Worst, Jitter, Lost | Over the time chosen in Show last. Best and Jitter start hidden. |
 | Last 10 Min | A small history strip; its heading follows Show last. |
 
 From 0.5.1 the page is built from Hubble's pieces (`module-page-kit-v1`, Hubble 2.4.0 beta 14 or
@@ -44,7 +45,8 @@ later), and requires them and these features, with no look of its own for a Hubb
   pane is the same one lane. Its name and its strip stay in the window while the list scrolls
   sideways. An empty sheet keeps the lane's header over its own words.
 - **Cell states** (`module-spreadsheet-cell-states-v1`): Status is a dot and a word (Online
-  green, Slow amber, Not checked and No IP address grey; Offline in Ping's No answer purple), the
+  in Hubble's healthy green and bold; Paused, Not checked and No IP address grey; Offline in Ping's
+  No answer purple), the
   measured columns are read-only with a thin grey outline when selected, an empty measurement is
   Hubble's dash, an alert cell left empty shows the setting it follows from Alerts for every device
   in quieter italics, a device switched off is dimmed, and a value Ping refuses keeps what was typed
@@ -61,6 +63,15 @@ later), and requires them and these features, with no look of its own for a Hubb
 
 The colours of the history strip and of the timeline's bars are Ping's own and are unchanged,
 purple for no answer included.
+
+**Online and the answer time** (0.7.0): a device that answers reads **Online** in Hubble's healthy
+green (`--hubble-healthy`), bold, and never Slow, however long it took: how long is in the **Now**
+column, written in the colour its bar has on the timeline and the strip (the Colors editor's green,
+yellow, orange and red, or green and amber either side of the alert limit until those are set).
+Every one of those colours reads at 5:1 or more on a lane and a selected row; the green at 4.68:1 on
+a selected row. Slow is still a state for alerts, the header's and lanes' counts and keys: an answer
+over a device's limit still alerts, says "1 slow" in amber beside the lane's name, and shows Slow on
+its keys.
 
 **Lanes** (0.6.0) split a sheet into named lists side by side, such as Cameras, Network and RIO on
 one sheet. Each lane is one of Hubble's lanes with every column and its own devices under it: row 3
@@ -93,6 +104,14 @@ until one is added. It needs `module-spreadsheet-column-groups-v1`.
 - **Drag a lane by its name** to another place among the sheet's lanes: hold it, then move it
   sideways, as a column group moves on the Button Matrix.
 - **Double-click a lane's name** to type a new one in place: Enter keeps it, Escape leaves it.
+- **A lane's own Pinging switch** (0.7.0), at the right of its name, pauses that lane while the
+  others go on: its devices are left out of what fping is sent, read **Paused** (never Offline),
+  raise no alert, and show as unknown on their keys. The lane's name says Paused with a grey dot,
+  its strip says "N devices · Paused", the header counts them ("4 of 4 online · 2 paused"), and a
+  toast offers Undo. Switched on again, a device's lost time counts from then, not from its last
+  answer before the pause. The switch is saved with the lane (`paused`), so a restart and every
+  window follow it; a list from before 0.7.0 has none, and every lane is pinged. The toolbar's
+  **Pinging** still pauses every lane at once.
 - **A lane's own menu** (the button at the end of its name): Add device, Add lane, Rename lane…,
   Move lane left and right, **Match all lanes**, which gives every lane on every sheet the columns
   this one keeps while collapsed, and Remove lane, which takes the lane's devices with it after
@@ -107,7 +126,7 @@ until one is added. It needs `module-spreadsheet-column-groups-v1`.
 
 With lanes, a row of the sheet is no longer one device, so the list has no row numbers, and three
 things from 0.5.1 are gone: picking whole rows by their numbers, dragging a row number to move a
-device (drag its grip instead), and making a row taller. `tools/lanes-check.mjs` checks lanes with real input.
+device (drag its grip instead), and making a row taller. `tools/lanes-check.mjs` checks lanes with real input. `tools/pause-check.mjs` checks a lane's Pinging switch, Online and the Now colour the same way, against a preview started with `PING_PREVIEW_FAKE=1`; the preview's `/__inspect` says which addresses its stand-in fping was given.
 
 **Add device** adds one row. The **Devices** box beside it sets how many rows there are: type a
 number to add blank rows at the end or take the last ones off. Blank rows go without asking; a row
@@ -118,7 +137,8 @@ dragging or Shift-clicking cells, or by the row numbers: click one, Shift-click 
 Command-click to add or drop one. Right-clicking outside the selection removes only that row. One
 Undo brings them all back.
 
-The toolbar sets what every device shares: **Pinging** (On or Paused), **Ping every** (0.2 s to
+The toolbar sets what every device shares: **Pinging** (On or Paused, every lane at once; each lane
+also has its own switch), **Ping every** (0.2 s to
 60 s) and **Size** (32 to 1400 bytes). The **Alerts** row under it sets the global **Answer over**
 and **No answer for**, and whether an alert also raises a macOS **notification**.
 

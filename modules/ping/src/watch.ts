@@ -66,6 +66,10 @@ export class DeviceWatch {
   private lostSince: number | null = null;
   private underRun = 0;
   private alerted = false;
+  /** Pinging stopped for this device (pause()), and the next result is the first since. */
+  private resting = false;
+  /** When the device was pinged again after a pause: a silence is counted from then at the earliest. */
+  private checkedFrom: number | null = null;
 
   constructor(readonly address: string) {}
 
@@ -81,13 +85,29 @@ export class DeviceWatch {
     return starting ? null : alert;
   }
 
+  /**
+   * Pinging stopped for this device: its lane or the page was paused, or it was switched off. Its
+   * state stays, so nothing is announced again, but the time it was not pinged is no silence:
+   * once it is pinged again a lost ping counts from then, not from its last answer before the pause.
+   */
+  pause() {
+    this.resting = true;
+    this.lostRun = 0;
+    this.lostSince = null;
+    this.underRun = 0;
+  }
+
   private take(deviceName: string, rules: Rules, at: number, rtt: number | null): Alert | null {
+    if (this.resting) {
+      this.resting = false;
+      this.checkedFrom = at;
+    }
     this.history.add(at, rtt);
     const name = deviceName.trim() || this.address;
     const limit = rules.overMs;
     if (rtt === null) {
       this.lostRun++;
-      this.lostSince ??= this.history.lastAnswerAt ?? at;
+      this.lostSince ??= Math.max(this.history.lastAnswerAt ?? at, this.checkedFrom ?? -Infinity);
       this.underRun = 0;
       const silentFor = at - this.lostSince;
       const due = rules.lostMs === null ? this.lostRun >= QUIET_OFFLINE_AFTER : silentFor >= rules.lostMs;

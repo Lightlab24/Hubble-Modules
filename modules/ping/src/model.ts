@@ -166,6 +166,11 @@ export interface Lane {
   kept?: string[];
   /** The columns this lane does not show. Absent follows the list's own hidden columns, as every lane did before each had its own. */
   hidden?: string[];
+  /**
+   * The lane's own Pinging switch, off: none of its devices is pinged or raises an alert, while the
+   * other lanes go on. Absent is on, as every lane was before 0.7.0, so an older list needs no change.
+   */
+  paused?: boolean;
 }
 export const MAX_LANES = 12;
 export const DEFAULT_KEPT: readonly string[] = ["status"];
@@ -435,6 +440,7 @@ export function validateDocument(value: unknown): PingDocument {
       onSheet.set(lane.sheetId, (onSheet.get(lane.sheetId) ?? 0) + 1);
       if (onSheet.get(lane.sheetId)! > MAX_LANES) throw Error(`Use up to ${MAX_LANES} lanes on a sheet.`);
       if (lane.collapsed !== undefined && typeof lane.collapsed !== "boolean") throw Error("Invalid lane.");
+      if (lane.paused !== undefined && typeof lane.paused !== "boolean") throw Error("Invalid lane.");
       if (lane.kept !== undefined && (!Array.isArray(lane.kept) || new Set(lane.kept).size !== lane.kept.length || lane.kept.some((id) => !columnOf(id) || id === "name")))
         throw Error("Invalid lane columns.");
       if (lane.hidden !== undefined && (!Array.isArray(lane.hidden) || new Set(lane.hidden).size !== lane.hidden.length || lane.hidden.some((id) => !columnOf(id) || id === "name")))
@@ -644,6 +650,10 @@ export function applyMutation(document: PingDocument, operation: Mutation, clash
       const hidden = mergeValue("", before.hidden, after.hidden, current.hidden, quietly());
       if (hidden === undefined) delete lane.hidden;
       else lane.hidden = hidden;
+      // Whether a lane is pinged is a setting, as the page's own Pinging is: a clash is said.
+      const paused = mergeValue(`The ${current.name} lane's Pinging`, before.paused, after.paused, current.paused, merge);
+      if (paused) lane.paused = true;
+      else delete lane.paused;
       return lane;
     });
   } else {
@@ -842,6 +852,16 @@ export const setLaneCollapsed = (document: PingDocument, id: string, collapsed: 
 /** The columns a lane keeps beside Device while collapsed, in the columns' own order. */
 export const setLaneKept = (document: PingDocument, id: string, kept: readonly string[]) =>
   changeLane(document, id, (lane) => void (lane.kept = columns.map((column) => column.id).filter((columnId) => columnId !== "name" && kept.includes(columnId))));
+/** Turns a lane's own Pinging switch off (paused) or back on. On is written as nothing, as before 0.7.0. */
+export const setLanePaused = (document: PingDocument, id: string, paused: boolean) =>
+  changeLane(document, id, (lane) => {
+    if (paused) lane.paused = true;
+    else delete lane.paused;
+  });
+/** Whether a lane's own Pinging switch is off. */
+export const lanePaused = (document: PingDocument, laneId: string) => allLanes(document).some((lane) => lane.id === laneId && lane.paused === true);
+/** Whether a device is in a lane whose Pinging switch is off, so it is not pinged whatever the page's own switch says. */
+export const rowPaused = (document: PingDocument, row: DeviceRow) => lanePaused(document, laneOf(document, row));
 /** A lane's fold as Hubble's lane header reports it: open or collapsed, and the columns kept beside Device, as one step. */
 export const foldLane = (document: PingDocument, id: string, collapsed: boolean, kept: readonly string[]) =>
   changeLane(document, id, (lane) => {

@@ -45,6 +45,7 @@ import {
   type Lane,
   type View,
 } from "./model.js";
+import { answerColor, devicePinged, deviceState, deviceStatus } from "./status.js";
 import { drawStrip } from "./timeline.js";
 import type { DeviceSummary } from "./watch.js";
 
@@ -61,6 +62,8 @@ export interface GridOptions {
   laneItems(lane: Lane): SpreadsheetMenuItem[];
   /** A name typed over a lane's own, after a double-click on it. */
   onRenameLane(laneId: string, name: string): void;
+  /** A press on a lane's own Pinging switch: off pauses its devices, on pings them again. */
+  onPauseLane(laneId: string, paused: boolean): void;
   /** The Show last this window shows, which the strip column is named after. */
   span(): string;
   /**
@@ -95,12 +98,6 @@ const splitColumn = (id: string) => {
   const at = id.lastIndexOf(SEPARATOR);
   return { laneId: id.slice(0, at), columnId: id.slice(at + 1) };
 };
-const STATE_LABELS = { "not-checked": "Not checked", online: "Online", slow: "Slow", offline: "Offline" } as const;
-/**
- * The states Hubble's cell status draws: a dot in the tone's colour before the word. Offline is not
- * one of them: it is Ping's own purple (owner decision 15), which the page draws in the cell.
- */
-const STATUS_TONES = { "not-checked": "off", online: "healthy", slow: "attention" } as const;
 /** Where an alert cell left empty takes its value from: the Alerts toolbar. */
 const INHERITED_FROM = "Alerts for every device";
 const LANE = SPREADSHEET_LANE_ATTRIBUTES;
@@ -117,13 +114,17 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
  * Why a cell's words are Ping's own, in a span of their own inside the cell Hubble draws. Each is a
  * declared exception to Hubble's look; the cell round them stays Hubble's.
  */
-type Own = "off" | "inherited" | "offline";
+type Own = "off" | "inherited" | "offline" | "online" | "level";
 function ownWords(kind: Own): HTMLSpanElement {
   const words = document.createElement("span");
   words.dataset.own = kind;
   // Each reason is written out, so the module validator lists it.
   if (kind === "offline")
     words.setAttribute("data-hubble-own", "An offline device is Ping's own purple, its dot and its word (owner decision 15): no Hubble tone is that purple");
+  else if (kind === "online")
+    words.setAttribute("data-hubble-own", "Online is Hubble's healthy green and bold, so it stands out beside the coloured answer time (the owner's choice): Hubble draws a healthy status's word in the cell's own grey");
+  else if (kind === "level")
+    words.setAttribute("data-hubble-own", "An answer time in the colour of the timeline's bar for that time, Ping's own levels (the Colors editor): no Hubble tone is each of them");
   else if (kind === "off")
     words.setAttribute("data-hubble-own", "A device switched off is dimmed and can still be typed in: the kit's sheet has no state for a row that is off but editable");
   else words.setAttribute("data-hubble-own", "In italics as well as Hubble's quieter inherited text, so a value that follows Alerts for every device does not rest on colour alone");
@@ -134,7 +135,7 @@ function ownWords(kind: Own): HTMLSpanElement {
  * text in Ping's own spans (an off row's outside an inherited value's). Only what differs is
  * written, so a ping every second never replaces the text a person is selecting.
  */
-function writeWords(cell: HTMLElement, text: string, kinds: readonly Own[] = []) {
+function writeWords(cell: HTMLElement, text: string, kinds: readonly Own[] = [], tint?: string) {
   const shape = text ? kinds.join(" ") || "text" : "empty";
   if (cell.dataset.words === shape) {
     if (!text) return;
@@ -142,6 +143,7 @@ function writeWords(cell: HTMLElement, text: string, kinds: readonly Own[] = [])
     let inner: HTMLElement = cell;
     while (inner.firstElementChild instanceof HTMLElement && inner.firstElementChild.dataset.own) inner = inner.firstElementChild;
     if (inner.textContent !== text) inner.textContent = text;
+    if (tint !== undefined && inner !== cell && inner.style.color !== tint) inner.style.color = tint;
     return;
   }
   cell.dataset.words = shape;
@@ -160,6 +162,8 @@ function writeWords(cell: HTMLElement, text: string, kinds: readonly Own[] = [])
     holder = words;
   }
   holder.textContent = text;
+  // A level's colour is the bar's for that time, which only the page works out.
+  if (tint !== undefined && holder !== cell) holder.style.color = tint;
   if (outer.length) cell.replaceChildren(...outer);
 }
 /**
@@ -189,7 +193,9 @@ function laneLine(slot: HTMLElement, note: HTMLElement): HTMLDivElement {
  * name, "1 slow", or the strip's count and warning), at their size and with the gap Hubble leaves
  * between its own words, as Hubble places a lane's notes. The line's end is kept for the count, so
  * in a narrow pane Hubble's words are cut short before it, as they would be before a note of
- * Hubble's. The words are found by their text, so nothing here names an element of Hubble's.
+ * Hubble's. The words are found by their text, and the lane's Pinging switch, which Hubble draws
+ * right after the name with no words of its own, by its role (switch), so nothing here names an
+ * element of Hubble's.
  * `watch` is given each element holding words, so a change in their size (a font arriving, words
  * cut short) places the count again.
  */
@@ -221,6 +227,12 @@ function placeOffline(line: HTMLElement, slot: HTMLElement, note: HTMLElement, w
     // Words cut short with an ellipsis end where their element does.
     const right = Math.min(drawn.right, holder.getBoundingClientRect().right);
     end = Math.max(end, (right - box.left) / scale);
+  }
+  // A lane with no state words has its switch last: the count goes after it, never over it.
+  for (const control of slot.querySelectorAll<HTMLElement>('[role="switch"]')) {
+    watch(control);
+    const drawn = control.getBoundingClientRect();
+    if (drawn.width > 0) end = Math.max(end, (drawn.right - box.left) / scale);
   }
   const at = `${Math.round((end + gap) * 2) / 2}px`;
   if (note.style.left !== at) note.style.left = at;
@@ -344,9 +356,8 @@ export async function createDeviceGrid(options: GridOptions) {
   const widthOf = (columnId: string) => view().widths[columnId] ?? columnOf(columnId)!.width;
   const headingOf = (column: Column) => (column.id === "strip" ? spanOf(options.span()).heading : column.label);
   const isOff = (row: DeviceRow) => valueOf(row, "enabled") !== "TRUE";
-  const pinged = (row: DeviceRow) => !isOff(row) && store.document.settings.pinging;
-  /** What Ping knows of a device: Not checked while it is off, has no address, or pinging is paused. */
-  const stateOf = (row: DeviceRow) => (pinged(row) && valueOf(row, "host") ? (options.live()[row.id]?.state ?? "not-checked") : "not-checked");
+  /** What Ping knows of a device: Not checked while it is off, has no address, or its lane or the page is paused (status.ts). */
+  const stateOf = (row: DeviceRow) => deviceState(store.document, row, options.live()[row.id]?.state);
   /** Every column on show in every lane, as the shared controls know them. */
   const gridColumns = () => lanes.flatMap((lane) => shownOf.get(lane.id)!.map((column) => ({ id: columnKey(lane.id, column.id), label: `${lane.name} ${headingOf(column)}`, fill: column.fill })));
   /** The device and column a cell of the grid is: nothing under a lane's last device. */
@@ -376,7 +387,7 @@ export async function createDeviceGrid(options: GridOptions) {
   function liveText(row: DeviceRow, columnId: string): string {
     const summary = options.live()[row.id];
     const state = stateOf(row);
-    if (columnId === "status") return !valueOf(row, "host") && !isOff(row) ? "No IP address" : STATE_LABELS[state];
+    if (columnId === "status") return deviceStatus(store.document, row, options.live()[row.id]?.state).text;
     if (!summary || state === "not-checked") return "";
     const value = { now: summary.now, average: summary.average, best: summary.best, worst: summary.worst, jitter: summary.jitter }[columnId];
     if (columnId === "lostPct") return summary.lostPct === null ? "" : `${summary.lostPct.toFixed(1)}%`;
@@ -402,8 +413,9 @@ export async function createDeviceGrid(options: GridOptions) {
     const { row, column } = at;
     const cell = cellValue(row, column);
     if (column.id === "status") {
-      const state = stateOf(row);
-      return state === "offline" ? cell : { ...cell, status: { tone: STATUS_TONES[state], text: cell.value } };
+      // Online's word is Ping's bold green over Hubble's dot; Offline is all Ping's own purple, with no dot of Hubble's.
+      const { tone } = deviceStatus(store.document, row, options.live()[row.id]?.state);
+      return tone === null ? cell : { ...cell, status: { tone, text: cell.value } };
     }
     const invalid = store.invalid.get(key({ rowId: row.id, columnId: column.id }));
     if (invalid) return { ...cell, invalid: invalid.message };
@@ -421,9 +433,11 @@ export async function createDeviceGrid(options: GridOptions) {
   function laneGroup(lane: Lane, counts = laneCounts(lane)): SpreadsheetColumnGroup {
     const settings = store.document.settings;
     const { slow } = counts;
+    // The lane's own Pinging switch, off: none of its devices is pinged, whatever the page's switch says.
+    const off = lane.paused === true;
     // Amber is slow, and only slow: a device that does not answer is Ping's purple (offlineNote).
     const warning = slow ? `${slow} slow` : "";
-    const sending = settings.pinging ? `${settings.sizeBytes} bytes every ${formatInterval(settings.intervalMs)}` : "Paused";
+    const sending = settings.pinging && !off ? `${settings.sizeBytes} bytes every ${formatInterval(settings.intervalMs)}` : "Paused";
     const all = visibleColumns(store.document, lane);
     const kept = keptOf(lane);
     return {
@@ -435,9 +449,18 @@ export async function createDeviceGrid(options: GridOptions) {
       separate: true,
       // What needs a look is said beside the lane's name too: the strip is off screen in a long list.
       // A lane whose devices all answer has Hubble's green dot; one with a device that does not answer has Ping's purple count.
-      ...(warning ? { status: { tone: "attention" as const, text: warning } } : counts.checked > 0 && !counts.offline ? { status: { tone: "healthy" as const } } : {}),
-      // One lane says what Ping sends, as the list always did; several lanes each count their own devices.
-      footer: { text: lanes.length > 1 ? plural(counts.devices, "device") : `${plural(counts.devices, "device")} · ${sending}`, ...(warning ? { warning } : {}) },
+      // A paused lane says so beside its name, with the off dot: its devices are not being checked.
+      ...(off
+        ? { status: { tone: "off" as const, text: "Paused" } }
+        : warning
+          ? { status: { tone: "attention" as const, text: warning } }
+          : counts.checked > 0 && !counts.offline
+            ? { status: { tone: "healthy" as const } }
+            : {}),
+      // One lane says what Ping sends, as the list always did; several lanes each count their own devices, and a paused one says so.
+      footer: { text: lanes.length > 1 && !off ? plural(counts.devices, "device") : `${plural(counts.devices, "device")} · ${sending}`, ...(warning ? { warning } : {}) },
+      // The lane's own on and off for pinging, at the far right of its header (Hubble's lane switch).
+      toggle: { checked: !off, label: `Ping the devices in ${lane.name}` },
     };
   }
   /** The lane as it is saved now: the page's copy may be a draw behind. */
@@ -460,7 +483,7 @@ export async function createDeviceGrid(options: GridOptions) {
     const counts = laneCounts(lane);
     const group = laneGroup(lane, counts);
     const { offline } = counts;
-    const said = `${group.label}|${group.expanded}|${group.columns.map((column) => column.id).join(",")}|${group.collapsedColumnIds.join(",")}|${group.footer!.text}|${group.footer!.warning ?? ""}|${offline}`;
+    const said = `${group.label}|${group.expanded}|${group.columns.map((column) => column.id).join(",")}|${group.collapsedColumnIds.join(",")}|${group.footer!.text}|${group.footer!.warning ?? ""}|${offline}|${group.status?.text ?? group.status?.tone ?? ""}|${group.toggle?.checked}`;
     if (said === parts.said) return;
     parts.said = said;
     for (const note of [parts.headOffline, parts.footOffline]) {
@@ -613,7 +636,12 @@ export async function createDeviceGrid(options: GridOptions) {
       root: headSlot,
       footer: footSlot,
       getGroup: () => laneGroup(laneNow(lane.id) ?? lane),
-      onChange: (next) => folded(lane.id, next),
+      onChange: (next) => {
+        // The lane's switch: its devices paused, or pinged again. A fold arrives with the switch as it was.
+        const now = laneNow(lane.id);
+        if (now && next.toggle && next.toggle.checked === (now.paused === true)) options.onPauseLane(lane.id, !next.toggle.checked);
+        else folded(lane.id, next);
+      },
       onError: (error) => options.onError(error.message),
     })
       .then((controls) => {
@@ -1119,11 +1147,12 @@ export async function createDeviceGrid(options: GridOptions) {
     for (const lane of lanes) {
       const shown = shownOf.get(lane.id)!;
       for (const [index, row] of devicesOf.get(lane.id)!.entries()) {
-        const on = pinged(row) && valueOf(row, "host") !== "";
+        const on = devicePinged(store.document, row);
         const summary = live[row.id];
         const limit = rulesOf(row, store.document.settings).overMs;
         const state = stateOf(row);
-        states += `${row.id}:${state},`;
+        // A lane paused while a device was never checked keeps its state and changes its words (Paused), so both count.
+        states += `${row.id}:${state}:${deviceStatus(store.document, row, summary?.state).text},`;
         for (const column of shown) {
           if (!column.live) continue;
           const cell = cells.get(`${slotId(index)}/${columnKey(lane.id, column.id)}`);
@@ -1133,7 +1162,14 @@ export async function createDeviceGrid(options: GridOptions) {
             if (canvas) drawStrip(canvas, on ? summary?.strip : undefined, limit, store.document.view.bands);
             continue;
           }
-          writeWords(cell, liveText(row, column.id), column.id === "status" && state === "offline" ? ["offline"] : isOff(row) ? ["off"] : []);
+          const text = liveText(row, column.id);
+          if (column.id === "status") {
+            const { own } = deviceStatus(store.document, row, summary?.state);
+            writeWords(cell, text, own ? [own] : []);
+          }
+          // Now: the answer time in the colour its bar is drawn in, from the Colors editor's times or the alert limit.
+          else if (column.id === "now" && text && summary?.now !== null && summary?.now !== undefined) writeWords(cell, text, ["level"], answerColor(store.document, row, summary.now));
+          else writeWords(cell, text, isOff(row) ? ["off"] : []);
         }
       }
       refreshLane(lane);

@@ -2,7 +2,8 @@
    status, buttons, fields, the popover, toasts, and the device list, which is one of Hubble's
    sheets. This sheet says where they go. What it draws itself is Ping's own: the timeline and its
    colours, read from Hubble's names, and the exceptions declared where they are (data-hubble-own):
-   offline in Ping's purple, a switched-off device's words and an inherited alert's italics. */
+   offline in Ping's purple, Online in bold green, an answer time in its level's colour, a switched-off device's words
+   and an inherited alert's italics. */
 /* --ping-lost: No answer, the timeline's purple. The page writes the Colors editor's (colors.lost)
    over it (frontend.ts), and a device that does not answer is drawn in it: its Status cell, the
    header status and the lanes' offline count (owner decision 15). #a97cf0 is 6.24:1 on the lane,
@@ -136,6 +137,11 @@ body{color:var(--hubble-text);font:var(--hubble-text-size) var(--hubble-font)}
 .device-grid td[data-column-id=name]:not([data-hubble-frozen]){position:relative}
 .device-grid [data-hubble-own].device-grip{position:absolute;left:0;top:0;bottom:0;width:10px;cursor:grab;opacity:0;transition:opacity var(--hubble-motion-quick);background:radial-gradient(circle,var(--hubble-text-field-name) 1px,transparent 1.5px) center/4px 5px repeat-y}
 .device-grid td:hover>[data-hubble-own].device-grip,.device-grid [data-hubble-own].device-grip:active{opacity:1}
+/* a device that answers: Online in Hubble's healthy green (--hubble-healthy, 4.68:1 on a selected row, 6.0:1 on the lane),
+   bold as a lane's name is, so it stands out beside its coloured answer time; */
+.device-grid [data-hubble-own][data-own=online]{color:var(--hubble-healthy);font-weight:600}
+/* (an answer time, Now, takes the colour of its bar on the timeline, which ui-grid.ts writes on its own span: every level
+   is 5:1 or more on a selected row) */
 /* a device switched off: its words dimmed; */
 .device-grid [data-hubble-own][data-own=off]{color:var(--hubble-text-disabled)}
 /* a value that follows Alerts for every device: italics, over Hubble's quieter inherited text; */

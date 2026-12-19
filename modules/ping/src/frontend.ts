@@ -42,6 +42,8 @@ import {
   hiddenOf,
   setLanesHidden,
   setLaneKept,
+  setLanePaused,
+  rowPaused,
   laneRows,
   lanesMatch,
   lanesOf,
@@ -842,6 +844,11 @@ try {
       lanes: () => shown.lanes(),
       laneItems: (lane) => laneItems(pane, lane),
       onRenameLane: (laneId, name) => tryChange(() => renameLane(store.document, laneId, name)),
+      onPauseLane: (laneId, paused) => {
+        const lane = allLanes(store.document).find((item) => item.id === laneId);
+        // A lane switched off says so, with Undo, as Hubble's lanes do; switched on, its devices answer for it.
+        if (tryChange(() => setLanePaused(store.document, laneId, paused)) && paused && lane) offerUndo(`Pinging paused for ${lane.name}`);
+      },
       span: () => place.now.span,
       sheet: () => shown.openId(),
       // A sheet's own window has no pane bar: its one list's zoom sits in the toolbar.
@@ -1214,11 +1221,16 @@ try {
     }
     if (aside && store.document !== asideOver) aside = "";
     const devices = store.document.devices;
-    const pinged = (rows: typeof devices) => rows.filter((row) => valueOf(row, "enabled") === "TRUE" && valueOf(row, "host"));
+    const wanted = (rows: typeof devices) => rows.filter((row) => valueOf(row, "enabled") === "TRUE" && valueOf(row, "host"));
+    // A device in a lane whose own switch is off is not pinged, and is counted apart.
+    const pinged = (rows: typeof devices) => wanted(rows).filter((row) => !rowPaused(store.document, row));
     const pingedRows = pinged(devices);
     // The status counts the devices on show: all of them in the whole page, the sheet's in its own window.
     const listed = own ? (first?.shown.rows() ?? []) : devices;
     const states = pinged(listed).map((row) => (settings().pinging ? (live.devices[row.id]?.state ?? "not-checked") : "not-checked"));
+    const pausedHere = wanted(listed).length - pinged(listed).length;
+    // Every device on show is in a paused lane: the page says Paused, as it does for its own switch.
+    const allPaused = !settings().pinging || (pausedHere > 0 && !states.length);
     const checked = states.filter((state) => state !== "not-checked").length;
     const online = states.filter((state) => state === "online" || state === "slow").length;
     const offline = states.filter((state) => state === "offline").length;
@@ -1231,17 +1243,17 @@ try {
         ? own
           ? "No devices on this sheet"
           : "No devices yet"
-        : !settings().pinging
+        : allPaused
           ? "Paused"
-          : [`${online} of ${checked} online`, offline ? `${offline} offline` : "", slow ? `${slow} slow` : ""].filter(Boolean).join(" · "),
+          : [`${online} of ${checked} online`, offline ? `${offline} offline` : "", slow ? `${slow} slow` : "", pausedHere ? `${pausedHere} paused` : ""].filter(Boolean).join(" · "),
     );
     // Hubble's dot and words: healthy while every device pinged answers, attention while the worst is
     // one that is slow, off while pinging is paused, and no tone before any device has been checked.
     // While one is offline the dot and words are Ping's own purple instead (frontend.css).
-    const purple = settings().pinging && offline > 0;
+    const purple = !allPaused && offline > 0;
     if (purple) setAttribute(fleet, "data-hubble-own", "While a device is offline the status is Ping's own purple, its dot and its words (owner decision 15): no Hubble tone is that purple");
     else fleet.removeAttribute("data-hubble-own");
-    const tone = !settings().pinging ? "off" : purple || !checked ? "" : slow ? "attention" : "healthy";
+    const tone = allPaused ? "off" : purple || !checked ? "" : slow ? "attention" : "healthy";
     if (tone) setAttribute(fleet, "data-tone", tone);
     else fleet.removeAttribute("data-tone");
     fleet.removeAttribute("data-busy");
@@ -1252,10 +1264,11 @@ try {
     if (problem || (!store.pending.length && store.invalid.size > 0)) setAttribute(saveStatus, "data-tone", "failure");
     else saveStatus.removeAttribute("data-tone");
     const count = pingedRows.length;
+    const pausedCount = wanted(devices).length - count;
     setText(
       el("data-use"),
-      settings().pinging
-        ? `${count} device${count === 1 ? "" : "s"} · ${settings().sizeBytes} bytes every ${formatInterval(settings().intervalMs)} · about ${formatRate(bytesPerSecond(count, settings()))} in total · Alerts go to the Status Log${settings().notify ? ", a notification" : ""} and any key that shows the device`
+      settings().pinging && (count > 0 || !pausedCount)
+        ? `${count} device${count === 1 ? "" : "s"}${pausedCount ? ` (${pausedCount} paused)` : ""} · ${settings().sizeBytes} bytes every ${formatInterval(settings().intervalMs)} · about ${formatRate(bytesPerSecond(count, settings()))} in total · Alerts go to the Status Log${settings().notify ? ", a notification" : ""} and any key that shows the device`
         : "Paused · nothing is being sent",
     );
     refreshTarget();

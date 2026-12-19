@@ -6,6 +6,7 @@ import {
   defaultDocument,
   foldLane,
   inverse,
+  lanePaused,
   laneRows,
   lanesMatch,
   lanesOf,
@@ -17,7 +18,9 @@ import {
   moveRowsToSheet,
   removeLane,
   renameLane,
+  rowPaused,
   setDeviceCount,
+  setLanePaused,
   validateDocument,
   type DeviceRow,
   type PingDocument,
@@ -123,6 +126,49 @@ describe("lanes", () => {
     document = applyMutation(document, grow);
     expect(names(document, "cams")).toEqual(["new-1", "new-2"]);
     expect(document.devices).toHaveLength(5);
+  });
+
+  it("a lane's own Pinging switch saves with the lane, and a list from before 0.7.0 pings every lane", () => {
+    let document = start();
+    const first = lanesOf(document, "devices")[0]!.id;
+    expect(lanePaused(document, first)).toBe(false);
+    expect(document.devices.some((row) => rowPaused(document, row))).toBe(false);
+    expect(setLanePaused(document, first, false)).toBeNull();
+    document = applyMutation(document, setLanePaused(document, first, true)!);
+    expect(lanesOf(document, "devices")[0]).toMatchObject({ id: first, name: "Devices", paused: true });
+    expect(document.devices.every((row) => rowPaused(document, row))).toBe(true);
+    // Saved as JSON and read again, as Hubble keeps the list.
+    const reread = validateDocument(JSON.parse(JSON.stringify(document)));
+    expect(reread.devices.every((row) => rowPaused(reread, row))).toBe(true);
+    // On again is written as nothing, as before 0.7.0.
+    document = applyMutation(document, setLanePaused(document, first, false)!);
+    expect(lanesOf(document, "devices")[0]).not.toHaveProperty("paused");
+    expect(() => validateDocument({ ...start(), lanes: [{ id: "x", name: "X", sheetId: "devices", paused: "yes" as never }] })).toThrow(/lane/u);
+  });
+
+  it("pausing one lane leaves the others pinging, and Undo switches it back on", () => {
+    let document = applyMutation(start(), addLane(start(), "cams", "devices", "Cameras"));
+    document = applyMutation(document, moveRowsToLane(document, ["b"], "cams")!);
+    const pause = setLanePaused(document, "cams", true)!;
+    const after = applyMutation(document, pause);
+    expect(after.devices.filter((row) => rowPaused(after, row)).map((row) => row.id)).toEqual(["b"]);
+    const back = applyMutation(after, { ...inverse(document, pause), strict: true });
+    expect(lanePaused(back, "cams")).toBe(false);
+    expect(back.devices.some((row) => rowPaused(back, row))).toBe(false);
+  });
+
+  it("a pause in one window and a rename or fold in another both stay", () => {
+    const base = applyMutation(start(), addLane(start(), "cams", "devices", "Cameras"));
+    const pause = setLanePaused(base, "cams", true)!;
+    const rename = renameLane(base, "cams", "Cams")!;
+    const fold = foldLane(base, "cams", true, ["status"])!;
+    const clashes: string[] = [];
+    const document = applyMutation(applyMutation(applyMutation(base, rename), fold), pause, clashes);
+    expect(lanesOf(document, "devices")[1]).toMatchObject({ name: "Cams", collapsed: true, paused: true });
+    expect(clashes).toEqual([]);
+    // A rename made from a copy that had not heard of the pause keeps it.
+    const late = applyMutation(document, renameLane(base, "cams", "Cameras A")!);
+    expect(lanesOf(late, "devices")[1]).toMatchObject({ name: "Cameras A", paused: true });
   });
 
   it("refuses a lane it cannot read", () => {
