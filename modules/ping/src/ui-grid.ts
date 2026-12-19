@@ -447,17 +447,10 @@ export async function createDeviceGrid(options: GridOptions) {
       expanded: !lane.collapsed,
       collapsedColumnIds: all.filter((column) => column.id === "name" || kept.includes(column.id)).map((column) => columnKey(lane.id, column.id)),
       separate: true,
-      // What needs a look is said beside the lane's name too: the strip is off screen in a long list.
-      // A lane whose devices all answer has Hubble's green dot; one with a device that does not answer has Ping's purple count.
-      // A paused lane has no status of its own: Hubble's status draws a dot before the name, which moved the name and the
-      // switch each time the lane was switched on and off (the owner's report). Its switch, its strip and its devices say Paused.
-      ...(off
-        ? {}
-        : warning
-          ? { status: { tone: "attention" as const, text: warning } }
-          : counts.checked > 0 && !counts.offline
-            ? { status: { tone: "healthy" as const } }
-            : {}),
+      // No lane has a status of its own, so Hubble draws no dot before any lane's name: a dot that came and went (green
+      // while every device answered, amber while one was slow, grey while paused) moved the name and the switch over each
+      // time (the owner's choice, December 2026). The strip says what is slow, Ping's purple count after the switch what
+      // does not answer, and the switch whether the lane is paused.
       // One lane says what Ping sends, as the list always did; several lanes each count their own devices, and a paused one says so.
       footer: { text: lanes.length > 1 && !off ? plural(counts.devices, "device") : `${plural(counts.devices, "device")} · ${sending}`, ...(warning ? { warning } : {}) },
       // The lane's own on and off for pinging, at the far right of its header (Hubble's lane switch).

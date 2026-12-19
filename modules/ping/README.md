@@ -39,9 +39,10 @@ later), and requires them and these features, with no look of its own for a Hubb
 - **A lane** (`module-spreadsheet-lanes-v1`): the list is one plane called **Devices** on bare
   sheet, with no grid lines, the row numbers beside it and the column names in small grey type. A
   strip under it counts the sheet's devices and says what Ping sends ("5 devices · 56 bytes every
-  1 s", or Paused), with the devices that are slow in amber ("1 slow"). The same words sit beside
-  the lane's name with an amber dot, so they show in a long list too. Devices that do not answer
-  are counted at the end of both, in Ping's No answer purple ("1 offline"). Every sheet and every
+  1 s", or Paused), with the devices that are slow in amber ("1 slow"). From 0.7.0 no dot is drawn
+  before a lane's name, green, amber or grey, so the name and the lane's switch never move as devices
+  answer, slow down or are paused. Devices that do not answer are counted after the lane's switch
+  and at the end of its strip, in Ping's No answer purple ("1 offline"). Every sheet and every
   pane is the same one lane. Its name and its strip stay in the window while the list scrolls
   sideways. An empty sheet keeps the lane's header over its own words.
 - **Cell states** (`module-spreadsheet-cell-states-v1`): Status is a dot and a word (Online

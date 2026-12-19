@@ -169,7 +169,8 @@ await page.waitForTimeout(1200);
   const header = (laneId) =>
     f.evaluate((id) => {
       const head = document.querySelector(`#device-grid th.lane-head[data-lane-id="${id}"]`);
-      const left = (selector) => Math.round(head.querySelector(selector).getBoundingClientRect().left);
+      // From the lane's own left edge, so two lanes can be compared.
+      const left = (selector) => Math.round(head.querySelector(selector).getBoundingClientRect().left - head.getBoundingClientRect().left);
       return { name: left(".lane-slot [class*=lane-name]"), switch: left('[role="switch"]'), dots: head.querySelectorAll('.lane-slot [role="img"]').length };
     }, laneId);
   const on = await header("devices:devices");
@@ -180,6 +181,11 @@ await page.waitForTimeout(1200);
   await page.waitForTimeout(800);
   const back = await header("devices:devices");
   check("A lane switched off and on keeps its name and switch where they were, with no dot added", off.dots === 0 && off.name === on.name && off.switch === on.switch && back.name === on.name && back.switch === on.switch, JSON.stringify({ on, off, back }));
+  // Cameras has Camera B over its limit and Camera A answering: once a lane with a slow device, or one whose devices all
+  // answered, had Hubble's amber or green dot before its name. No lane has one now, so nothing moves when they change.
+  const cameras = await header("cams");
+  const lanes = await f.evaluate(() => [...document.querySelectorAll('#device-grid th.lane-head .lane-slot [role="img"]')].length);
+  check("No lane draws a dot before its name, the slow one included, and the strip still says what is slow", lanes === 0 && cameras.name === on.name && /1 slow/u.test((await lane("cams")).foot ?? ""), JSON.stringify({ cameras, lanes, foot: (await lane("cams")).foot }));
 }
 
 check("No page errors", errors.length === 0, errors.join(" | "));
