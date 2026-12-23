@@ -1,6 +1,6 @@
 # CyanView Studio
 
-Official module `hubble-cyanview-studio`, version **1.3.0**, using stable Hubble module API **1**.
+Official module `hubble-cyanview-studio`, version **1.3.2**, using stable Hubble module API **1**.
 Controls CyanView Studio over its HTTP API: opens a feed, applies a Power Grade or an FX preset,
 turns a node on or off, selects a node, sets the LUT fade and locks the control panels.
 
@@ -11,9 +11,9 @@ takes what that action needs in **Value**, and the feed actions also take an opt
 
 | Action                                        | Value                                | Feed     | Studio request                             |
 | --------------------------------------------- | ------------------------------------ | -------- | ------------------------------------------ |
-| Select feed                                   | The feed's number in Studio's list   |          | `POST /api/control/feed`                   |
-| Select feed ID                                | The feed's ID                        |          | `POST /api/control/feed`                   |
-| Select camera ID                              | The camera ID                        |          | `POST /api/control/feed`                   |
+| Select feed                                   | The feed's number in Studio's list   |          | `PUT /api/v1/selected-feed`                |
+| Select feed ID                                | The feed's ID                        |          | `PUT /api/v1/selected-feed`                |
+| Select camera ID                              | The camera ID                        |          | `PUT /api/v1/selected-feed`                |
 | Apply Power Grade                             | The Power Grade                      | Optional | `PUT /api/v1/feeds/{feed}/power-grade`     |
 | Apply FX preset                               | The FX preset                        | Optional | `PUT /api/v1/feeds/{feed}/fx-preset`       |
 | Node on, Node off, Toggle node                | The node                             | Optional | `PUT /api/v1/feeds/{feed}/nodes/{node}`    |
@@ -42,6 +42,9 @@ takes what that action needs in **Value**, and the feed actions also take an opt
   the result, so a successful press means Studio took the command.
 - A Studio whose API description does not list a command gets no request for it; the press fails
   and says to update Studio.
+- A Studio from before `/api/v1` opens feeds with `POST /api/control/feed`, which Studio has since
+  deprecated. The module uses that call only when Studio's API description does not list
+  `PUT /api/v1/selected-feed`. Some of those versions can't open a feed by its ID.
 
 ## Key feedback
 

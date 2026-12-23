@@ -140,6 +140,8 @@ function mapCyanViewError(error: unknown): AdapterActionResult {
       )
     case 'cyanview_protocol_error':
       return failure('cyanview_protocol_error', 'CyanView Studio returned an invalid response')
+    case 'cyanview_studio_closed':
+      return failure('cyanview_unavailable', error.message)
     default:
       return failure('cyanview_protocol_error', error.message)
   }

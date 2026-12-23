@@ -156,6 +156,21 @@ export async function startFakeStudio(
         }
         studio.selectedFeed = opened.number
         send(200, { status: 'ok' })
+      } else if (path === '/api/v1/selected-feed' && method === 'PUT') {
+        const reference = String(input.feed)
+        if (!/^(?:[1-9][0-9]*|id:[1-9][0-9]*|camera:.+)$/u.test(reference)) {
+          refuse(
+            422,
+            'validation_error',
+            'feed must be a number (1), an id (id:42) or a camera (camera:cam1)',
+          )
+        } else if (!studio.studioOpen) {
+          refuse(409, 'studio_closed', 'No studio window is open')
+        } else {
+          // Studio passes the feed to its window without checking that the project has it.
+          studio.selectedFeed = feedFor(reference)?.number ?? studio.selectedFeed
+          send(202, { status: 'accepted' })
+        }
       } else if (path === '/api/v1/state' && method === 'GET') {
         send(200, {
           studio_open: studio.studioOpen,
