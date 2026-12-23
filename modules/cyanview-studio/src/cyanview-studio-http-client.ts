@@ -31,8 +31,9 @@ export class CyanViewStudioHttpClientError extends Error {
   }
 }
 
-/** The Studio commands beyond feed selection, each with the operation that carries it. */
+/** The Studio commands, each with the operation that carries it. */
 export const CYANVIEW_STUDIO_COMMAND_OPERATIONS = {
+  'select-feed': ['/api/v1/selected-feed', 'put'],
   'lut-fade': ['/api/v1/fade', 'put'],
   'power-grade': ['/api/v1/feeds/{feed}/power-grade', 'put'],
   'node-state': ['/api/v1/feeds/{feed}/nodes/{node}', 'put'],
@@ -154,6 +155,8 @@ export class CyanViewStudioHttpClient implements CyanViewStudioHttpClientContrac
   readonly #fetch: CyanViewStudioFetch
   readonly #scheduleTimeout: (callback: () => void, delayMs: number) => unknown
   readonly #clearTimeout: (timer: unknown) => void
+  /** Whether Studio's API description lists `/api/v1/selected-feed`; null until one was read. */
+  #opensFeedsByReference: boolean | null = null
 
   constructor(options: CyanViewStudioHttpClientOptions) {
     this.#origin = cyanViewOrigin(options.host, options.port)
@@ -177,7 +180,9 @@ export class CyanViewStudioHttpClient implements CyanViewStudioHttpClientContrac
           : clientError('unavailable')
       }
       const document = await parseBoundedJson(response)
-      return parseOpenApiContract(document)
+      const contract = parseOpenApiContract(document)
+      this.#opensFeedsByReference = contract.commands.includes('select-feed')
+      return contract
     })
   }
 
@@ -196,7 +201,29 @@ export class CyanViewStudioHttpClient implements CyanViewStudioHttpClientContrac
     return this.selectFeedBySelector({ kind: 'number', feedNumber })
   }
 
+  /**
+   * Opens a feed with `/api/v1/selected-feed`. A Studio from before that call answers 404 for the
+   * route, which did nothing, so it is asked with the older call that Studio has since deprecated.
+   */
   private async selectFeedBySelector(selector: CyanViewStudioFeedSelector): Promise<void> {
+    if (this.#opensFeedsByReference !== false) {
+      try {
+        await this.send(
+          '/api/v1/selected-feed',
+          'PUT',
+          { feed: feedReference(selector) },
+          accepted,
+        )
+        return
+      } catch (error: unknown) {
+        if (!(error instanceof CyanViewStudioHttpClientError) || error.code !== 'not_found')
+          throw error
+      }
+    }
+    await this.selectFeedByOlderCall(selector)
+  }
+
+  private async selectFeedByOlderCall(selector: CyanViewStudioFeedSelector): Promise<void> {
     const endpoint = new URL('/api/control/feed', this.#origin)
     if (selector.kind === 'camera') {
       endpoint.searchParams.set('camera_id', selector.cameraId)
@@ -500,14 +527,22 @@ function parseOpenApiContract(document: unknown): CyanViewStudioProbeResult {
   const root = record(document)
   const info = root === null ? null : record(root.info)
   const paths = root === null ? null : record(root.paths)
-  const feedPath = paths === null ? null : record(paths['/api/control/feed'])
-  const post = feedPath === null ? null : record(feedPath.post)
+  const commands = (
+    Object.keys(CYANVIEW_STUDIO_COMMAND_OPERATIONS) as CyanViewStudioCommand[]
+  ).filter((command) => {
+    const [path, method] = CYANVIEW_STUDIO_COMMAND_OPERATIONS[command]
+    const operations = paths === null ? null : record(paths[path])
+    return operations !== null && record(operations[method]) !== null
+  })
+  // The call that opens a feed by any reference. An older Studio has only the one that takes a
+  // query parameter for each kind of reference, and says which of them it knows.
+  const byReference = commands.includes('select-feed')
+  const olderPath = paths === null ? null : record(paths['/api/control/feed'])
+  const older = olderPath === null ? null : record(olderPath.post)
+  const olderTakes = (name: string, type: 'integer' | 'string') =>
+    older !== null && hasDirectOptionalQueryParameter(older, name, type)
   const rawVersion = info?.version
-  if (
-    post === null ||
-    typeof rawVersion !== 'string' ||
-    !hasDirectOptionalQueryParameter(post, 'camera_id', 'string')
-  ) {
+  if (typeof rawVersion !== 'string' || (!byReference && !olderTakes('camera_id', 'string'))) {
     throw clientError('protocol_error')
   }
   const version = rawVersion.trim()
@@ -520,18 +555,22 @@ function parseOpenApiContract(document: unknown): CyanViewStudioProbeResult {
   }
   return Object.freeze({
     apiVersion: version,
-    supportsFeedId: hasDirectOptionalQueryParameter(post, 'feed_id', 'integer'),
-    supportsFeedNumber: hasDirectOptionalQueryParameter(post, 'feed_number', 'integer'),
-    commands: Object.freeze(
-      (Object.keys(CYANVIEW_STUDIO_COMMAND_OPERATIONS) as CyanViewStudioCommand[]).filter(
-        (command) => {
-          const [path, method] = CYANVIEW_STUDIO_COMMAND_OPERATIONS[command]
-          const operations = paths === null ? null : record(paths[path])
-          return operations !== null && record(operations[method]) !== null
-        },
-      ),
-    ),
+    supportsFeedId: byReference || olderTakes('feed_id', 'integer'),
+    supportsFeedNumber: byReference || olderTakes('feed_number', 'integer'),
+    commands: Object.freeze(commands),
   })
+}
+
+/** A feed as `/api/v1` takes it: its number in the list, `id:42` or `camera:cam1`. */
+function feedReference(selector: CyanViewStudioFeedSelector): number | string {
+  switch (selector.kind) {
+    case 'number':
+      return selector.feedNumber
+    case 'feed':
+      return `id:${String(selector.feedId)}`
+    case 'camera':
+      return `camera:${selector.cameraId}`
+  }
 }
 
 const StateSchema = z.object({

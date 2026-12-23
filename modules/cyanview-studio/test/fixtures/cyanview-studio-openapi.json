@@ -41,7 +41,8 @@
           "422": {
             "description": "Invalid parameters"
           }
-        }
+        },
+        "deprecated": true
       }
     },
     "/api/v1/state": {
@@ -51,6 +52,54 @@
         "responses": {
           "200": {
             "description": "Studio state"
+          }
+        }
+      }
+    },
+    "/api/v1/selected-feed": {
+      "put": {
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "example": {
+                  "feed": 1
+                },
+                "properties": {
+                  "feed": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "minimum": 1,
+                        "type": "integer"
+                      }
+                    ],
+                    "description": "Feed number (`1` = first in the list), `id:` and the feed id (`id:42`), or `camera:` and the camera id (`camera:cam1`)"
+                  }
+                },
+                "required": [
+                  "feed"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "",
+          "required": true
+        },
+        "summary": "Open a feed",
+        "responses": {
+          "202": {
+            "description": "Sent to the studio"
+          },
+          "409": {
+            "description": "No studio window is open"
+          },
+          "422": {
+            "description": "Invalid request"
           }
         }
       }

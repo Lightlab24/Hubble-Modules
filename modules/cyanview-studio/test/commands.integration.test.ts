@@ -75,6 +75,37 @@ function press(target: ModuleInstance, values: Record<string, unknown>) {
   return target.execute('matrix', row(values), execution)
 }
 
+it('opens a feed by number, ID or camera ID with the current call, never the deprecated one', async () => {
+  const { studio, instance } = await start()
+  for (const [actionType, feedNumber, opened] of [
+    ['select-feed-number', 2, 2],
+    ['select-feed-id', 152, 1],
+    ['select-feed-id', 153, 2],
+    ['select-feed', 'cam1', 1],
+  ] as const) {
+    expect(await press(instance, { actionType, feedNumber })).toMatchObject({
+      status: 'success',
+    })
+    expect(studio.selectedFeed).toBe(opened)
+  }
+  expect(studio.commands).toEqual(
+    [2, 'id:152', 'id:153', 'camera:cam1'].map((feed) => ({
+      method: 'PUT',
+      path: '/api/v1/selected-feed',
+      body: { feed },
+    })),
+  )
+
+  studio.studioOpen = false
+  expect(
+    await press(instance, { actionType: 'select-feed-number', feedNumber: 2 }),
+  ).toMatchObject({
+    status: 'failure',
+    message: expect.stringContaining('No CyanView Studio window is open'),
+  })
+  expect(studio.selectedFeed).toBe(1)
+})
+
 it('runs each of the six commands from a Matrix row against Studio', async () => {
   const { studio, instance } = await start()
   const feed = studio.feeds[0]!

@@ -52,7 +52,7 @@ describe('CyanViewStudioHttpClient', () => {
     const fetchStudio = vi
       .fn<CyanViewStudioFetch>()
       .mockResolvedValue(jsonResponse(200, { status: 'ok' }))
-    const client = createClient(fetchStudio)
+    const client = createOlderClient(fetchStudio)
 
     await expect(client.selectFeed('CAM / A+B?')).resolves.toBeUndefined()
 
@@ -80,9 +80,10 @@ describe('CyanViewStudioHttpClient', () => {
     )
     await expect(client.probe()).resolves.toEqual({
       apiVersion: '1.0.0',
-      supportsFeedId: false,
+      supportsFeedId: true,
       supportsFeedNumber: true,
       commands: [
+        'select-feed',
         'lut-fade',
         'power-grade',
         'node-state',
@@ -99,7 +100,7 @@ describe('CyanViewStudioHttpClient', () => {
       const fetchStudio = vi
         .fn<CyanViewStudioFetch>()
         .mockResolvedValue(jsonResponse(200, { status: 'ok' }))
-      const client = createClient(fetchStudio)
+      const client = createOlderClient(fetchStudio)
 
       await expect(client.selectFeedByNumber(feedNumber)).resolves.toBeUndefined()
 
@@ -132,7 +133,7 @@ describe('CyanViewStudioHttpClient', () => {
     const fetchStudio = vi.fn<CyanViewStudioFetch>()
 
     await expect(
-      createClient(fetchStudio).selectFeedByNumber(feedNumber),
+      createOlderClient(fetchStudio).selectFeedByNumber(feedNumber),
     ).rejects.toMatchObject({
       code: 'invalid_request',
     })
@@ -145,7 +146,7 @@ describe('CyanViewStudioHttpClient', () => {
       const fetchStudio = vi
         .fn<CyanViewStudioFetch>()
         .mockResolvedValue(jsonResponse(200, { status: 'ok' }))
-      const client = createClient(fetchStudio)
+      const client = createOlderClient(fetchStudio)
 
       await expect(client.selectFeedByFeedId(feedId)).resolves.toBeUndefined()
 
@@ -169,7 +170,7 @@ describe('CyanViewStudioHttpClient', () => {
     async (feedId) => {
       const fetchStudio = vi.fn<CyanViewStudioFetch>()
 
-      await expect(createClient(fetchStudio).selectFeedByFeedId(feedId)).rejects.toMatchObject({
+      await expect(createOlderClient(fetchStudio).selectFeedByFeedId(feedId)).rejects.toMatchObject({
         code: 'invalid_request',
       })
       expect(fetchStudio).not.toHaveBeenCalled()
@@ -181,7 +182,7 @@ describe('CyanViewStudioHttpClient', () => {
       .fn<CyanViewStudioFetch>()
       .mockResolvedValue(jsonResponse(404, { private: 'do not expose' }))
 
-    const error = await createClient(fetchStudio)
+    const error = await createOlderClient(fetchStudio)
       .selectFeedByFeedId(15)
       .catch((reason: unknown) => reason)
 
@@ -277,7 +278,7 @@ describe('CyanViewStudioHttpClient', () => {
       byteResponse(200, bytes, { declaredLength: bytes.byteLength + 17 }),
     )
 
-    await expect(createClient(fetchStudio).selectFeed('CAM-1')).resolves.toBeUndefined()
+    await expect(createOlderClient(fetchStudio).selectFeed('CAM-1')).resolves.toBeUndefined()
     expect(fetchStudio).toHaveBeenCalledOnce()
   })
 
@@ -292,7 +293,7 @@ describe('CyanViewStudioHttpClient', () => {
         }),
       )
 
-      await expect(createClient(fetchStudio).selectFeed('CAM-1')).rejects.toMatchObject({
+      await expect(createOlderClient(fetchStudio).selectFeed('CAM-1')).rejects.toMatchObject({
         code: 'protocol_error',
       })
       expect(cancel).toHaveBeenCalledOnce()
@@ -303,7 +304,7 @@ describe('CyanViewStudioHttpClient', () => {
   it('accepts the full configured port range when URL normalizes HTTP port 80', async () => {
     const fetchStudio = vi
       .fn<CyanViewStudioFetch>()
-      .mockResolvedValue(jsonResponse(200, { status: 'ok' }))
+      .mockResolvedValue(jsonResponse(202, { status: 'accepted' }))
     const client = new CyanViewStudioHttpClient({
       host: 'cyanview.local',
       port: 80,
@@ -315,7 +316,7 @@ describe('CyanViewStudioHttpClient', () => {
 
     await expect(client.selectFeed('CAM-A')).resolves.toBeUndefined()
     expect(fetchStudio.mock.calls[0]?.[0]).toBe(
-      'http://cyanview.local/api/control/feed?camera_id=CAM-A',
+      'http://cyanview.local/api/v1/selected-feed',
     )
   })
 
@@ -330,7 +331,7 @@ describe('CyanViewStudioHttpClient', () => {
       const fetchStudio = vi
         .fn<CyanViewStudioFetch>()
         .mockResolvedValue(jsonResponse(status, { private: 'do not expose' }))
-      const client = createClient(fetchStudio)
+      const client = createOlderClient(fetchStudio)
 
       const error = await client.selectFeed('PRIVATE-CAMERA').catch((reason: unknown) => reason)
 
@@ -353,16 +354,16 @@ describe('CyanViewStudioHttpClient', () => {
       byteResponse(200, new Uint8Array(CYANVIEW_STUDIO_RESPONSE_MAX_BYTES + 1)),
     ] as const
 
-    await expect(createClient(once(responses[0])).selectFeed('CAM-1')).rejects.toMatchObject({
+    await expect(createOlderClient(once(responses[0])).selectFeed('CAM-1')).rejects.toMatchObject({
       code: 'protocol_error',
     })
-    await expect(createClient(once(responses[1])).selectFeed('CAM-1')).rejects.toMatchObject({
+    await expect(createOlderClient(once(responses[1])).selectFeed('CAM-1')).rejects.toMatchObject({
       code: 'protocol_error',
     })
     await expect(createClient(once(responses[2])).probe()).rejects.toMatchObject({
       code: 'protocol_error',
     })
-    await expect(createClient(once(responses[3])).selectFeed('CAM-1')).rejects.toMatchObject({
+    await expect(createOlderClient(once(responses[3])).selectFeed('CAM-1')).rejects.toMatchObject({
       code: 'protocol_error',
     })
   })
@@ -485,7 +486,7 @@ describe('CyanViewStudioHttpClient', () => {
 
   it.each([200, 404])('handles HTTP %s with a missing body', async (status) => {
     const fetchStudio = once({ status, headers: { get: () => null }, body: null })
-    await expect(createClient(fetchStudio).selectFeedByNumber(1)).rejects.toMatchObject({
+    await expect(createOlderClient(fetchStudio).selectFeedByNumber(1)).rejects.toMatchObject({
       code: status === 404 ? 'feed_not_found' : 'protocol_error',
     })
     expect(fetchStudio).toHaveBeenCalledOnce()
@@ -498,7 +499,7 @@ describe('CyanViewStudioHttpClient', () => {
       const fetchStudio = once(
         byteResponse(200, new Uint8Array([1]), { declaredLength, cancel }),
       )
-      await expect(createClient(fetchStudio).selectFeedByNumber(1)).rejects.toMatchObject({
+      await expect(createOlderClient(fetchStudio).selectFeedByNumber(1)).rejects.toMatchObject({
         code: 'protocol_error',
       })
       expect(cancel).toHaveBeenCalledOnce()
@@ -525,7 +526,7 @@ describe('CyanViewStudioHttpClient', () => {
       headers: { get: () => null },
       body: { getReader: () => reader },
     })
-    await expect(createClient(fetchStudio).selectFeedByNumber(1)).rejects.toMatchObject({
+    await expect(createOlderClient(fetchStudio).selectFeedByNumber(1)).rejects.toMatchObject({
       code: 'protocol_error',
     })
     expect(reader.releaseLock).toHaveBeenCalledOnce()
@@ -544,7 +545,7 @@ describe('CyanViewStudioHttpClient', () => {
       headers: { get: () => null },
       body: { getReader: () => reader },
     })
-    const error = await createClient(fetchStudio)
+    const error = await createOlderClient(fetchStudio)
       .selectFeedByNumber(1)
       .catch((reason: unknown) => reason)
     expect(error).toMatchObject({ code: 'protocol_error' })
@@ -557,7 +558,7 @@ describe('CyanViewStudioHttpClient', () => {
   it.each(['::1', '[::1]'])(
     'accepts the IPv6 host %s with the configured port',
     async (host) => {
-      const fetchStudio = once(jsonResponse(200, { status: 'ok' }))
+      const fetchStudio = once(jsonResponse(202, { status: 'accepted' }))
       const client = new CyanViewStudioHttpClient({
         host,
         port: 4173,
@@ -566,8 +567,8 @@ describe('CyanViewStudioHttpClient', () => {
       })
       await expect(client.selectFeedByNumber(1)).resolves.toBeUndefined()
       expect(fetchStudio).toHaveBeenCalledWith(
-        'http://[::1]:4173/api/control/feed?feed_number=1',
-        expect.objectContaining({ method: 'POST' }),
+        'http://[::1]:4173/api/v1/selected-feed',
+        expect.objectContaining({ method: 'PUT' }),
       )
     },
   )
@@ -628,6 +629,86 @@ describe('CyanViewStudioHttpClient commands', () => {
         'Content-Type': 'application/json',
       },
     })
+  })
+
+  it('opens a feed by number, ID or camera ID with one PUT', async () => {
+    const fetchStudio = answering(202, { status: 'accepted' })
+    const client = createClient(fetchStudio)
+
+    await client.selectFeedByNumber(2)
+    await client.selectFeedByFeedId(42)
+    await client.selectFeed('CAM / A+B?')
+
+    expect(sent(fetchStudio)).toEqual([
+      ['PUT', '/api/v1/selected-feed', '{"feed":2}'],
+      ['PUT', '/api/v1/selected-feed', '{"feed":"id:42"}'],
+      ['PUT', '/api/v1/selected-feed', '{"feed":"camera:CAM / A+B?"}'],
+    ])
+  })
+
+  it('opens feeds on a Studio that no longer has the deprecated call', async () => {
+    const put = { '/api/v1/selected-feed': { put: {} } }
+    await expect(
+      createClient(answering(200, { info: { version: '2.0' }, paths: put })).probe(),
+    ).resolves.toEqual({
+      apiVersion: '2.0',
+      supportsFeedId: true,
+      supportsFeedNumber: true,
+      commands: ['select-feed'],
+    })
+  })
+
+  it('asks an older Studio with the call it has, and only that one once it is known', async () => {
+    const fetchStudio = vi.fn<CyanViewStudioFetch>().mockImplementation((url) => {
+      const { pathname } = new URL(url)
+      if (pathname === '/api/openapi')
+        return Promise.resolve(
+          jsonResponse(200, {
+            info: { version: '1.0' },
+            paths: {
+              '/api/control/feed': {
+                post: {
+                  parameters: [
+                    queryParameter('camera_id', 'string'),
+                    queryParameter('feed_number', 'integer'),
+                  ],
+                },
+              },
+            },
+          }),
+        )
+      return Promise.resolve(
+        pathname === '/api/control/feed'
+          ? jsonResponse(200, { status: 'ok' })
+          : jsonResponse(404, { errors: { detail: 'Not Found' } }),
+      )
+    })
+    const client = createClient(fetchStudio)
+
+    await client.selectFeedByNumber(2)
+    await client.probe()
+    await client.selectFeedByNumber(3)
+
+    expect(sent(fetchStudio)).toEqual([
+      ['PUT', '/api/v1/selected-feed', '{"feed":2}'],
+      ['POST', '/api/control/feed?feed_number=2', undefined],
+      ['GET', '/api/openapi', undefined],
+      ['POST', '/api/control/feed?feed_number=3', undefined],
+    ])
+  })
+
+  it.each([
+    [409, 'studio_closed'],
+    [422, 'invalid_request'],
+    [500, 'unavailable'],
+    [503, 'unavailable'],
+    [302, 'protocol_error'],
+  ] as const)('does not send a feed again after a %i answer', async (status, code) => {
+    const fetchStudio = answering(status, { error: { code: 'x', message: 'refused' } })
+    await expect(createClient(fetchStudio).selectFeedByNumber(2)).rejects.toMatchObject({
+      code,
+    })
+    expect(fetchStudio).toHaveBeenCalledOnce()
   })
 
   it('sets the fade and the panel lock and checks what Studio says it now holds', async () => {
@@ -751,6 +832,15 @@ describe('CyanViewStudioHttpClient commands', () => {
     expect(fetchStudio).not.toHaveBeenCalled()
   })
 })
+
+/** A client of a Studio from before `/api/v1`: that route is a 404, and the rest is heard. */
+function createOlderClient(fetchStudio: CyanViewStudioFetch): CyanViewStudioHttpClient {
+  return createClient((url, init) =>
+    new URL(url).pathname === '/api/v1/selected-feed'
+      ? Promise.resolve(jsonResponse(404, { errors: { detail: 'Not Found' } }))
+      : fetchStudio(url, init),
+  )
+}
 
 function createClient(fetchStudio: CyanViewStudioFetch): CyanViewStudioHttpClient {
   return new CyanViewStudioHttpClient({

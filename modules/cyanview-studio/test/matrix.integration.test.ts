@@ -43,7 +43,7 @@ it("leaves blank selectors unconfigured and retains validation for nonblank draf
     ).toBe(false);
 });
 
-it("runs all package-owned Matrix selectors against Studio without a host action adapter", async () => {
+it("runs all package-owned Matrix selectors against an older Studio without a host action adapter", async () => {
   const requests: URL[] = [];
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://localhost");
