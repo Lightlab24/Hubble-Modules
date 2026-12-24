@@ -1,6 +1,12 @@
 import { ModuleMatrixSchema } from './matrix.js'
 import { z } from 'zod'
 
+export const ModuleIdSchema = z
+  .string()
+  .min(3)
+  .max(96)
+  .regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/u)
+
 const IdentifierSchema = z
   .string()
   .min(1)
@@ -36,11 +42,7 @@ export const ModuleVersionSchema = z
   )
 
 export const ModulePackageIdentitySchema = z.strictObject({
-  moduleId: z
-    .string()
-    .min(3)
-    .max(96)
-    .regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/u),
+  moduleId: ModuleIdSchema,
   version: ModuleVersionSchema,
   digest: z.string().regex(/^[a-f0-9]{64}$/u),
 })

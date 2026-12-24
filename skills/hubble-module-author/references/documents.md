@@ -22,7 +22,7 @@ documents: [{
 }],
 ```
 
-A document belongs to the active workspace, module instance, module ID and stable
+A private document belongs to the active workspace, module instance, module ID and stable
 document ID. Connection instances have connection IDs; existing host scopes use
 capability IDs. Labels and array positions are not identities. Other instances
 cannot read or write it through this service. Removing a package/instance retains
@@ -32,6 +32,47 @@ A first read returns the declared default with `revision: null` without writing
 settings. Each committed change gets a new opaque revision. Reset stores the
 current declared default. Undoing a first edit retains a non-null revision, so an
 old creation request cannot overwrite the restored value.
+
+## Sharing a document between workspace modules
+
+Require `module-shared-documents-v1` in addition to the document features above.
+Check the running host's advertised features before selection. Use this when two
+independently installed workspace modules edit the same persistent data. Each
+package can run alone. There is no extra provider to add.
+
+Both manifests declare the same document ID, schema version and exact list of
+participant module IDs, including the declaring package's own ID. For example,
+`example-editor` and `example-viewer` can each declare the following.
+
+```ts
+instanceScope: "workspace",
+documents: [{
+  id: "library", label: "Library", version: 1,
+  sharedBy: ["example-editor", "example-viewer"],
+}],
+```
+
+Use the ordinary document client from either backend. Read before editing, write
+against the revision you read, and watch for saves while an editor is open. On a
+conflict, keep the draft and reconcile it with the returned snapshot. Undo and
+redo apply to the shared edit history. Custom pages call their own backend.
+
+- The host takes the caller's identity from its selected package. Each of the
+  2–16 distinct participants has read and write access when it declares this
+  group. List order is immaterial. A different membership or workspace names a
+  separate record. A private document with the same ID remains private.
+- The first read returns null with a null revision. Build the initial value in
+  package code. A reset restores null with a fresh revision. A shared snapshot's
+  owner has `kind: "shared"` and sorted `moduleIds`.
+- Keep a common schema and validation in the packages. The host rejects
+  incompatible versions. Shared documents cannot use a non-null default, a
+  native workbook table, a legacy import or single-package selection migrations.
+  Coordinate version changes before deploying them.
+- A workspace export includes the record once. Removing either or both packages
+  retains it for re-addition. Use explicit SDK references for links that must be
+  remapped when copying or importing a workspace.
+- Keep live readings and commands in [Module Exchange](peers.md). A shared save
+  persists data and does not run an action.
 
 ## Public backend client
 
