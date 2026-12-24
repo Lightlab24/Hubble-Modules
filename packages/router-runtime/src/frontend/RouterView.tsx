@@ -152,6 +152,17 @@ type OperatingRouterConnectionView =
       { readonly type: "blackmagic-videohub" | "aja-kumo" }
     >;
 
+/** What an optional in-module Setup tour reads and controls on the Router page. */
+export interface RouterPageGuideContext {
+  readonly connection: ConnectionView;
+  readonly tab: RouterPageTab;
+  readonly view: RouterPageView;
+  readonly narrow: boolean;
+  readonly automaticTake: boolean;
+  readonly openTab: (tab: RouterPageTab) => void;
+  readonly openView: (view: RouterPageView) => void;
+}
+
 export interface RouterViewProps {
   /** The router module's own version, shown beside the page's name. */
   readonly moduleVersion?: string;
@@ -185,6 +196,8 @@ export interface RouterViewProps {
   readonly fixedTab?: RouterPageTab | null;
   /** Buttons about the whole page, placed in the header before More. */
   readonly headerActions?: React.ReactNode;
+  /** Optional in-module Setup tour button and overlay (only rendered on the full Router page). */
+  readonly setupGuide?: React.ComponentType<RouterPageGuideContext> | null;
   /** What the Settings tab holds. Without it the page has no Settings tab. */
   /**
    * The Settings tab's body, or a function that draws it given a way to open another tab (its
@@ -246,6 +259,7 @@ export function RouterView({
   onTabChange,
   fixedTab = null,
   headerActions = null,
+  setupGuide: SetupGuide = null,
   settings = null,
   destinationsLayout = DEFAULT_DESTINATIONS_LAYOUT,
   onDestinationsLayoutChange,
@@ -281,6 +295,14 @@ export function RouterView({
       onTabChange?.(id);
     },
     [onTabChange, tab],
+  );
+  const chooseView = useCallback(
+    (id: RouterPageView): void => {
+      if (id === pageView) return;
+      setPageView(id);
+      onPageViewChange?.(id);
+    },
+    [onPageViewChange, pageView],
   );
   const settingsBody =
     typeof settings === "function" ? settings(chooseTab) : settings;
@@ -348,10 +370,7 @@ export function RouterView({
         : tab === "settings"
           ? "Settings has one view"
           : undefined,
-    onChange: (id: RouterPageView) => {
-      setPageView(id);
-      onPageViewChange?.(id);
-    },
+    onChange: chooseView,
   };
 
   // Things about the whole page that are not a view: the two refreshes, and Settings in a
@@ -473,6 +492,17 @@ export function RouterView({
         </span>
 
         <span data-hubble-page-header-actions>
+          {fixedTab === null && SetupGuide && selectedConnection ? (
+            <SetupGuide
+              connection={selectedConnection}
+              tab={tab}
+              view={pageView}
+              narrow={narrow}
+              automaticTake={automaticTake}
+              openTab={chooseTab}
+              openView={chooseView}
+            />
+          ) : null}
           {headerActions}
           {/* Read the router's names again: in sight, not only under More, since a name changed
               on the router itself shows nowhere until it is pressed (the owner's request,

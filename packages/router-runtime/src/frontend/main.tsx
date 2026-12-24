@@ -5,6 +5,7 @@ import { attachPage } from "@hubble/module-sdk/page-kit";
 import { connectModuleFrontend } from "@hubble/module-sdk/frontend";
 import {
   RouterView,
+  type RouterPageGuideContext,
   type RouterPageTab,
   type RouterPageView,
 } from "./RouterView.js";
@@ -55,6 +56,7 @@ function RouterPage({
   part,
   salvosAvailable,
   namesAvailable,
+  setupGuide,
 }: {
   moduleVersion: string;
   /** The whole client Hubble gave the page: the Settings tab reads and saves settings with it. */
@@ -73,6 +75,8 @@ function RouterPage({
   salvosAvailable: boolean;
   /** Ross lets a controller rename its sources and destinations. */
   namesAvailable: boolean;
+  /** Optional in-module Setup tour component, shown on the full Router page only. */
+  setupGuide?: React.ComponentType<RouterPageGuideContext> | undefined;
 }) {
   const [connection, setConnection] = useState(initial);
   const [revision, setRevision] = useState("initial");
@@ -204,6 +208,7 @@ function RouterPage({
           void layoutQueue.set(layout);
         }}
         moduleVersion={moduleVersion}
+        setupGuide={setupGuide ?? null}
         connections={[connection]}
         selectedConnectionId={connection.connectionId}
         onConnectionChange={() => {}}
@@ -276,7 +281,10 @@ function pageState(title: string): HTMLElement {
   return view;
 }
 
-async function start(moduleVersion: string) {
+async function start(
+  moduleVersion: string,
+  setupGuide?: React.ComponentType<RouterPageGuideContext>,
+) {
   const element = document.getElementById("root")!;
   connection ??= connectModuleFrontend(window);
   connection.catch(() => {
@@ -354,6 +362,7 @@ async function start(moduleVersion: string) {
         part={part}
         salvosAvailable={settings.salvos === true}
         namesAvailable={settings.names === true}
+        setupGuide={setupGuide}
       />
     </MatrixLayoutSaver>,
   );
@@ -367,9 +376,15 @@ async function start(moduleVersion: string) {
   );
 }
 /** Starts the Router page. Each router module passes its own version, for the header. */
-export function startRouterPage({ version }: { version: string }) {
+export function startRouterPage({
+  version,
+  setupGuide,
+}: {
+  version: string;
+  setupGuide?: React.ComponentType<RouterPageGuideContext>;
+}) {
   const open = (): void => {
-    void start(version).catch((error: unknown) => {
+    void start(version, setupGuide).catch((error: unknown) => {
       // The page could not open: say why, and offer the one thing that can help.
       const element = document.getElementById("root")!;
       const view = document.createElement("div");
