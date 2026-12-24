@@ -1,6 +1,6 @@
 # AJA KUMO
 
-Official module `hubble-aja-kumo`, version **1.5.0**, using stable Hubble module API **1** (requires Hubble `2.4.0-beta.14` or newer with `module-page-kit-v1`).
+Official module `hubble-aja-kumo`, version **1.6.0**, using stable Hubble module API **1** (requires Hubble `2.4.0-beta.14` or newer with `module-page-kit-v1`).
 
 Hubble controls AJA KUMO routers over HTTP (`action=...` REST calls, optional login cookies, and event polling) with confirmed crosspoint readback, two-line label editing, workspace salvos, and recall of KUMO's 8 built-in salvos. Inside Hubble, open the **Router** page and press **Setup tour** in the header for an interactive walkthrough of every tab, setting, and Button Matrix action.
 
@@ -77,7 +77,8 @@ Add an AJA KUMO column in **Button Matrix → + Action**. New columns start coll
 
 ## Version history
 
-- **1.5.0:** Redesigned page-kit Router page (`module-page-kit-v1`, Hubble `2.4.0-beta.14+`) with **Routes | Salvos | Names | Settings**, **Destinations** and **Matrix** views, Hubble workspace salvos (**Recall Salvo**) alongside **AJA salvos 1–8** (**Recall Router Salvo**), two-line **Names** editing, **Settings** staged behind **Save and reconnect** with Undo, per-group Automatic Take, per-sheet zoom, and the in-module **Setup tour**.
+- **1.6.0:** Added the Cyanview-style in-module **Setup tour** (header button launch) covering HTTP port `80`, CP2 control panel detection, Module Connections password, single-level `Max` sizing, routing groups & per-group Automatic Take, live key text, Hubble salvos + **AJA salvos 1–8**, two-line `Names` editing (8-char limit), all 8 Button Matrix actions & feedback, and troubleshooting.
+- **1.5.0:** Redesigned page-kit Router page (`module-page-kit-v1`, Hubble `2.4.0-beta.14+`) with **Routes | Salvos | Names | Settings**, **Destinations** and **Matrix** views, Hubble workspace salvos (**Recall Salvo**) alongside **AJA salvos 1–8** (**Recall Router Salvo**), two-line **Names** editing, **Settings** staged behind **Save and reconnect** with Undo, per-group Automatic Take, and per-sheet zoom.
 - **1.4.5:** Reports KUMO control panels (e.g. CP2) explicitly instead of failing with HTTP 406; restores 4-way reads without retrying refused parameters.
 - **1.4.4:** Missing source, destination, or salvo names (HTTP 404/406) fall back to numbers.
 - **1.4.2:** Matches KUMO web/Companion query parameter ordering and Accept header; names failing HTTP steps clearly.

@@ -1,6 +1,6 @@
 # Evertz Quartz
 
-Official module `hubble-evertz-quartz`, version **1.5.0**, using stable Hubble module API **1** (requires Hubble `2.4.0-beta.14` or newer with `module-page-kit-v1`).
+Official module `hubble-evertz-quartz`, version **1.6.0**, using stable Hubble module API **1** (requires Hubble `2.4.0-beta.14` or newer with `module-page-kit-v1`).
 
 Hubble controls Evertz routers over plain TCP using the Evertz **AN65 Quartz** protocol (CR-framed, serialized reply matching, 1-second `.#01`/`.A` keep-alives, confirmed `.UV`/`.AV` + interrogation readback) on an EQX/EQT controller or a Quartz interface configured on **MAGNUM** (not MAGNUM's separate JSON-RPC API). Inside Hubble, open the **Router** page and press **Setup tour** in the header for an interactive walkthrough of every tab, setting, and Button Matrix action.
 
@@ -80,7 +80,8 @@ Add an Evertz Quartz column in **Button Matrix → + Action**. New columns start
 
 ## Version history
 
-- **1.5.0:** Redesigned page-kit Router page (`module-page-kit-v1`, Hubble `2.4.0-beta.14+`) with **Routes | Salvos | Names | Settings**, **Destinations** and **Matrix** views, lock tags, Hubble workspace salvos (**Recall Salvo**) alongside **Quartz salvos 1–32** (**Recall Router Salvo**) and **Also on router**, read-only **Names** + editable workspace **Levels**, **Settings** staged behind **Save and reconnect** with Undo, per-group Automatic Take, per-sheet zoom, and the in-module **Setup tour**.
+- **1.6.0:** Added the Cyanview-style in-module **Setup tour** (header button launch) covering AN65 Quartz TCP (`23` / EQX `4000–4003` / MAGNUM), `.#01`/`.A` keep-alives, explicit sizing, `8-level`/`16-level`/`magnum` level systems, routing groups & per-group Automatic Take, live key text, lock tags, Hubble salvos + **Quartz salvos 1–32** + **Also on router**, read-only `Names` + editable `Levels`, all 10 Button Matrix actions & feedback, and troubleshooting.
+- **1.5.0:** Redesigned page-kit Router page (`module-page-kit-v1`, Hubble `2.4.0-beta.14+`) with **Routes | Salvos | Names | Settings**, **Destinations** and **Matrix** views, lock tags, Hubble workspace salvos (**Recall Salvo**) alongside **Quartz salvos 1–32** (**Recall Router Salvo**) and **Also on router**, read-only **Names** + editable workspace **Levels**, **Settings** staged behind **Save and reconnect** with Undo, per-group Automatic Take, and per-sheet zoom.
 - **1.4.0:** New router columns start collapsed to **SRC / DST**, **Action**, and **Enabled** (`module-matrix-collapsed-fields-v1`).
 - **1.3.0:** Live key text (`=K5`) and **Number with the name on keys** (`module-matrix-cell-text-v1`).
 - **1.2.0 – 1.2.3:** Multi-window live Router page (`1.2.0`), `+`/`−`/`C` series fill (`1.2.1`), `routes` v1 peer exchange (`1.2.2`), full-height page layout (`1.2.3`).

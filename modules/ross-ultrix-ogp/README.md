@@ -1,6 +1,6 @@
 # Ross Ultrix OGP
 
-Official module `hubble-ross-ultrix-ogp`, version **1.9.0**, using stable Hubble module API **1** (requires Hubble `2.4.0-beta.14` or newer with `module-page-kit-v1`).
+Official module `hubble-ross-ultrix-ogp`, version **1.10.0**, using stable Hubble module API **1** (requires Hubble `2.4.0-beta.14` or newer with `module-page-kit-v1`).
 
 Hubble controls Ross Ultrix routers through the Ultrix OGP JSON protocol over TCP for low-latency routing, live route subscriptions, and source/destination/level catalogs, and reads/renames sources and destinations on the router through the Ultrix database web interface on HTTP port `8080`. Inside Hubble, open the **Router** page and press **Setup tour** in the header for an interactive step-by-step walkthrough of every tab, setting, and Button Matrix action.
 
@@ -138,15 +138,19 @@ The module provides the **Router** sidebar page (replacing the retired built-in 
 - **Names tab says renaming is unavailable or blocked:** Confirm HTTP TCP port `8080` on the Ultrix is reachable from this Mac, and confirm the Ultrix database is in **Auto Save** mode (not protected or open in DashBoard's Cancel/Apply edit mode).
 - **Rename refused (`Source N is now called ... on the router`):** Another controller renamed that row after Hubble loaded the list. Review the current name shown on screen and choose **Rename** again to overwrite, or press **Refresh names** to reload the full lists.
 - **Button does not change the route:** Check **Status** and **Last Result** in Button Matrix and inspect **Status Log**. Confirm the module is **Connected**, the routing group is **On**, addresses are within the loaded range, and—if Automatic Take is Off—that a **Take** action is pressed after staging.
-- **Missing `Recall Salvo`, `Names`, `Settings`, or `Setup tour`:** Update **Ross Ultrix OGP** in **Module Connections → Updates** (version `1.9.0` requires Hubble `2.4.0-beta.14` or newer).
+- **Missing `Recall Salvo`, `Names`, `Settings`, or `Setup tour`:** Update **Ross Ultrix OGP** in **Module Connections → Updates** (version `1.10.0` requires Hubble `2.4.0-beta.14` or newer).
 
 ---
 
 ## Version history
 
+### 1.10.0
+
+- **In-module Setup tour & guide:** Added the Cyanview-style **Setup tour** button in the Router page header (`Setup tour`, button-only launch, hidden in standalone sidebar part windows) walking through prerequisites (OGP TCP `5254`, database HTTP `8080` + Auto Save), connection settings, routing groups & per-group Automatic Take, live key text, Routes (`Matrix` and `Destinations`), Salvos, Names & Levels, Button Matrix actions & feedback (with an inert Hubble page-kit example stage), and troubleshooting.
+
 ### 1.9.0
 
-- **Redesigned page-kit Router page:** Built from Hubble's page kit (`module-page-kit-v1`, Hubble `2.4.0-beta.14+`) with **Routes | Salvos | Names | Settings** tabs, **Destinations** and **Matrix** views, workspace-local **Levels** naming, **Settings** staged behind **Save and reconnect** with Undo, per-group Automatic Take, per-sheet Hubble zoom, re-staging failed routes, Undo for deleted routing groups, and the in-module **Setup tour**.
+- **Redesigned page-kit Router page:** Built from Hubble's page kit (`module-page-kit-v1`, Hubble `2.4.0-beta.14+`) with **Routes | Salvos | Names | Settings** tabs, **Destinations** and **Matrix** views, workspace-local **Levels** naming, **Settings** staged behind **Save and reconnect** with Undo, per-group Automatic Take, per-sheet Hubble zoom, re-staging failed routes, and Undo for deleted routing groups.
 - **Concurrent route writes & responsiveness:** A salvo, Take, or Automatic Take run sends each destination's levels as one write with up to 32 destination writes in flight (20 destinations on 17 levels dropped from 12.6 s to 0.6 s on an Ultrix). Dragging across the Matrix routes/stages each crosspoint crossed (`crosspointDrag`), Shift-drag selects a range, re-staging replaces without prompting, renames show immediately across Routes/Matrix/keys, and silent link loss reads disconnected within ~8 s.
 
 ### 1.8.0

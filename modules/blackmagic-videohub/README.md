@@ -1,6 +1,6 @@
 # Blackmagic Videohub
 
-Official module `hubble-blackmagic-videohub`, version **1.5.0**, using stable Hubble module API **1** (requires Hubble `2.4.0-beta.14` or newer with `module-page-kit-v1`).
+Official module `hubble-blackmagic-videohub`, version **1.6.0**, using stable Hubble module API **1** (requires Hubble `2.4.0-beta.14` or newer with `module-page-kit-v1`).
 
 Hubble controls Blackmagic Videohub routers over plain TCP using the Videohub Ethernet protocol (default port `9990`) with confirmed crosspoint readback, input/output label editing, output lock awareness, and Hubble workspace salvos. Inside Hubble, open the **Router** page and press **Setup tour** in the header for an interactive walkthrough of every tab, setting, and Button Matrix action.
 
@@ -73,7 +73,8 @@ Add a Blackmagic Videohub column in **Button Matrix → + Action**. New columns 
 
 ## Version history
 
-- **1.5.0:** Redesigned page-kit Router page (`module-page-kit-v1`, Hubble `2.4.0-beta.14+`) with **Routes | Salvos | Names | Settings**, **Destinations** and **Matrix** views, Hubble workspace salvos (**Recall Salvo**), Videohub input/output **Names** editing, **Settings** staged behind **Save and reconnect** with Undo, per-group Automatic Take, per-sheet zoom, and the in-module **Setup tour**.
+- **1.6.0:** Added the Cyanview-style in-module **Setup tour** (header button launch) covering Videohub Ethernet TCP `9990`, one-based addressing, single Video plane, hardware-detected `Max` sizing, output locks, routing groups & per-group Automatic Take, live key text, Hubble salvos, 128-character `Names` editing, all 7 Button Matrix actions & feedback, and troubleshooting.
+- **1.5.0:** Redesigned page-kit Router page (`module-page-kit-v1`, Hubble `2.4.0-beta.14+`) with **Routes | Salvos | Names | Settings**, **Destinations** and **Matrix** views, Hubble workspace salvos (**Recall Salvo**), Videohub input/output **Names** editing, **Settings** staged behind **Save and reconnect** with Undo, per-group Automatic Take, and per-sheet zoom.
 - **1.4.0:** New router columns start collapsed to **SRC / DST**, **Action**, and **Enabled** (`module-matrix-collapsed-fields-v1`).
 - **1.3.0:** Live key text (`=K5`) and **Number with the name on keys** (`module-matrix-cell-text-v1`).
 - **1.2.0 – 1.2.4:** Multi-window live Router page (`1.2.0`), blank `Max` sizing (`1.2.1`), `+`/`−`/`C` series fill (`1.2.2`), `routes` v1 peer exchange (`1.2.3`), full-height page layout (`1.2.4`).
