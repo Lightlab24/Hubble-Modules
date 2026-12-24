@@ -57,10 +57,10 @@ Add a Blackmagic Videohub column in **Button Matrix → + Action**. New columns 
 
 ### Router page tabs
 
-- **Routes (`Destinations` and `Matrix`):** Patch crosspoints in Matrix or edit outputs in Destinations (`+`/`−`/`C` fill handles, per-sheet Hubble zoom, right-click **Router** in the sidebar to open views standalone).
-- **Salvos:** Build and recall Hubble workspace salvos (`router-salvos` document) in Destinations or Matrix without touching the live router. Locked outputs are skipped on Recall.
-- **Names:** Displays input and output **Name** labels side by side (up to **128 characters**). Typed edits stay amber until **Rename on router**, writing directly to the Videohub over TCP.
-- **Settings:** Stages connection settings behind **Save and reconnect** (with Undo) and edits Button Matrix routing groups, per-group Automatic Take, and live key text immediately.
+- **Routes (`Destinations` and `Matrix`):** Patch crosspoints in **Matrix** (plain drag, **Option (`⌥`)-drag** diagonal 1:1 routing with 4-way X arrows, **Shift-click** range press, **Shift-drag** select, **Fed only** with source arming, **Clear staged**, **Take**, **More ⋯ → Refresh selected destinations**) or edit outputs in **Destinations** (`+`/`−`/`C` fill handles, per-sheet Hubble zoom, failed-routes tray, right-click **Router** in the sidebar to open views standalone).
+- **Salvos:** Press **New salvo** to build workspace salvos (`router-salvos` document) in **Destinations** (`All | In salvo`, `Destinations − N +`) or **Matrix** (including **Option-drag** diagonal) without touching the live router, use **Set from on air** in the footer, or **Duplicate**/**Delete** (with Undo). Locked outputs are skipped on **Recall**.
+- **Names:** Displays input and output **Name** labels side by side (up to **128 characters**). Typed edits stay amber until **Rename on router** (**Clear changes** discards them; **Refresh names** reloads labels).
+- **Settings:** Stages connection settings behind **Save and reconnect** / **Discard changes** (with Undo) and edits **Automatic Take on this page**, **Number with the name on keys**, **Button Matrix groups** (**Add group**), and per-group **Automatic Take** immediately.
 
 ### Troubleshooting
 
@@ -73,7 +73,7 @@ Add a Blackmagic Videohub column in **Button Matrix → + Action**. New columns 
 
 ## Version history
 
-- **1.6.0:** Added the Cyanview-style in-module **Setup tour** (header button launch) covering Videohub Ethernet TCP `9990`, one-based addressing, single Video plane, hardware-detected `Max` sizing, output locks, routing groups & per-group Automatic Take, live key text, Hubble salvos, 128-character `Names` editing, all 7 Button Matrix actions & feedback, and troubleshooting.
+- **1.6.0:** Added the Cyanview-style in-module **Setup tour** (header button launch) with live milestone checkmarks, live workspace name hydration in the inert Button Matrix stage, and full walkthrough coverage of Videohub Ethernet TCP `9990`, one-based addressing, single Video plane, hardware-detected `Max` sizing, output locks, **Button Matrix groups** & per-group Automatic Take, live key text, Matrix gestures (**Option (`⌥`)-drag** diagonal 1:1, **Shift-click** range press, **Fed only**), Hubble salvos (**New salvo**, **Set from on air**, **All | In salvo**, **Destinations − N +**), 128-character `Names` editing, all 7 Button Matrix actions & feedback, troubleshooting, and a live **Press a key** verification stop.
 - **1.5.0:** Redesigned page-kit Router page (`module-page-kit-v1`, Hubble `2.4.0-beta.14+`) with **Routes | Salvos | Names | Settings**, **Destinations** and **Matrix** views, Hubble workspace salvos (**Recall Salvo**), Videohub input/output **Names** editing, **Settings** staged behind **Save and reconnect** with Undo, per-group Automatic Take, and per-sheet zoom.
 - **1.4.0:** New router columns start collapsed to **SRC / DST**, **Action**, and **Enabled** (`module-matrix-collapsed-fields-v1`).
 - **1.3.0:** Live key text (`=K5`) and **Number with the name on keys** (`module-matrix-cell-text-v1`).

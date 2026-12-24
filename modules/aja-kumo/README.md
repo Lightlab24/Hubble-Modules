@@ -60,10 +60,10 @@ Add an AJA KUMO column in **Button Matrix → + Action**. New columns start coll
 
 ### Router page tabs
 
-- **Routes (`Destinations` and `Matrix`):** Patch crosspoints in Matrix or edit outputs in Destinations (`+`/`−`/`C` fill handles, per-sheet Hubble zoom, right-click **Router** in the sidebar to open views standalone).
-- **Salvos:** Build and recall Hubble workspace salvos (`router-salvos` document) in Destinations or Matrix without touching the live router, or recall **AJA salvos 1–8** stored on the KUMO itself.
-- **Names:** Displays **Line 1**, **Line 2** (up to **8 characters** per line per AJA KUMO firmware limits), and read-only **On keys and lists** preview. Typed edits stay amber until **Rename on router**.
-- **Settings:** Stages connection settings behind **Save and reconnect** (with Undo; Password stays in Module Connections) and edits Button Matrix routing groups, per-group Automatic Take, and live key text immediately.
+- **Routes (`Destinations` and `Matrix`):** Patch crosspoints in **Matrix** (plain drag, **Option (`⌥`)-drag** diagonal 1:1 routing with 4-way X arrows, **Shift-click** range press, **Shift-drag** select, **Fed only** with source arming, **Clear staged**, **Take**, **More ⋯ → Refresh selected destinations**) or edit outputs in **Destinations** (`+`/`−`/`C` fill handles, per-sheet Hubble zoom, failed-routes tray, right-click **Router** in the sidebar to open views standalone).
+- **Salvos:** Press **New salvo** to build workspace salvos (`router-salvos` document) in **Destinations** (`All | In salvo`, `Destinations − N +`) or **Matrix** (including **Option-drag** diagonal) without touching the live router, use **Set from on air** in the footer, **Duplicate**/**Delete** (with Undo), or recall **AJA salvos 1–8** stored on the KUMO itself.
+- **Names:** Displays **Line 1**, **Line 2** (up to **8 characters** per line per AJA KUMO firmware limits), and read-only **On keys and lists** preview. Typed edits stay amber until **Rename on router** (**Clear changes** discards them; **Refresh names** reloads from the router).
+- **Settings:** Stages connection settings behind **Save and reconnect** / **Discard changes** (with Undo; **Open Module Connections** manages Password) and edits **Automatic Take on this page**, **Number with the name on keys**, **Button Matrix groups** (**Add group**), and per-group **Automatic Take** immediately.
 
 ### Troubleshooting
 
@@ -77,7 +77,7 @@ Add an AJA KUMO column in **Button Matrix → + Action**. New columns start coll
 
 ## Version history
 
-- **1.6.0:** Added the Cyanview-style in-module **Setup tour** (header button launch) covering HTTP port `80`, CP2 control panel detection, Module Connections password, single-level `Max` sizing, routing groups & per-group Automatic Take, live key text, Hubble salvos + **AJA salvos 1–8**, two-line `Names` editing (8-char limit), all 8 Button Matrix actions & feedback, and troubleshooting.
+- **1.6.0:** Added the Cyanview-style in-module **Setup tour** (header button launch) with live milestone checkmarks, live workspace name hydration in the inert Button Matrix stage, and full walkthrough coverage of HTTP port `80`, CP2 control panel detection, **Open Module Connections** password, single-level `Max` sizing, **Button Matrix groups** & per-group Automatic Take, live key text, Matrix gestures (**Option (`⌥`)-drag** diagonal 1:1, **Shift-click** range press, **Fed only**), Hubble salvos (**New salvo**, **Set from on air**, **All | In salvo**, **Destinations − N +**) + **AJA salvos 1–8**, two-line `Names` editing (**On keys and lists**, 8-char limit), all 8 Button Matrix actions & feedback, troubleshooting, and a live **Press a key** verification stop.
 - **1.5.0:** Redesigned page-kit Router page (`module-page-kit-v1`, Hubble `2.4.0-beta.14+`) with **Routes | Salvos | Names | Settings**, **Destinations** and **Matrix** views, Hubble workspace salvos (**Recall Salvo**) alongside **AJA salvos 1–8** (**Recall Router Salvo**), two-line **Names** editing, **Settings** staged behind **Save and reconnect** with Undo, per-group Automatic Take, and per-sheet zoom.
 - **1.4.5:** Reports KUMO control panels (e.g. CP2) explicitly instead of failing with HTTP 406; restores 4-way reads without retrying refused parameters.
 - **1.4.4:** Missing source, destination, or salvo names (HTTP 404/406) fall back to numbers.

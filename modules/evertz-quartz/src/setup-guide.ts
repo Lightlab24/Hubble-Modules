@@ -1,8 +1,11 @@
 import type { ConnectionView } from "../../../packages/router-runtime/src/frontend/connection-view.js";
-import type {
-  RouterSetupGuide,
-  RouterSetupGuideStep,
-  RouterSetupGuideStop,
+import {
+  formatLiveRouterSize,
+  hydrateStageNames,
+  pluralize,
+  type RouterSetupGuide,
+  type RouterSetupGuideStep,
+  type RouterSetupGuideStop,
 } from "../../../packages/router-runtime/src/frontend/RouterSetupTour.js";
 
 /** Ordered setup steps for the Evertz Quartz in-module Setup tour. */
@@ -10,55 +13,80 @@ export const QUARTZ_SETUP_STEPS: readonly RouterSetupGuideStep[] = [
   {
     id: "connection",
     title: "Connection & level system",
-    done: (connection) => connection.status === "connected",
+    done: (ctx) => ctx.facts.connected,
   },
-  { id: "groups", title: "Routing groups & key text" },
-  { id: "routes", title: "Routes tab (Matrix & Destinations)" },
-  { id: "salvos", title: "Salvos tab (Hubble & Quartz 1–32)" },
-  { id: "names", title: "Names & Levels tab" },
-  { id: "matrix-actions", title: "Button Matrix actions & feedback" },
+  {
+    id: "groups",
+    title: "Button Matrix groups & key text",
+    done: (ctx) => ctx.facts.groupCount > 0,
+  },
+  {
+    id: "routes",
+    title: "Routes tab (Matrix, Levels & Destinations)",
+    done: (ctx) => ctx.facts.connected,
+  },
+  {
+    id: "salvos",
+    title: "Salvos tab (Hubble, Quartz 1–32 & Also on router)",
+    done: (ctx) => ctx.facts.salvoCount > 0,
+  },
+  {
+    id: "names",
+    title: "Names & Levels tab",
+    done: (ctx) => ctx.facts.levelNamesCount > 0,
+  },
+  {
+    id: "matrix-actions",
+    title: "Button Matrix actions & feedback",
+    done: (ctx) => ctx.facts.matrixKeys > 0,
+  },
   { id: "troubleshooting", title: "Troubleshooting" },
+  {
+    id: "press",
+    title: "Press a key",
+    done: (ctx) => ctx.facts.keyPressed,
+  },
 ];
 
 /** Summarizes live Evertz Quartz connection state for the Setup tour status line. */
 export function formatQuartzConnectionStatus(connection: ConnectionView): string {
-  const mode = connection.simulated
-    ? "Simulated Evertz Quartz (in-memory, no network traffic)"
-    : `${connection.host || "No host set"}:${String(connection.port)}`;
-  const levels = "levels" in connection ? `${String(connection.levels)} levels` : "1 level";
   const system =
     "levelSystem" in connection && connection.levelSystem
       ? ` (${connection.levelSystem})`
       : "";
-  return `${connection.name} · ${mode} · ${String(connection.sourceLimit)} sources, ${String(connection.destinationLimit)} destinations, ${levels}${system} · ${connection.status}.`;
+  if (connection.simulated) {
+    return `${connection.name} · Simulated Evertz Quartz (${formatLiveRouterSize(connection)}${system}, no network traffic) · ${connection.status}.`;
+  }
+  const address = `${connection.host || "No host set"}:${String(connection.port)}`;
+  return `${connection.name} · ${address} · ${formatLiveRouterSize(connection)}${system} · ${connection.status}.`;
 }
 
 /** Summarizes the Router page's Automatic Take state. */
 export function formatQuartzAutomaticTakeStatus(automaticTake: boolean): string {
   return automaticTake
-    ? "Router page Automatic Take is On: picks on the Routes tab route immediately."
-    : "Router page Automatic Take is Off: picks stage in amber until you press Take.";
+    ? "Automatic Take on this page is On: picks on the Routes tab route at once."
+    : "Automatic Take on this page is Off: picks stage in amber until you press Take.";
 }
 
 const BUTTON_MATRIX_COLLAPSED_COLUMNS = [
-  { id: "src-dst", label: "SRC / DST", width: 140 },
-  { id: "action", label: "Action", width: 180 },
+  { id: "src-dst", label: "SRC / DST", width: 120 },
+  { id: "action", label: "Action", width: 224 },
   { id: "enabled", label: "Enabled", width: 76 },
 ] as const;
 
 const BUTTON_MATRIX_MODULE_COLUMNS = [
-  { id: "src-dst", label: "SRC / DST", width: 96 },
-  { id: "action", label: "Action", width: 170 },
+  { id: "src-dst", label: "SRC / DST", width: 92 },
+  { id: "action", label: "Action", width: 175 },
   { id: "direct-src", label: "Direct SRC", width: 98 },
   { id: "direct-dst", label: "Direct DST", width: 98 },
   { id: "levels", label: "Levels", width: 82 },
 ] as const;
 
 const BUTTON_MATRIX_FEEDBACK_COLUMNS = [
-  { id: "src-dst", label: "SRC / DST", width: 120 },
-  { id: "action", label: "Action", width: 170 },
+  { id: "src-dst", label: "SRC / DST", width: 112 },
+  { id: "action", label: "Action", width: 190 },
   { id: "feedback", label: "Feedback", width: 82 },
-  { id: "color", label: "Feedback Color", width: 136 },
+  { id: "color", label: "Feedback Color", width: 146 },
 ] as const;
 
 /** All stops of the Evertz Quartz Setup tour, in setup order. */
@@ -67,247 +95,460 @@ export const QUARTZ_SETUP_STOPS: readonly RouterSetupGuideStop[] = [
     id: "prerequisites-and-mode",
     stepId: "connection",
     tab: "settings",
-    selectors: [".router-settings-connect", ".router-settings-connection"],
-    title: "Prerequisites & Simulated mode",
+    selectors: ['[data-tour-target="connect-mode"]', ".router-settings-connect"],
+    prefer: "below",
+    title: "Prerequisites & Connect to mode",
     tag: "Connect to",
-    summary: (connection) =>
+    summary: (ctx) =>
       "Hubble connects over plain TCP to an Evertz Quartz protocol interface (AN65 rev 1.4, CR-framed) on an EQX/EQT controller or a Quartz interface configured on MAGNUM—not MAGNUM's separate JSON-RPC API. Allow macOS Local Network permission when prompted, and use a trusted LAN." +
-      (connection.simulated
-        ? " This connection is currently in Simulated mode (stand-in Quartz inside Hubble, zero network traffic)."
-        : " Switch to Simulator at any time to test routing, locks, levels, and salvos offline."),
+      (ctx.connection.simulated
+        ? ` Running in Simulator right now (${formatLiveRouterSize(ctx.connection)}, zero network traffic).`
+        : " Switch to Simulator anytime to test routing, locks, levels, and salvos offline."),
     items: [
-      ["TCP port (23 / 4000–4003 / MAGNUM)", "Default is legacy port 23, which is not universal—EQX controllers often use 4000–4003, and MAGNUM uses the port configured on its Quartz interface."],
-      ["Handshake & keep-alives", "After TCP connect, Hubble sends .#01 every second until .A acknowledges a live Quartz endpoint, then interrogates configured destinations/levels and maintains 1-second ping keep-alives."],
-      ["Serialized protocol", "One request is outstanding at a time. A changed route confirms only on matching .UV/.AV feedback plus interrogation readback—never bare ACK alone."],
+      [
+        "TCP port (23 / 4000–4003 / MAGNUM)",
+        "Default is legacy port 23, which is not universal—EQX controllers often use 4000–4003, and MAGNUM uses the port configured on its Quartz interface.",
+      ],
+      [
+        "Handshake & keep-alives",
+        "Sends .#01 every second until .A acknowledges a live Quartz endpoint, interrogates configured destinations/levels, and maintains 1-second keep-alives.",
+      ],
+      [
+        "Serialized readback",
+        "One request is outstanding at a time. Routes confirm only on matching .UV/.AV feedback plus interrogation readback—never bare ACK alone.",
+      ],
     ],
-    status: (connection) => formatQuartzConnectionStatus(connection),
-    todo: "Choose Router for a physical Quartz/MAGNUM endpoint, or Simulator to test offline.",
+    status: (ctx) => formatQuartzConnectionStatus(ctx.connection),
+    todo: "Pick Router for a physical Quartz/MAGNUM endpoint, or Simulator to test offline.",
   },
   {
     id: "connection-settings",
     stepId: "connection",
     tab: "settings",
-    selectors: [
+    targets: [
       '.router-settings-connection .router-settings-fields[data-group="address"]',
       '.router-settings-connection .router-settings-fields[data-group="size"]',
-      ".router-settings-connection",
+      '.router-settings-connection .router-settings-fields[data-group="timing"]',
     ],
-    title: "Dimensions, level system & timing",
+    selectors: [".router-settings-connection"],
+    prefer: "right",
+    title: "Dimensions, Quartz level system & Refresh interval",
     tag: "Connection settings",
     summary:
-      "Quartz does not report its own router dimensions, so set Sources to load and Destinations to load explicitly to match your controller or MAGNUM Quartz interface profile (default 32, range 1–65536). Pick the matching Quartz level system and active level count (1–26).",
+      "Quartz does not report its own dimensions, so set Sources to load and Destinations to load explicitly to match your controller or MAGNUM Quartz interface profile (default 32, range 1–65536). Pick the matching Quartz level system, Levels count (1–26), and Refresh interval.",
     items: [
-      ["Quartz level system & Levels", "8-level (V, A–G), 16-level (V, A–O, default), or MAGNUM (V, A–U, W–Z). Hubble numbers levels from 1: V=1, A=2, B=3… Click Name levels to label them locally."],
-      ["Request timeout / Reconnect delay", "Request timeout 100–10000 ms (default 2000 ms); Reconnect delay 100–60000 ms (default 5000 ms). Ping loss over 5 s (or Request timeout if longer) triggers reconnect."],
-      ["Refresh interval (seconds)", "Optional periodic route reconciliation (default 60 s, range 0–3600; 0 disables the timer while keeping live updates and 1 s keep-alives; otherwise at least 10 s). Edits wait for Save and reconnect."],
+      [
+        "Quartz level system & Levels",
+        "8-level (V, A–G), 16-level (V, A–O, default), or MAGNUM (V, A–U, W–Z). Hubble numbers levels from 1: V=1, A=2, B=3… Click Name levels to label them locally.",
+      ],
+      [
+        "Refresh interval (seconds)",
+        "Optional periodic route reconciliation (default 60 s, range 0–3600; 0 disables the timer while keeping live updates and 1 s keep-alives; otherwise at least 10 s).",
+      ],
+      [
+        "Save and reconnect / Discard changes",
+        "Request timeout 100–10000 ms (default 2000); Reconnect delay 100–60000 ms (default 5000). Edits stay staged as Not sent until Save and reconnect (with Undo while the page stays open).",
+      ],
     ],
-    status: (connection) => formatQuartzConnectionStatus(connection),
-    todo: "Match Port, Sources/Destinations, Quartz level system, and Levels to your Quartz interface, then Save and reconnect.",
+    status: (ctx) => formatQuartzConnectionStatus(ctx.connection),
+    todo: "Match Port, Sources/Destinations, Quartz level system, Levels, and Refresh interval, then press Save and reconnect.",
   },
   {
     id: "routing-groups-and-auto-take",
     stepId: "groups",
     tab: "settings",
-    selectors: [".router-settings-routing"],
-    title: "Routing groups & Automatic Take",
-    tag: "Routing and keys",
+    selectors: ['[data-tour-target="groups-list"]', ".router-settings-routing"],
+    prefer: "left",
+    title: "Button Matrix groups & Automatic Take",
+    tag: "Button Matrix groups",
     summary:
-      "Create up to 64 named routing groups (for example, Program, Preview, Aux). Each group keeps its own selected destination, staged source, levels, local On/Off state, and its own Button Matrix Automatic Take switch—independent from the Router page's Automatic Take switch, which starts Off.",
+      "Create up to 64 named routing groups (e.g. Program, Preview, Aux). Each group keeps its own selected destination, staged source, levels, local On/Off state, and its own Automatic Take switch—separate from Automatic Take on this page above, which starts Off.",
     items: [
-      ["Per-group Automatic Take", "Defaults On for new connections: picking a source routes immediately when a destination is selected. Turn Off to stage locally until that group's Take key runs."],
-      ["Zero vs named groups", "With no groups, keys use plain Select SRC, Select DST, and Take. Adding your first group migrates existing ungrouped rows atomically without sending a router command."],
-      ["Rename & delete safety", "Renaming keeps group identity and updates action labels automatically. Deleting sends no router command and offers Undo."],
+      [
+        "Add group & per-group Automatic Take",
+        "Press Add group to add lanes. Per-group Automatic Take defaults On (Select SRC routes immediately when a destination is selected); turn Off to wait for that group's Take key.",
+      ],
+      [
+        "Zero vs named groups",
+        "With no groups, keys use plain Select SRC, Select DST, and Take. Adding your first group migrates existing ungrouped rows atomically without sending a router command.",
+      ],
+      [
+        "Rename & delete safety",
+        "Renaming keeps group identity and updates action labels. Delete group sends no command and offers Undo.",
+      ],
     ],
-    todo: "Add any routing groups you need and set each group's Automatic Take switch.",
+    status: (ctx) =>
+      ctx.facts.groupCount > 0
+        ? `${pluralize(ctx.facts.groupCount, "Button Matrix group")} configured (${ctx.facts.groupNames.slice(0, 4).join(", ")}${ctx.facts.groupCount > 4 ? "…" : ""}).`
+        : "No Button Matrix groups yet—keys use plain Select SRC, Select DST, and Take.",
+    todo: "Press Add group for each independent routing lane and set each group's Automatic Take switch.",
   },
   {
     id: "live-key-text",
     stepId: "groups",
     tab: "settings",
-    selectors: ['.button-matrix-context[aria-label="Key text"]', ".router-settings-routing"],
+    selectors: ['[data-tour-target="key-text"]', ".router-settings-routing"],
+    prefer: "left",
     title: "Live key text on buttons",
     tag: "Key text",
     summary:
-      "In the Button Matrix, point a button's Text Line 1 or Text Line 2 at that row's own SRC / DST cell with a simple formula (for example, =K5). The key shows the router label once loaded (or the currently selected destination on a switch).",
+      "In the Button Matrix, point Text Line 1 or Text Line 2 at that row's own SRC / DST cell with a simple formula (for example, =K5). The key shows the router label once loaded—or the currently selected destination on a switch.",
     items: [
-      ["Number with the name on keys", "Turn on to prepend the one-based address (for example, 6 CAM 1). Remember Quartz starts with numeric labels until you press Refresh names."],
-      ["Offline fallback", "While the router is offline, keys fall back to the formula's calculated text."],
+      [
+        "Number with the name on keys",
+        "Turn on to prepend the one-based address (for example, 6 CAM 1). Quartz starts with numeric names until you press Refresh names.",
+      ],
+      [
+        "Offline fallback",
+        "While the router is offline, keys fall back to the formula's calculated text.",
+      ],
     ],
-    todo: "Toggle Number with the name on keys if you want addresses shown ahead of router labels.",
+    todo: "Toggle Number with the name on keys if you want addresses ahead of router labels.",
   },
   {
     id: "routes-matrix",
     stepId: "routes",
     tab: "routes",
     view: "patch",
-    selectors: [".router-matrix", ".router-tab-row"],
-    title: "Routes tab — Matrix view & destination locks",
-    tag: "Matrix",
+    selectors: [".router-matrix-toolbar", ".router-matrix"],
+    prefer: "below",
+    title: "Routes — Matrix, gestures & lock tags",
+    tag: "Matrix tools",
     summary:
-      "The Routes tab offers Matrix and Destinations views (right-click Router in the sidebar to open Matrix, Destinations, Salvos, or Names in its own standalone window). In Matrix, destinations run down (showing lock tags when Locked or Owned) and sources run across; press or drag crosspoints on the levels ticked in Levels to change.",
+      "In Matrix view, destinations run down (with Locked or Owned panel tags when reported) and sources run across. Press or drag crosspoints on the ticked levels. Right-click Router in the sidebar to open Matrix, Destinations, Salvos, or Names in its own standalone window.",
     items: [
-      ["Destination lock status", "Reports Unlocked, Locked, or Owned with the reporting panel address (Owned does not necessarily mean owned by Hubble). Unsupported lock interrogation leaves lock status unknown."],
-      ["Multi-level & disconnect safety", "Multi-level takes wait only for levels that need changing; already-confirmed crosspoints skip redundant writes. Disconnects clear confirmed state and never replay interrupted commands."],
+      [
+        "Option (⌥)-drag diagonal 1:1",
+        "Hold Option (⌥) to show the 4-way X arrows on a crosspoint, then drag diagonally to patch 1:1—one crosspoint per row and column—in any direction.",
+      ],
+      [
+        "Plain drag, Shift-click & Shift-drag",
+        "Plain drag routes or stages each crosspoint crossed. Shift-click presses the same source across every selected destination row; Shift-drag selects a range.",
+      ],
+      [
+        "Fed only & source arming",
+        "Pressing a crosspoint lights its source column; turn Fed only on to filter to destinations currently fed by that lit source.",
+      ],
+      [
+        "Lock tags, Clear staged, Take & More ⋯",
+        "Owned reports the owning panel address (not necessarily Hubble). Multi-level takes skip already-confirmed crosspoints; use Clear staged, Take, and More ⋯ → Refresh selected destinations.",
+      ],
     ],
-    status: (_connection, automaticTake) => formatQuartzAutomaticTakeStatus(automaticTake),
-    todo: "Tick Levels to change, click or drag crosspoints, and press Take when Automatic Take is Off.",
+    status: (ctx) => formatQuartzAutomaticTakeStatus(ctx.automaticTake),
+    todo: "Try clicking, dragging, or Option-dragging crosspoints, then press Take when Automatic Take is Off.",
+  },
+  {
+    id: "routes-levels-panel",
+    stepId: "routes",
+    tab: "routes",
+    view: "patch",
+    onEnter: (ctx) => ctx.ensureLevelsOpen(),
+    selectors: [
+      '[data-tour-target="levels-panel"]',
+      '[data-hubble-key="routes-matrix-levels"]',
+    ],
+    prefer: "left",
+    title: "Levels to change & crosspoint marks",
+    tag: "Levels to change",
+    summary:
+      "When your Quartz connection has 2 or more levels, the docked Levels to change panel chooses which levels each crosspoint press modifies—fold or reopen it anytime from the Levels toolbar button. View routes audits marks independently.",
+    items: [
+      [
+        "All levels & drag-paint",
+        "Tick All levels or individual levels. Press and drag down across level rows to paint a contiguous range on or off in one swipe.",
+      ],
+      [
+        "Shift-click solo / invert",
+        "Shift-click a level to solo only that level; Shift-click the sole ticked level to invert and tick every other level.",
+      ],
+      [
+        "View routes",
+        "Follows Levels to change by default, or switch to All levels or one level to audit marks without changing what a press routes.",
+      ],
+      [
+        "Crosspoint mark legend",
+        "● solid dot = on air on every ticked level; ◐ half dot = on air on some ticked levels; amber dot = Staged; hollow ring = Leaving on Take.",
+      ],
+    ],
+    todo: "Tick or drag-paint levels (or Shift-click to solo one), and pick View routes when auditing a single plane.",
   },
   {
     id: "routes-destinations",
     stepId: "routes",
     tab: "routes",
     view: "routes",
-    selectors: [".router-destinations-pane", '[data-hubble-key="take"]'],
-    title: "Routes tab — Destinations view",
+    selectors: [
+      '.router-destinations-pane [data-hubble-strip="toolbar"]',
+      ".router-destinations-pane",
+    ],
+    prefer: "below",
+    title: "Routes — Destinations sheet",
     tag: "Destinations",
     summary:
-      "Destinations lists each output with its current source per level in a Hubble sheet. Type source numbers or labels, copy/paste, Delete, and drag fill handles (+ counts up, − counts down, C copies) just like the Button Matrix.",
-    status: (_connection, automaticTake) => formatQuartzAutomaticTakeStatus(automaticTake),
-    todo: "Edit any destination level cell to stage or route a source, then press Take to commit.",
+      "Destinations shows each output with its All summary column and per-level columns inside a Hubble sheet. Type source numbers or labels, copy/paste, Delete, and drag fill handles (+ counts up, − counts down, C copies) just like the Button Matrix.",
+    items: [
+      [
+        "All column & Sources lane fold",
+        "Edit All to set every level on an output at once. Fold the Sources lane and use Columns (Show when folded) to watch only key levels.",
+      ],
+      [
+        "Zoom & failed-routes tray",
+        "Zoom each sheet independently from the toolbar. Refused or locked routes appear above Take so you can retry or dismiss them.",
+      ],
+    ],
+    status: (ctx) => formatQuartzAutomaticTakeStatus(ctx.automaticTake),
+    todo: "Edit any All or level cell to stage or route a source, then press Take.",
   },
   {
     id: "salvos-tab",
     stepId: "salvos",
     tab: "salvos",
-    selectors: [".router-salvo-workspace", '[data-hubble-key="salvo-recall"]'],
-    title: "Salvos tab — Hubble salvos, Quartz 1–32 & Also on router",
+    selectors: [".router-salvo-pane", ".router-salvo-workspace"],
+    prefer: "right",
+    title: "Salvos tab — Hubble salvos & Quartz 1–32",
     tag: "Salvos",
     summary:
-      "The Salvos tab shows Hubble's own workspace salvos (router-salvos document) alongside Quartz salvos 1–32 (AN65 system salvos). Unique to Quartz, Also on router can store a Hubble salvo into Quartz salvo memory 1–32 (AN65 §3.11) on demand.",
+      "The Salvos tab lists Hubble workspace salvos (router-salvos document) alongside Quartz salvos 1–32 (AN65 system salvos). Edit workspace salvos in Destinations or Matrix without touching the live router.",
     items: [
-      ["Hubble salvos", "Build in Destinations or Matrix without touching the live router. Shows On router when every route matches, skips locked destinations on Recall, and recalls via Recall Salvo."],
-      ["Quartz salvos 1–32", "Recalls AN65 system salvos 1–32 from this tab or via Recall Router Salvo. Acknowledgement confirms acceptance, then Hubble refreshes live routes."],
-      ["Also on router", "Explicitly stores a Hubble salvo into one of Quartz's 1–32 salvo slots when you choose it—never automatically on edit."],
+      [
+        "New salvo & Set from on air",
+        "Press New salvo to add a workspace salvo; use Set from on air in the footer to snapshot live routes into every level the salvo holds.",
+      ],
+      [
+        "All | In salvo, Destinations − N + & Matrix",
+        "Filter with All | In salvo, step rows with Destinations − N +, or switch to Matrix to drag or Option-drag diagonal routes. Duplicate and Delete (with Undo) sit on the toolbar.",
+      ],
+      [
+        "Quartz salvos 1–32",
+        "Recall AN65 system salvos 1–32 from this list or via Recall Router Salvo; Hubble refreshes live routes after acknowledgement.",
+      ],
     ],
-    todo: "Create workspace salvos, optionally store one with Also on router, or recall Quartz salvos 1–32.",
+    status: (ctx) =>
+      ctx.facts.salvoCount > 0
+        ? `${pluralize(ctx.facts.salvoCount, "Hubble salvo")} saved in this workspace.`
+        : "No Hubble salvos saved yet; Quartz salvos 1–32 remain available below.",
+    todo: "Press New salvo for a workspace salvo, or pick a Quartz salvo 1–32 and press Recall.",
   },
   {
-    id: "names-and-levels",
+    id: "salvos-also-on-router",
+    stepId: "salvos",
+    tab: "salvos",
+    selectors: [
+      '[data-tour-target="also-on-router"]',
+      '[data-hubble-key="salvo-recall"]',
+      ".router-salvo-workspace",
+    ],
+    prefer: "above",
+    title: "Also on router — store into Quartz 1–32",
+    tag: "Also on router",
+    summary:
+      "Unique to Evertz Quartz: when a Hubble workspace salvo is selected, Also on router in the footer lets you store a copy into one of Quartz's 1–32 built-in salvo slots (AN65 §3.11) so hardware panels can trigger it too.",
+    items: [
+      [
+        "Explicit store only",
+        "Editing a Hubble salvo never writes to the router automatically. Picking a slot asks before overwriting, and marks older copies until you choose Store again.",
+      ],
+      [
+        "Not kept",
+        "Stops Hubble tracking that slot without deleting what is already stored on the Quartz controller.",
+      ],
+    ],
+    todo: "Select a Hubble salvo with routes and pick a Quartz slot 1–32 under Also on router if needed.",
+  },
+  {
+    id: "names-tab",
     stepId: "names",
     tab: "names",
-    selectors: [".router-names-workspace", '[data-hubble-key="refresh-names"]'],
-    title: "Names & Levels tab",
-    tag: "Names & Levels",
+    selectors: ['[data-names-pane="source"]', ".router-names-workspace"],
+    prefer: "right",
+    title: "Names tab — read-only controller labels",
+    tag: "Sources & Destinations",
     summary:
-      "Sources and Destinations appear read-only on the Names tab (renaming on a Quartz frame is disabled until verified on hardware), alongside an editable workspace-local Levels sheet (Name and Short name, stored in router-level-names).",
+      "Sources and Destinations appear read-only on Quartz (router-side renaming stays disabled until verified on hardware). Quartz connections start with numeric labels and do not poll names during startup.",
     items: [
-      ["Explicit label loading", "Quartz connections start with numeric labels and do not poll labels during startup. Press Refresh names in the header (or run Refresh Router Names) to fetch .RS/.RD labels from the controller."],
-      ["Workspace-local Levels", "Give each numbered level (1–26) a human name and short name saved in your workspace for Matrix, Destinations, and Salvos."],
+      [
+        "Refresh names",
+        "Press Refresh names in the header (or run Refresh Router Names from Button Matrix) to fetch .RS/.RD labels from the controller. Minimal controllers without .RS/.RD stay numeric.",
+      ],
     ],
-    todo: "Press Refresh names in the header to load controller labels, and name your levels on the Levels sheet.",
+    todo: "Press Refresh names in the header to load source and destination labels from the controller.",
+  },
+  {
+    id: "names-levels-sheet",
+    stepId: "names",
+    tab: "names",
+    selectors: ['[data-names-pane="levels"]', ".router-names-workspace"],
+    prefer: "left",
+    title: "Levels sheet — workspace level names",
+    tag: "Levels",
+    summary:
+      "Even though Quartz source/destination names are read-only, the Levels sheet is fully editable. Give each level (1–26) a Name and Short name saved immediately in this workspace (router-level-names) for Matrix, Destinations, and Salvos.",
+    status: (ctx) =>
+      ctx.facts.levelNamesCount > 0
+        ? `${pluralize(ctx.facts.levelNamesCount, "level")} named in this workspace.`
+        : "No custom level names yet—levels display as 1, 2, 3… until named.",
+    todo: "Optional. Type a Name and Short name for your Quartz levels.",
   },
   {
     id: "matrix-add-column",
     stepId: "matrix-actions",
     prefer: "right",
-    stage: {
-      target: "add-action",
-      rows: [["CAM 1"], ["MON 1"], ["LOCK 1"]],
+    stage: (ctx) => {
+      const n = hydrateStageNames(ctx, "Evertz Quartz");
+      return {
+        target: "add-action",
+        rows: [[n.src1Label], [n.dst1Label], ["LOCK 1"]],
+      };
     },
     title: "Add an Evertz Quartz action column",
     tag: "+ Action",
     summary:
       "In HubDash's Button Matrix, press + Action and add a Connection Action column for your Evertz Quartz module. New columns start collapsed to SRC / DST, Action, and Enabled; expand for Levels, Direct SRC, Direct DST, Feedback, and Feedback Color.",
+    status: (ctx) =>
+      ctx.facts.matrixKeys > 0
+        ? `${pluralize(ctx.facts.matrixKeys, "Button Matrix key")} currently uses this router.`
+        : "",
     todo: "In Button Matrix, press + Action and select your Evertz Quartz module.",
   },
   {
     id: "matrix-grouped-actions",
     stepId: "matrix-actions",
-    stage: {
-      laneHeader: "Evertz Quartz — Program",
-      target: "action",
-      columns: BUTTON_MATRIX_COLLAPSED_COLUMNS,
-      rows: [
-        ["=K1", "1", "Select SRC — Program", "✓"],
-        ["=K2", "1,2,3", "Select DST — Program", "✓"],
-        ["TAKE", "", "Take — Program", "✓"],
-        ["GRP ON", "", "Group On/Off — Program", "✓"],
-        ["SHOW OPEN", "Show Open", "Recall Salvo — Program", "✓"],
-      ],
-      actionList: [
-        {
-          heading: "Program (group)",
-          items: [
-            "Select SRC — Program",
-            "Select DST — Program",
-            "Take — Program",
-            "Group On/Off — Program",
-            "Recall Salvo — Program",
-          ],
-          selected: "Select SRC — Program",
-        },
-        {
-          heading: "Module",
-          items: [
-            "Direct Route",
-            "Lock Destination",
-            "Unlock Destination",
-            "Recall Router Salvo",
-            "Refresh Router Names",
-          ],
-        },
-      ],
+    prefer: "right",
+    stage: (ctx) => {
+      const n = hydrateStageNames(ctx, "Evertz Quartz");
+      return {
+        laneHeader: `${n.connectionName} — ${n.groupName}`,
+        target: ["action", "list"],
+        columns: BUTTON_MATRIX_COLLAPSED_COLUMNS,
+        rows: [
+          ["=K1", n.src1Address, "", "✓"],
+          ["=K2", n.dstCycle, "", "✓"],
+          ["TAKE", "", "", "✓"],
+          [n.salvoName, n.salvoName, "", "✓"],
+        ],
+        actionList: [
+          {
+            heading: `${n.groupName} (group)`,
+            items: [
+              n.groupAction("Select SRC"),
+              n.groupAction("Select DST"),
+              n.groupAction("Take"),
+              n.groupAction("Group On/Off"),
+              n.groupAction("Recall Salvo"),
+            ],
+            selected: n.groupAction("Select SRC"),
+          },
+          {
+            heading: "Module",
+            items: [
+              "Direct Route",
+              "Lock Destination",
+              "Unlock Destination",
+              "Recall Router Salvo",
+              "Refresh Router Names",
+            ],
+          },
+        ],
+      };
     },
     title: "Grouped actions & destination cycles",
     tag: "Action",
     summary:
-      "Grouped actions operate inside one routing group using one-based Quartz interface addresses (within your configured source/destination range).",
+      "Grouped actions run inside one routing group using one-based Quartz interface addresses within your configured range.",
     items: [
-      ["Select SRC / Select DST", "Select SRC picks one source (optional Levels). Select DST picks one destination or a 2–5 destination cycle (Press wraps; Rotate Left/Right stop; Rotate Wrap wraps; cycling never Auto Takes)."],
-      ["Take & Group On/Off", "Take routes the group's staged source/destination or held Hubble salvo on the specified Levels. Group On/Off toggles local group state without sending a command (works while disabled)."],
-      ["Recall Salvo", "Recalls a Hubble salvo by name from the Salvos tab (immediate with Automatic Take On, or held in amber until Take)."],
+      [
+        "Select SRC / Select DST",
+        "Select SRC picks one source (optional Levels). Select DST picks one destination or a 2–5 cycle (Press wraps; Rotate Left/Right stop; Rotate Wrap wraps; cycling never Auto Takes).",
+      ],
+      [
+        "Take & Group On/Off",
+        "Take commits the group's staged route or held Hubble salvo on the specified Levels. Group On/Off toggles local group state without sending a command (works while disabled).",
+      ],
+      [
+        "Recall Salvo",
+        "Recalls a Hubble salvo by name from the Salvos tab (immediate with Automatic Take On, or held in amber until Take).",
+      ],
     ],
-    todo: "Assign grouped routing and Hubble salvo actions on your Button Matrix rows.",
+    todo: "Pick grouped routing and Hubble salvo actions on your Button Matrix rows.",
   },
   {
     id: "matrix-module-actions",
     stepId: "matrix-actions",
-    stage: {
-      laneHeader: "Evertz Quartz — Module",
-      target: "action",
-      columns: BUTTON_MATRIX_MODULE_COLUMNS,
-      rows: [
-        ["BARS → MON", "", "Direct Route", "10", "1", "1-4"],
-        ["LOCK 1", "1", "Lock Destination", "", "", ""],
-        ["UNLOCK 1", "1", "Unlock Destination", "", "", ""],
-        ["QZ SALVO 1", "1", "Recall Router Salvo", "", "", ""],
-        ["REFRESH", "", "Refresh Router Names", "", "", ""],
-      ],
+    prefer: "right",
+    stage: (ctx) => {
+      const n = hydrateStageNames(ctx, "Evertz Quartz");
+      return {
+        laneHeader: `${n.connectionName} — Module`,
+        target: ["action", "direct-src", "direct-dst", "levels"],
+        columns: BUTTON_MATRIX_MODULE_COLUMNS,
+        rows: [
+          [`${n.src1Label} → ${n.dst1Label}`, "", "Direct Route", n.src1Address, n.dst1Address, "1-4"],
+          ["LOCK 1", n.dst1Address, "Lock Destination", "", "", ""],
+          ["UNLOCK 1", n.dst1Address, "Unlock Destination", "", "", ""],
+          ["QZ SALVO 1", "1", "Recall Router Salvo", "", "", ""],
+          ["REFRESH", "", "Refresh Router Names", "", "", ""],
+        ],
+      };
     },
-    title: "Direct Route, Locks, Router Salvos & Levels syntax",
-    tag: "Module actions",
+    title: "Direct Route, Locks, Router Salvos & Levels",
+    tag: "Module & Levels",
     summary:
-      "Quartz adds destination locking and built-in system salvo recall alongside Direct Route and Refresh Router Names.",
+      "Quartz adds destination locking and AN65 system salvo recall alongside Direct Route and Refresh Router Names.",
     items: [
-      ["Levels syntax", "Leave Levels blank to route every configured level, or enter comma-separated numbers and inclusive ranges such as 1,2 or 1-4 (1=V, 2=A, 3=B…)."],
-      ["Lock Destination / Unlock Destination", "Enter the destination number in SRC / DST. Applies to the whole destination without a level letter."],
-      ["Recall Router Salvo", "Recalls AN65 system salvo slot 1–32 (enter 1–32 in SRC / DST); Hubble refreshes routes after controller acknowledgement."],
-      ["Direct Route & Refresh Names", "Direct Route bypasses groups/Automatic Take. Refresh Router Names explicitly fetches controller labels (.RS/.RD)."],
+      [
+        "Levels syntax",
+        "Leave Levels blank to route every configured level, or enter comma-separated numbers and inclusive ranges such as 1,2 or 1-4 (1=V, 2=A, 3=B…).",
+      ],
+      [
+        "Lock Destination / Unlock Destination",
+        "Enter the destination number in SRC / DST. Applies to the whole destination without a level letter (.BL/.BU).",
+      ],
+      [
+        "Recall Router Salvo",
+        "Recalls AN65 system salvo slot 1–32 (enter 1–32 in SRC / DST); Hubble refreshes routes after acknowledgement.",
+      ],
+      [
+        "Direct Route & Refresh Router Names",
+        "Direct Route bypasses groups/Automatic Take. Refresh Router Names fetches .RS/.RD labels from the controller.",
+      ],
     ],
     todo: "Expand the router column to set Levels, Direct SRC, or Direct DST.",
   },
   {
     id: "matrix-feedback-states",
     stepId: "matrix-actions",
-    stage: {
-      laneHeader: "Evertz Quartz — Feedback",
-      target: "color",
-      columns: BUTTON_MATRIX_FEEDBACK_COLUMNS,
-      rows: [
-        ["1", "Select SRC — Program", "✓", "#37A65B"],
-        ["1,2,3", "Select DST — Program", "✓", "#FF0000 · #0000FF · #FFFF00"],
-        ["GRP ON", "Group On/Off — Program", "✓", "#334155 | #37A65B"],
-        ["Show Open", "Recall Salvo — Program", "✓", "#37A65B"],
-      ],
+    prefer: "left",
+    stage: (ctx) => {
+      const n = hydrateStageNames(ctx, "Evertz Quartz");
+      return {
+        laneHeader: `${n.connectionName} — Feedback`,
+        target: ["feedback", "color"],
+        columns: BUTTON_MATRIX_FEEDBACK_COLUMNS,
+        rows: [
+          [n.src1Label, n.src1Address, n.groupAction("Select SRC"), "✓", "#37A65B"],
+          [n.dst1Label, n.dstCycle, n.groupAction("Select DST"), "✓", "#FF0000 · #0000FF · #FFFF00"],
+          ["GRP ON", "", n.groupAction("Group On/Off"), "✓", "#334155 | #37A65B"],
+          [n.salvoName, n.salvoName, n.groupAction("Recall Salvo"), "✓", "#37A65B"],
+        ],
+      };
     },
     title: "Feedback & tally colors",
-    tag: "Feedback Color",
+    tag: "Feedback & Color",
     summary:
-      "Feedback starts On (green #37A65B) and can be toggled per action in the Feedback column. Tally lights only on confirmed Quartz readback across all applicable levels.",
+      "Feedback starts On (green #37A65B) and can be toggled per action. Tally lights only on confirmed .UV/.AV + interrogation readback across all applicable levels.",
     items: [
-      ["Confirmed vs staged", "Select SRC, Take, Direct Route, and Recall Salvo light in Feedback Color when confirmed readback matches; staged picks and held Hubble salvos light amber until confirmed."],
-      ["Select DST & Group On/Off", "Select DST uses a 5-color cycle palette (#FF0000, #0000FF, #FFFF00, #00FF00, #FF7600). Group On/Off accepts one On color or an Off | On pair (#334155 | #37A65B)."],
-      ["Peer exchange", "Publishes router v1 and routes v1 so peer modules such as TSL Tally confirm routes automatically."],
+      [
+        "Confirmed vs staged",
+        "Select SRC, Take, Direct Route, and Recall Salvo light in Feedback Color on confirmed readback; staged picks and held Hubble salvos light amber until confirmed.",
+      ],
+      [
+        "Select DST & Group On/Off",
+        "Select DST cycles use #FF0000, #0000FF, #FFFF00, #00FF00, #FF7600. Group On/Off takes one On color or an Off | On pair (#334155 | #37A65B).",
+      ],
+      [
+        "Peer exchange",
+        "Publishes router v1 and routes v1 so peer modules such as TSL Tally confirm routes automatically.",
+      ],
     ],
     todo: "Adjust Feedback and Feedback Color per key in the expanded Button Matrix column.",
   },
@@ -317,12 +558,42 @@ export const QUARTZ_SETUP_STOPS: readonly RouterSetupGuideStop[] = [
     title: "Troubleshooting checklist",
     summary: "Quick checks when connecting or routing on an Evertz Quartz / MAGNUM interface:",
     items: [
-      ["Stuck Connecting / no .A reply", "Check the Quartz TCP port—port 23 is a legacy default; EQX often uses 4000–4003 and MAGNUM uses its configured Quartz interface port. Confirm macOS Local Network permission."],
-      ["Only numeric labels appear", "Quartz connections start with numeric names by design. Press Refresh names in the header (or run Refresh Router Names); minimal controllers without .RS/.RD stay numeric."],
-      ["Wrong levels route or reject (.E)", "Confirm Quartz level system (8-level, 16-level, or MAGNUM) and Levels count match your controller/MAGNUM profile (1=V, 2=A, 3=B…)."],
-      ["Names tab says renaming is unavailable", "Quartz source/destination names are read-only from Hubble until hardware rename verification is complete. Workspace-local Levels remain editable."],
-      ["Route refused or destination shows Locked/Owned", "Check lock tags in Matrix or unlock the destination (note Owned reports the owning panel address, which may not be Hubble)."],
+      [
+        "Stuck Connecting / no .A reply",
+        "Check the Quartz TCP port—port 23 is legacy; EQX often uses 4000–4003 and MAGNUM uses its configured Quartz interface port. Confirm macOS Local Network permission.",
+      ],
+      [
+        "Only numeric labels appear",
+        "Quartz connections start numeric by design. Press Refresh names in the header (or run Refresh Router Names); minimal controllers without .RS/.RD stay numeric.",
+      ],
+      [
+        "Wrong levels route or reject (.E)",
+        "Verify Quartz level system (8-level, 16-level, or MAGNUM) and Levels count match your controller/MAGNUM profile (1=V, 2=A, 3=B…).",
+      ],
+      [
+        "Names tab says renaming is unavailable",
+        "Quartz source/destination names are read-only until hardware verification is complete. Workspace-local Levels remain editable.",
+      ],
+      [
+        "Route refused or destination shows Locked/Owned",
+        "Check lock tags in Matrix or run Unlock Destination (note Owned reports the owning panel address, which may not be Hubble).",
+      ],
     ],
+    todo: "Continue to the final check to test a live key press.",
+  },
+  {
+    id: "press-a-key",
+    stepId: "press",
+    showMilestones: true,
+    title: "Press a key",
+    summary: (ctx) =>
+      `Press an Evertz Quartz key on your deck. The ${ctx.connection.simulated ? "simulated " : ""}Quartz routes on confirmed .UV/.AV readback, active tally lights green (or amber when staged for Take), and live key text updates automatically.`,
+    status: (ctx) =>
+      ctx.facts.keyPressed
+        ? "An Evertz Quartz Button Matrix key has been pressed."
+        : ctx.facts.matrixKeys > 0
+          ? `${pluralize(ctx.facts.matrixKeys, "Button Matrix key")} ready—press one on your deck to verify live control.`
+          : "Add an Evertz Quartz action in Button Matrix and press a key on your deck to complete live verification.",
     todo: "Press Done to close this tour—reopen Setup tour from the header anytime.",
   },
 ];

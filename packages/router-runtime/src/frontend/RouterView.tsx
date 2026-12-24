@@ -152,6 +152,43 @@ type OperatingRouterConnectionView =
       { readonly type: "blackmagic-videohub" | "aja-kumo" }
     >;
 
+/** Module icon drawn inside Hubble's 20x20 header icon slot when the module provides one. */
+export interface RouterHeaderIcon {
+  readonly viewBox: string;
+  readonly path: string;
+  readonly fill?: string;
+  readonly fillRule?: "evenodd" | "nonzero";
+  readonly width?: number;
+  readonly height?: number;
+}
+
+/** Live workspace facts published to the in-module Setup tour for checkmarks and stage names. */
+export interface RouterTourFacts {
+  readonly connected: boolean;
+  readonly groupCount: number;
+  readonly groupNames: readonly string[];
+  readonly salvoCount: number;
+  readonly salvoNames: readonly string[];
+  readonly levelNamesCount: number;
+  readonly sourceNames: readonly { readonly address: number; readonly label: string }[];
+  readonly destinationNames: readonly { readonly address: number; readonly label: string }[];
+  readonly matrixKeys: number;
+  readonly keyPressed: boolean;
+}
+
+export const EMPTY_ROUTER_TOUR_FACTS: RouterTourFacts = {
+  connected: false,
+  groupCount: 0,
+  groupNames: [],
+  salvoCount: 0,
+  salvoNames: [],
+  levelNamesCount: 0,
+  sourceNames: [],
+  destinationNames: [],
+  matrixKeys: 0,
+  keyPressed: false,
+};
+
 /** What an optional in-module Setup tour reads and controls on the Router page. */
 export interface RouterPageGuideContext {
   readonly connection: ConnectionView;
@@ -159,13 +196,17 @@ export interface RouterPageGuideContext {
   readonly view: RouterPageView;
   readonly narrow: boolean;
   readonly automaticTake: boolean;
+  readonly facts: RouterTourFacts;
   readonly openTab: (tab: RouterPageTab) => void;
   readonly openView: (view: RouterPageView) => void;
+  readonly ensureLevelsOpen: () => void;
 }
 
 export interface RouterViewProps {
   /** The router module's own version, shown beside the page's name. */
   readonly moduleVersion?: string;
+  /** Optional module icon placed inside `<span data-hubble-page-header-icon>`. */
+  readonly headerIcon?: RouterHeaderIcon | null;
   readonly connections: readonly ConnectionView[];
   readonly selectedConnectionId: string | null;
   readonly onConnectionChange: (connectionId: string) => void;
@@ -198,6 +239,10 @@ export interface RouterViewProps {
   readonly headerActions?: React.ReactNode;
   /** Optional in-module Setup tour button and overlay (only rendered on the full Router page). */
   readonly setupGuide?: React.ComponentType<RouterPageGuideContext> | null;
+  /** Live workspace telemetry forwarded into `setupGuide` for step checkmarks and stage hydration. */
+  readonly tourFacts?: Partial<RouterTourFacts>;
+  /** Unfolds the docked Levels to change panel on Matrix when the Setup tour steps onto it. */
+  readonly ensureLevelsOpen?: () => void;
   /** What the Settings tab holds. Without it the page has no Settings tab. */
   /**
    * The Settings tab's body, or a function that draws it given a way to open another tab (its
@@ -241,6 +286,7 @@ interface SourceRouteDelta {
 
 export function RouterView({
   moduleVersion,
+  headerIcon = null,
   connections,
   selectedConnectionId,
   onConnectionChange,
@@ -260,6 +306,8 @@ export function RouterView({
   fixedTab = null,
   headerActions = null,
   setupGuide: SetupGuide = null,
+  tourFacts,
+  ensureLevelsOpen = () => undefined,
   settings = null,
   destinationsLayout = DEFAULT_DESTINATIONS_LAYOUT,
   onDestinationsLayoutChange,
@@ -413,6 +461,45 @@ export function RouterView({
       : []),
   ];
 
+  const liveTourFacts = useMemo<RouterTourFacts>(() => {
+    const sourceNames =
+      state === null
+        ? []
+        : [...state.sources.values()]
+            .filter((entry) => entry.label != null && entry.label !== "")
+            .sort((a, b) => a.address - b.address)
+            .slice(0, 12)
+            .map((entry) => ({
+              address: entry.address,
+              label: entry.label!,
+            }));
+    const destinationNames =
+      state === null
+        ? []
+        : [...state.destinations.values()]
+            .filter((entry) => entry.label != null && entry.label !== "")
+            .sort((a, b) => a.address - b.address)
+            .slice(0, 12)
+            .map((entry) => ({
+              address: entry.address,
+              label: entry.label!,
+            }));
+    return {
+      ...EMPTY_ROUTER_TOUR_FACTS,
+      ...tourFacts,
+      connected:
+        tourFacts?.connected ?? selectedConnection?.status === "connected",
+      sourceNames:
+        tourFacts?.sourceNames && tourFacts.sourceNames.length > 0
+          ? tourFacts.sourceNames
+          : sourceNames,
+      destinationNames:
+        tourFacts?.destinationNames && tourFacts.destinationNames.length > 0
+          ? tourFacts.destinationNames
+          : destinationNames,
+    };
+  }, [selectedConnection?.status, state, tourFacts]);
+
   return (
     <section
       id="hubble-router-panel"
@@ -421,6 +508,22 @@ export function RouterView({
       aria-labelledby="hubble-router-tab"
     >
       <header data-hubble-page-header>
+        {headerIcon ? (
+          <span data-hubble-page-header-icon>
+            <svg
+              viewBox={headerIcon.viewBox}
+              width={headerIcon.width ?? 20}
+              height={headerIcon.height ?? 20}
+              aria-hidden="true"
+            >
+              <path
+                d={headerIcon.path}
+                fill={headerIcon.fill ?? "currentColor"}
+                fillRule={headerIcon.fillRule}
+              />
+            </svg>
+          </span>
+        ) : null}
         <div data-hubble-page-header-words>
           <h1 data-hubble-page-header-title>Router</h1>
           {moduleVersion && !narrow ? (
@@ -499,8 +602,10 @@ export function RouterView({
               view={pageView}
               narrow={narrow}
               automaticTake={automaticTake}
+              facts={liveTourFacts}
               openTab={chooseTab}
               openView={chooseView}
+              ensureLevelsOpen={ensureLevelsOpen}
             />
           ) : null}
           {headerActions}

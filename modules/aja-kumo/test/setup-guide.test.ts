@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ConnectionView } from "../../../packages/router-runtime/src/frontend/connection-view.js";
+import type { RouterPageGuideContext } from "../../../packages/router-runtime/src/frontend/RouterView.js";
 import {
   KUMO_SETUP_GUIDE,
   KUMO_SETUP_STEPS,
@@ -29,6 +30,34 @@ const SAMPLE_CONNECTION: ConnectionView = {
   reconnectDelayMs: 5000,
 };
 
+function makeContext(
+  overrides: Partial<RouterPageGuideContext> = {},
+): RouterPageGuideContext {
+  return {
+    connection: SAMPLE_CONNECTION,
+    tab: "settings",
+    view: "patch",
+    narrow: false,
+    automaticTake: false,
+    facts: {
+      connected: true,
+      groupCount: 1,
+      groupNames: ["DIT"],
+      salvoCount: 1,
+      salvoNames: ["Color Check"],
+      levelNamesCount: 0,
+      sourceNames: [{ address: 1, label: "CAM A" }],
+      destinationNames: [{ address: 1, label: "OLED 1" }],
+      matrixKeys: 2,
+      keyPressed: true,
+    },
+    openTab: vi.fn(),
+    openView: vi.fn(),
+    ensureLevelsOpen: vi.fn(),
+    ...overrides,
+  };
+}
+
 describe("AJA KUMO in-module setup guide", () => {
   it("maps every stop to a declared setup step with unique stop IDs", () => {
     const stepIds = new Set(KUMO_SETUP_STEPS.map((step) => step.id));
@@ -46,7 +75,8 @@ describe("AJA KUMO in-module setup guide", () => {
     }
   });
 
-  it("covers KUMO HTTP port 80, password, Line 1/2 8-char limit, salvos 1-8, CP2 panel check, and all actions", () => {
+  it("covers KUMO HTTP port 80, Open Module Connections, Line 1/2 + On keys and lists, salvos 1-8, Matrix gestures, and Press a key", () => {
+    const ctx = makeContext();
     const tabs = new Set(KUMO_SETUP_STOPS.map((stop) => stop.tab).filter(Boolean));
     expect(tabs).toEqual(new Set(["settings", "routes", "salvos", "names"]));
 
@@ -55,9 +85,7 @@ describe("AJA KUMO in-module setup guide", () => {
 
     const allText = KUMO_SETUP_STOPS.map((stop) => {
       const summary =
-        typeof stop.summary === "function"
-          ? stop.summary(SAMPLE_CONNECTION)
-          : stop.summary;
+        typeof stop.summary === "function" ? stop.summary(ctx) : stop.summary;
       const items = (stop.items ?? []).flat().join(" ");
       return `${stop.title} ${summary} ${items} ${stop.todo ?? ""}`;
     }).join("\n");
@@ -65,15 +93,30 @@ describe("AJA KUMO in-module setup guide", () => {
     for (const required of [
       "port 80",
       "CP2",
-      "Module Connections",
-      "Simulated",
+      "Open Module Connections",
+      "Simulator",
       "Max",
-      "Automatic Take",
+      "Save and reconnect",
+      "Discard changes",
+      "Button Matrix groups",
+      "Add group",
+      "Automatic Take on this page",
+      "Number with the name on keys",
       "=K5",
+      "Option (⌥)-drag diagonal 1:1",
+      "Shift-click",
+      "Fed only",
+      "New salvo",
+      "Set from on air",
+      "All | In salvo",
+      "Destinations − N +",
+      "AJA salvos 1–8",
       "Line 1",
       "Line 2",
+      "On keys and lists",
       "8 characters",
-      "AJA salvos 1–8",
+      "Clear changes",
+      "Rename on router",
       "Select SRC",
       "Select DST",
       "Take",
@@ -83,18 +126,27 @@ describe("AJA KUMO in-module setup guide", () => {
       "Direct Route",
       "Refresh Router Names",
       "#37A65B",
+      "Press a key",
     ]) {
       expect(allText, `guide should document ${required}`).toContain(required);
     }
   });
 
-  it("formats live connection status and exposes Setup tour metadata", () => {
+  it("hydrates live workspace names, evaluates done checks, and formats connection status", () => {
+    const ctx = makeContext();
+    const groupedStop = KUMO_SETUP_STOPS.find((s) => s.id === "matrix-grouped-actions")!;
+    const stage = typeof groupedStop.stage === "function" ? groupedStop.stage(ctx) : groupedStop.stage!;
+    expect(stage.laneHeader).toBe("Cart KUMO — DIT");
+    expect(stage.target).toEqual(["action", "list"]);
+
     expect(formatKumoConnectionStatus(SAMPLE_CONNECTION)).toContain("KUMO 1616");
     expect(formatKumoConnectionStatus(SAMPLE_CONNECTION)).toContain("10.0.0.60:80");
-    expect(formatKumoConnectionStatus(SAMPLE_CONNECTION)).toContain("16 sources, 16 destinations");
+    expect(formatKumoConnectionStatus(SAMPLE_CONNECTION)).toContain("16 × 16");
     expect(formatKumoAutomaticTakeStatus(true)).toContain("On");
     expect(formatKumoAutomaticTakeStatus(false)).toContain("Off");
     expect(KUMO_SETUP_GUIDE.buttonLabel).toBe("Setup tour");
-    expect(KUMO_SETUP_STEPS[0]!.done?.(SAMPLE_CONNECTION, false)).toBe(true);
+    for (const step of KUMO_SETUP_STEPS) {
+      if (step.done) expect(step.done(ctx), step.id).toBe(true);
+    }
   });
 });

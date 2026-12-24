@@ -5,6 +5,15 @@
  * and an inert example Button Matrix drawn from Hubble's own page-kit pieces for action stops.
  * Only the card takes pointer events so the page remains usable underneath.
  */
+/* Extra bottom clearance on scrolling work areas while the tour card is open. */
+.router-view.router-touring {
+  scroll-padding-bottom: calc(var(--router-strip-room, 0px) + var(--router-tour-room, 0px));
+}
+
+.router-view.router-touring .router-settings-side {
+  padding-bottom: calc(var(--hubble-space-6) + var(--router-tour-room, 0px));
+}
+
 .router-tour {
   --router-tour-accent: var(--hubble-focus);
   --router-tour-accent-ink: var(--hubble-sheet);
@@ -100,32 +109,39 @@
   position: absolute;
   z-index: 2;
   display: flex;
-  width: 248px;
+  width: 224px;
   box-sizing: border-box;
   flex-direction: column;
-  padding: 6px;
+  padding: 4px;
   border: 1px solid var(--hubble-line-strong);
   border-radius: var(--hubble-radius-surface);
   background: var(--hubble-raised);
   box-shadow: var(--hubble-shadow-floating);
   color: var(--hubble-text);
-  font: var(--hubble-control-text-size) / 1.5 var(--hubble-font);
+  font: 11.5px / 1.3 var(--hubble-font);
 }
 
 .router-tour-stage-list[data-hubble-own] > * {
-  padding: 3px 8px;
+  padding: 1px 6px;
+}
+
+.router-tour-stage-list[data-hubble-own] > div > div {
+  padding: 1px 6px;
 }
 
 .router-tour-stage-list[data-hubble-own] .router-tour-stage-search {
-  margin-bottom: 4px;
+  margin-bottom: 2px;
+  padding: 2px 6px;
   border: 1px solid var(--hubble-line-strong);
   border-radius: var(--hubble-radius-control);
   color: var(--hubble-text-secondary);
 }
 
 .router-tour-stage-list[data-hubble-own] b {
+  display: block;
+  margin-top: 2px;
   color: var(--hubble-text-secondary);
-  font-size: var(--hubble-text-size-small);
+  font-size: 10.5px;
   font-weight: 500;
 }
 
@@ -231,6 +247,47 @@
 .router-tour-status {
   color: var(--hubble-text-secondary);
   font-size: var(--hubble-text-size-small);
+}
+
+.router-tour-milestones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 10px 14px 2px;
+  padding: 0;
+  list-style: none;
+}
+
+.router-tour-milestones > li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px 3px 6px;
+  border: 1px solid var(--hubble-line);
+  border-radius: 999px;
+  color: var(--hubble-text-secondary);
+  font-size: var(--hubble-text-size-small);
+}
+
+.router-tour-milestones > li[data-done="true"] {
+  border-color: color-mix(in srgb, var(--hubble-healthy) 45%, transparent);
+  color: var(--hubble-text-strong);
+}
+
+.router-tour-milestone-dot {
+  display: grid;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  place-items: center;
+  border: 1px solid var(--hubble-line-strong);
+  border-radius: 50%;
+}
+
+.router-tour-milestones > li[data-done="true"] .router-tour-milestone-dot {
+  border-color: var(--hubble-healthy);
+  background: var(--hubble-healthy);
+  color: #ffffff;
 }
 
 .router-tour-footer {

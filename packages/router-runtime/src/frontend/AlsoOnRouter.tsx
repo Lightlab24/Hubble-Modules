@@ -88,58 +88,60 @@ export function AlsoOnRouter({
   const why =
     unavailable ?? (empty ? "This salvo has no routes yet" : null);
   return (
-    <KitMenuButton
-      label={compact ? `Also on router: ${words}` : "Also on router"}
-      keyName="salvo-also-on-router"
-      iconOnly={compact}
-      disabled={storing !== null}
-      groupLabels={{ router: `Store on ${routerName} as` }}
-      items={() => [
-        ...(kept === undefined
-          ? []
-          : [
-              {
-                id: "again",
-                label: `Store again as salvo ${String(kept.routerSalvo)}`,
-                group: "keep",
-                note: changed ? "The router's copy is older" : "The router's copy is up to date",
-                ...(why === null ? {} : { disabledReason: why }),
-                onSelect: () => void storeAs(kept.routerSalvo),
-              },
-              {
-                id: "forget",
-                label: "Not kept",
-                group: "keep",
-                note: `Router salvo ${String(kept.routerSalvo)} stays as stored`,
-                onSelect: () => {
-                  if (edit([{ type: "forget-on-router", salvoId: salvo.id }]))
-                    onAnnounce(`${salvo.name} is no longer kept on ${routerName}`);
+    <span className="router-also-on-router" data-tour-target="also-on-router">
+      <KitMenuButton
+        label={compact ? `Also on router: ${words}` : "Also on router"}
+        keyName="salvo-also-on-router"
+        iconOnly={compact}
+        disabled={storing !== null}
+        groupLabels={{ router: `Store on ${routerName} as` }}
+        items={() => [
+          ...(kept === undefined
+            ? []
+            : [
+                {
+                  id: "again",
+                  label: `Store again as salvo ${String(kept.routerSalvo)}`,
+                  group: "keep",
+                  note: changed ? "The router's copy is older" : "The router's copy is up to date",
+                  ...(why === null ? {} : { disabledReason: why }),
+                  onSelect: () => void storeAs(kept.routerSalvo),
                 },
-              },
-            ]),
-        ...own.map(({ number }) => {
-          const holder = byNumber.get(number);
-          return {
-            id: `salvo-${String(number)}`,
-            label: `Salvo ${String(number)}`,
-            group: "router",
-            ...(holder === undefined
-              ? {}
-              : { note: holder.id === salvo.id ? (changed ? "This salvo · older" : "This salvo") : holder.name }),
-            ...(why === null ? {} : { disabledReason: why }),
-            onSelect: () => void storeAs(number),
-          };
-        }),
-      ]}
-    >
-      {compact ? (
-        <Server aria-hidden="true" size={15} strokeWidth={1.8} />
-      ) : (
-        <>
-          <span>Also on router: {words}</span>
-          <ChevronDown aria-hidden="true" size={13} strokeWidth={1.8} />
-        </>
-      )}
-    </KitMenuButton>
+                {
+                  id: "forget",
+                  label: "Not kept",
+                  group: "keep",
+                  note: `Router salvo ${String(kept.routerSalvo)} stays as stored`,
+                  onSelect: () => {
+                    if (edit([{ type: "forget-on-router", salvoId: salvo.id }]))
+                      onAnnounce(`${salvo.name} is no longer kept on ${routerName}`);
+                  },
+                },
+              ]),
+          ...own.map(({ number }) => {
+            const holder = byNumber.get(number);
+            return {
+              id: `salvo-${String(number)}`,
+              label: `Salvo ${String(number)}`,
+              group: "router",
+              ...(holder === undefined
+                ? {}
+                : { note: holder.id === salvo.id ? (changed ? "This salvo · older" : "This salvo") : holder.name }),
+              ...(why === null ? {} : { disabledReason: why }),
+              onSelect: () => void storeAs(number),
+            };
+          }),
+        ]}
+      >
+        {compact ? (
+          <Server aria-hidden="true" size={15} strokeWidth={1.8} />
+        ) : (
+          <>
+            <span>Also on router: {words}</span>
+            <ChevronDown aria-hidden="true" size={13} strokeWidth={1.8} />
+          </>
+        )}
+      </KitMenuButton>
+    </span>
   );
 }

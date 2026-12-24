@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { failureReason, sentence, showFailure } from "./failure-toast.js";
 import { createRoot } from "react-dom/client";
 import { attachPage } from "@hubble/module-sdk/page-kit";
 import { connectModuleFrontend } from "@hubble/module-sdk/frontend";
 import {
   RouterView,
+  type RouterHeaderIcon,
   type RouterPageGuideContext,
   type RouterPageTab,
   type RouterPageView,
+  type RouterTourFacts,
 } from "./RouterView.js";
 import { SalvoModel } from "./salvo-client.js";
 import { NamesModel } from "./names-client.js";
@@ -17,6 +19,7 @@ import {
   ButtonMatrixSettings,
   type ButtonMatrixSettingsBridge,
 } from "./ButtonMatrixSettings.js";
+import { GroupPageSchema } from "../group-page.js";
 import { SettingsView, type SettingsViewBridge } from "./SettingsView.js";
 import { PreferenceSaveQueue } from "./preference-save-queue.js";
 import { openThroughRestart } from "./restart.js";
@@ -29,8 +32,15 @@ import {
   readDestinationsLayout,
   type DestinationsLayout,
 } from "../destinations-layout.js";
-import { matrixLayoutJson, readMatrixLayout } from "../matrix-layout.js";
-import { MatrixLayoutSaver } from "./matrix-levels-state.js";
+import {
+  matrixLayoutJson,
+  readMatrixLayout,
+  withLevelsOpen,
+} from "../matrix-layout.js";
+import {
+  MatrixLayoutContext,
+  MatrixLayoutSaver,
+} from "./matrix-levels-state.js";
 import "./page.css";
 
 // A failure (something the operator asked for that did not happen, and that the page shows
@@ -47,6 +57,7 @@ function notRemembered(what: string, error: unknown): void {
 
 function RouterPage({
   moduleVersion,
+  headerIcon,
   bridge,
   initial,
   initialAutomaticTake,
@@ -59,6 +70,7 @@ function RouterPage({
   setupGuide,
 }: {
   moduleVersion: string;
+  headerIcon?: RouterHeaderIcon | undefined;
   /** The whole client Hubble gave the page: the Settings tab reads and saves settings with it. */
   bridge: SettingsViewBridge;
   initial: ConnectionView;
@@ -82,6 +94,15 @@ function RouterPage({
   const [revision, setRevision] = useState("initial");
   const [refreshing, setRefreshing] = useState(false);
   const [automaticTake, setAutomaticTake] = useState(initialAutomaticTake);
+  const [groupNames, setGroupNames] = useState<readonly string[]>([]);
+  const [matrixActivity, setMatrixActivity] = useState({
+    matrixKeys: 0,
+    keyPressed: false,
+  });
+  const matrixLayout = useContext(MatrixLayoutContext);
+  const ensureLevelsOpen = useCallback(() => {
+    matrixLayout?.update((current) => withLevelsOpen(current, "routes", true));
+  }, [matrixLayout]);
   // The Destinations view's Sources lane: shown at once, saved in order, and put back as last
   // saved if a save fails while no newer choice waits.
   const [destinationsLayout, setDestinationsLayout] = useState(
@@ -135,6 +156,100 @@ function RouterPage({
   );
   const [names] = useState(() =>
     namesAvailable ? new NamesModel(bridge, failed) : null,
+  );
+  const [salvoNames, setSalvoNames] = useState<readonly string[]>([]);
+  const [levelNamesCount, setLevelNamesCount] = useState(0);
+  // Read live routing group names, workspace salvos, level names, and worker-reported Button
+  // Matrix activity so Setup tour checkmarks and example rows always reflect this workspace.
+  useEffect(() => {
+    if (!setupGuide || part !== null) return;
+    let live = true;
+    const loadGroups = async () => {
+      try {
+        const first = GroupPageSchema.parse(await bridge.call("groups", null));
+        const others = await Promise.all(
+          first.contexts
+            .filter((item) => item.contextId !== first.contextId)
+            .map(async (item) =>
+              GroupPageSchema.parse(
+                await bridge.call("groups", item.contextId),
+              ),
+            ),
+        );
+        if (!live) return;
+        const collected = [first, ...others].flatMap((page) =>
+          page.groups.map((group) => group.name),
+        );
+        setGroupNames(collected);
+      } catch {
+        // Older workers or unavailable groups leave the fallback stage names in place.
+      }
+    };
+    void loadGroups();
+    let seenRevision: unknown;
+    let initialState = true;
+    const stop = bridge.subscribe((published: unknown) => {
+      if (typeof published !== "object" || published === null) return;
+      const values = (published as { values?: Record<string, unknown> }).values;
+      if (!values || typeof values !== "object") return;
+      const keys = Number(values.matrixKeys) || 0;
+      const pressed = values.keyPressed === true;
+      setMatrixActivity((current) =>
+        current.matrixKeys === keys && current.keyPressed === pressed
+          ? current
+          : { matrixKeys: keys, keyPressed: pressed },
+      );
+      const nextRevision = values.routingGroupsRevision;
+      if (nextRevision !== undefined) {
+        if (!initialState && nextRevision !== seenRevision) void loadGroups();
+        initialState = false;
+        seenRevision = nextRevision;
+      }
+    });
+    return () => {
+      live = false;
+      stop();
+    };
+  }, [bridge, part, revision, setupGuide]);
+  useEffect(() => {
+    if (!setupGuide || part !== null || !salvos) return;
+    const sync = () => {
+      setSalvoNames(salvos.view().document.salvos.map((item) => item.name));
+    };
+    sync();
+    const stop = salvos.subscribe(sync);
+    void salvos.load();
+    return stop;
+  }, [part, salvos, setupGuide]);
+  useEffect(() => {
+    if (!setupGuide || part !== null || !names) return;
+    const sync = () => {
+      setLevelNamesCount(names.levels.view().names.size);
+    };
+    sync();
+    const stop = names.levels.subscribe(sync);
+    void names.levels.load();
+    return stop;
+  }, [names, part, setupGuide]);
+  const tourFacts = useMemo<Partial<RouterTourFacts>>(
+    () => ({
+      connected: connection.status === "connected",
+      groupCount: groupNames.length,
+      groupNames,
+      salvoCount: salvoNames.length,
+      salvoNames,
+      levelNamesCount,
+      matrixKeys: matrixActivity.matrixKeys,
+      keyPressed: matrixActivity.keyPressed,
+    }),
+    [
+      connection.status,
+      groupNames,
+      levelNamesCount,
+      matrixActivity.keyPressed,
+      matrixActivity.matrixKeys,
+      salvoNames,
+    ],
   );
   // After a restart the router's names are read again once the new run reaches the router, so
   // a router that does not answer shows the stream's offline state and no names failure.
@@ -208,7 +323,10 @@ function RouterPage({
           void layoutQueue.set(layout);
         }}
         moduleVersion={moduleVersion}
+        headerIcon={headerIcon ?? null}
         setupGuide={setupGuide ?? null}
+        tourFacts={tourFacts}
+        ensureLevelsOpen={ensureLevelsOpen}
         connections={[connection]}
         selectedConnectionId={connection.connectionId}
         onConnectionChange={() => {}}
@@ -284,6 +402,7 @@ function pageState(title: string): HTMLElement {
 async function start(
   moduleVersion: string,
   setupGuide?: React.ComponentType<RouterPageGuideContext>,
+  headerIcon?: RouterHeaderIcon,
 ) {
   const element = document.getElementById("root")!;
   connection ??= connectModuleFrontend(window);
@@ -353,6 +472,7 @@ async function start(
     >
       <RouterPage
         moduleVersion={moduleVersion}
+        headerIcon={headerIcon}
         bridge={bridge}
         initial={settings.connection}
         initialAutomaticTake={settings.automaticTake === true}
@@ -379,12 +499,14 @@ async function start(
 export function startRouterPage({
   version,
   setupGuide,
+  headerIcon,
 }: {
   version: string;
   setupGuide?: React.ComponentType<RouterPageGuideContext>;
+  headerIcon?: RouterHeaderIcon;
 }) {
   const open = (): void => {
-    void start(version, setupGuide).catch((error: unknown) => {
+    void start(version, setupGuide, headerIcon).catch((error: unknown) => {
       // The page could not open: say why, and offer the one thing that can help.
       const element = document.getElementById("root")!;
       const view = document.createElement("div");

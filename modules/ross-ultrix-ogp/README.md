@@ -108,20 +108,21 @@ Hubble does not expose Companion-style custom variables for Ross routers; use wo
 The module provides the **Router** sidebar page (replacing the retired built-in Router screen), live in every HubDash window at once. Right-click **Router** in the sidebar → **Open in its own window** to open **Matrix**, **Destinations**, **Salvos**, or **Names** standalone. Press **Setup tour** in the header to step through the page interactively.
 
 - **Routes (`Destinations` and `Matrix`):**
-  - **Destinations** lists outputs with their current source per level. Typing, copy/paste, Delete, and fill handles work like the Button Matrix (`+` counts up through source numbers, `−` counts down, `C` copies).
-  - **Matrix** places destinations down and sources across. Press or drag across crosspoints to route (with page Automatic Take on) or stage (with it off) on the levels ticked in **Levels to change**; hold **Shift** while dragging to select a range. Pressing or dragging a row already staged from another source replaces it; **Clear staged** (or pressing a staged mark again) withdraws it.
-  - A single Take supports up to **256 routes** and **4,096 crosspoints**.
+  - **Destinations** lists outputs with an **All** summary column and per-level columns inside a Hubble sheet (`Unassigned` marks levels with no reported source). Fold the **Sources** lane and use **Columns** (`Show when folded`) to keep only key levels visible. Typing, copy/paste, Delete, and fill handles work like the Button Matrix (`+` counts up through source numbers, `−` counts down, `C` copies); failed routes appear in a tray above **Take**.
+  - **Matrix** places destinations down and sources across. Press or drag across crosspoints to route (with **Automatic Take** on) or stage (with it off) on the levels ticked in **Levels to change**. Hold **Option (`⌥`)** to show the 4-way X arrows and drag diagonally to patch 1:1 (one crosspoint per row and column); **Shift-click** presses the same source across every selected destination row; **Shift-drag** selects a range without routing. Pressing a crosspoint lights its source column so **Fed only** can filter to destinations currently fed by that source.
+  - **Levels to change panel:** Docked beside the Matrix (fold/reopen from the **Levels** toolbar button). Tick **All levels** or individual levels, press-and-drag down across rows to paint a range, **Shift-click** to solo one level (or Shift-click the sole ticked level to invert), and use **View routes** (`Levels to change`, `All levels`, or one level) to audit marks independently (`●` all ticked levels on air, `◐` some ticked levels, amber Staged, hollow ring Leaving).
+  - A single **Take** supports up to **256 routes** and **4,096 crosspoints**; **Clear staged** withdraws staged picks, and **More ⋯ → Refresh selected destinations** re-interrogates highlighted outputs.
 - **Salvos:**
   - Saved in the workspace `router-salvos` document so salvos travel with workspace exports and imports.
-  - Build salvos in **Destinations** or **Matrix** without touching the live router. The list shows **On router** when every route matches live state, or how many destinations match.
+  - Press **New salvo** to create a salvo, edit in **Destinations** (`All | In salvo`, `Destinations − N +`) or **Matrix** (including **Option-drag** diagonal) without touching the live router, or press **Set from on air** in the footer to snapshot live routes into every level the salvo already holds. **Duplicate** and **Delete** (with Undo) sit on the toolbar. The list shows **On router** when every route matches live state, or how many destinations match.
   - **Recall** sends all routes together (auto-chunked past one Take's 256-route / 4,096-crosspoint limit), checking the expected source each route replaces and re-reading/retrying once if changed externally.
 - **Names & Levels:**
-  - Lists **Sources** and **Destinations** side by side (Number, Name, Description) plus a workspace-local **Levels** sheet (`router-level-names` document, Name and Short name).
+  - Lists **Sources** and **Destinations** side by side (Number, Name, Description) plus a workspace-local **Levels** sheet (`router-level-names` document, **Name** and **Short**, saved immediately as you type).
   - Source/destination renames write directly to the Ultrix database over HTTP port `8080` (`GET /source/agdata`, `GET /destination/agdata`, `POST /logicalEnd/getByIds`, `POST /source/update`, `POST /destination/update`).
-  - Edits stay staged in amber (`was <current name>`) until **Rename N on router** (**Clear changes** discards them; names cannot be blank, descriptions can). Hubble re-reads each changed row before saving and refuses the batch if another controller renamed a row meanwhile.
+  - Edits stay staged in amber (`was <current name>`) until **Rename on router** (**Clear changes** discards them; names cannot be blank, descriptions can). Hubble re-reads each changed row before saving and refuses the batch if another controller renamed a row meanwhile.
   - Hubble updates Routes, Matrix, and keys immediately (holding new names over OGP lag of ~10 s); external DashBoard renames appear after **Refresh names**.
 - **Settings:**
-  - Edits connection settings (staged behind **Save and reconnect** with Undo while the page stays open) and Button Matrix settings (**Number with the name on keys**, routing groups, and per-group Automatic Take).
+  - Edits connection settings (staged as **Not sent** behind **Save and reconnect** / **Discard changes**, with Undo while the page stays open) and **Routing and keys** (**Automatic Take on this page**, **Number with the name on keys**, **Button Matrix groups** via **Add group**, and per-group **Automatic Take**).
 
 ### Protocol, readback, and peer data
 
@@ -146,7 +147,7 @@ The module provides the **Router** sidebar page (replacing the retired built-in 
 
 ### 1.10.0
 
-- **In-module Setup tour & guide:** Added the Cyanview-style **Setup tour** button in the Router page header (`Setup tour`, button-only launch, hidden in standalone sidebar part windows) walking through prerequisites (OGP TCP `5254`, database HTTP `8080` + Auto Save), connection settings, routing groups & per-group Automatic Take, live key text, Routes (`Matrix` and `Destinations`), Salvos, Names & Levels, Button Matrix actions & feedback (with an inert Hubble page-kit example stage), and troubleshooting.
+- **In-module Setup tour & header icon:** Added the Cyanview-style **Setup tour** button in the Router page header (`Setup tour`, button-only launch, hidden in standalone sidebar part windows) and wired the Ross `ui/logo.svg` header icon (`data-hubble-page-header-icon`). The tour features live workspace milestone checkmarks, live workspace name hydration in the inert Button Matrix stage, auto-unfolding of the docked **Levels to change** panel, coverage of Matrix **Option (`⌥`)-drag** diagonal 1:1 routing, **Shift-click** range press, **Fed only**, Destinations, Salvos (**New salvo**, **Set from on air**, **All | In salvo**, **Destinations − N +**), Names & Levels, troubleshooting, and a live **Press a key** verification stop.
 
 ### 1.9.0
 
