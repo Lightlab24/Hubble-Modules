@@ -657,7 +657,7 @@ export function routerModule(
                   category: "unavailable",
                   message: "Router connection is disabled",
                 };
-              return legacy.execute(
+              const result = await legacy.execute(
                 mapped.id,
                 {
                   actionId: fields.actionId ?? randomUUID(),
@@ -666,6 +666,8 @@ export function routerModule(
                 },
                 execution,
               );
+              if (result.status === "success") statePublisher.noteKeyPressed();
+              return result;
             } catch (error) {
               return {
                 status: "failure",
@@ -683,7 +685,11 @@ export function routerModule(
               category: "unavailable",
               message: "Router connection is disabled",
             };
-          if (id !== "route") return legacy.execute(id, fields, execution);
+          if (id !== "route") {
+            const result = await legacy.execute(id, fields, execution);
+            if (result.status === "success") statePublisher.noteKeyPressed();
+            return result;
+          }
           if (!started || context.scope.kind !== "connection")
             return {
               status: "failure",
@@ -747,6 +753,7 @@ export function routerModule(
         },
         async subscribeFeedback(subscriptions) {
           const matrix = subscriptions.filter((item) => item.id === "matrix");
+          statePublisher.setMatrixKeys(matrix.length);
           if (connectionEnabled)
             await groupController.observeMatrixDestinations(
               matrix.flatMap(({ fields }) => {

@@ -116,6 +116,7 @@ export function useDockedPanel({
   const [bodyElement] = useState(() => {
     const element = document.createElement("div");
     element.className = "router-matrix-dock-body";
+    element.dataset.tourTarget = "levels-panel";
     return element;
   });
   const [footerElement] = useState(() => {

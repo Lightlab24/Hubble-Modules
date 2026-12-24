@@ -374,6 +374,7 @@ function RouterNamesPane({
   const typed = search.trim();
   return (
     <NamesPaneFrame
+      paneKind={kind}
       paneClass={`router-${kind}-pane`}
       title={title}
       count={entries.length}
@@ -479,6 +480,7 @@ function LevelsPane({
   );
   return (
     <NamesPaneFrame
+      paneKind="levels"
       paneClass="router-levels-pane"
       title="Levels"
       count={levels.count}
@@ -557,12 +559,14 @@ function NamesPaneFrame({
   footer,
   label,
   paneClass,
+  paneKind,
   sheet,
   status,
   title,
   toolbar,
 }: {
   readonly paneClass: string;
+  readonly paneKind?: "source" | "destination" | "levels";
   readonly title: string;
   readonly count: number;
   readonly label: string;
@@ -577,6 +581,7 @@ function NamesPaneFrame({
   return (
     <section
       className={`router-pane router-sheet-pane router-names-pane ${paneClass}`}
+      data-names-pane={paneKind}
       aria-label={label}
     >
       <div data-hubble-strip="toolbar" role="toolbar" aria-label={`${label} tools`}>
