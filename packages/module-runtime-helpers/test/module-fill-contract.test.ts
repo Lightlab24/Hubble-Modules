@@ -23,7 +23,7 @@ const series: Record<string, readonly string[]> = {
   ccc: ["cameraId"],
   "cyanview-config": ["module.cameraNumber"],
   "cyanview-rcp": ["cameraNumber"],
-  "cyanview-studio": ["feedNumber", "feedId"],
+  "cyanview-studio": ["feedNumber", "feedId", "module.feed"],
   "dit-browse": [],
   "evertz-quartz": ["source", "destination"],
   "flanders-monitor": [],
