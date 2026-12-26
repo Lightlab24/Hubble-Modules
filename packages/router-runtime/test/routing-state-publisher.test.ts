@@ -74,3 +74,44 @@ it("marks a simulated router's state and adds no message, which Hubble would sho
     }),
   );
 });
+
+it("publishes Button Matrix key counts and key press facts for the Setup tour", () => {
+  const publish = vi.fn();
+  const publisher = createRoutingStatePublisher(publish);
+
+  publisher.publish(state);
+  expect(publish).toHaveBeenCalledTimes(1);
+
+  publisher.setMatrixKeys(3);
+  expect(publish).toHaveBeenCalledTimes(2);
+  expect(publish).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      values: {
+        model: "Videohub",
+        routingGroupsRevision: null,
+        matrixKeys: 3,
+      },
+    }),
+  );
+
+  // Unchanged count does not republish.
+  publisher.setMatrixKeys(3);
+  expect(publish).toHaveBeenCalledTimes(2);
+
+  publisher.noteKeyPressed();
+  expect(publish).toHaveBeenCalledTimes(3);
+  expect(publish).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      values: {
+        model: "Videohub",
+        routingGroupsRevision: null,
+        matrixKeys: 3,
+        keyPressed: true,
+      },
+    }),
+  );
+
+  // Repeated key presses stay idempotent.
+  publisher.noteKeyPressed();
+  expect(publish).toHaveBeenCalledTimes(3);
+});

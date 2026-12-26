@@ -74,3 +74,8 @@
   width: 240px;
   flex-basis: 240px;
 }
+
+.router-also-on-router {
+  display: inline-flex;
+  align-items: center;
+}

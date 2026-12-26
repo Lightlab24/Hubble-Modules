@@ -1,0 +1,352 @@
+/*
+ * In-module Setup tour overlay for router modules. Follows Hubble's setup walkthrough pattern
+ * (skills/hubble-module-author/references/page-layout.md): a dimmed backdrop with a cutout around
+ * the active target, a fixed bottom card with Back / Next / Exit tour in one place on every stop,
+ * and an inert example Button Matrix drawn from Hubble's own page-kit pieces for action stops.
+ * Only the card takes pointer events so the page remains usable underneath.
+ */
+/* Extra bottom clearance on scrolling work areas while the tour card is open. */
+.router-view.router-touring {
+  scroll-padding-bottom: calc(var(--router-strip-room, 0px) + var(--router-tour-room, 0px));
+}
+
+.router-view.router-touring .router-settings-side {
+  padding-bottom: calc(var(--hubble-space-6) + var(--router-tour-room, 0px));
+}
+
+.router-tour {
+  --router-tour-accent: var(--hubble-focus);
+  --router-tour-accent-ink: var(--hubble-sheet);
+  --router-tour-accent-soft: rgb(206 206 206 / 0.08);
+  position: fixed;
+  z-index: 1500;
+  inset: 0;
+  pointer-events: none;
+  font: var(--hubble-control-text-size) / 1.5 var(--hubble-font);
+}
+
+.router-tour-dim {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 0.6);
+}
+
+.router-tour-spot[data-hubble-own] {
+  position: fixed;
+  box-sizing: border-box;
+  border: 2px solid var(--router-tour-accent);
+  border-radius: 9px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--router-tour-accent) 22%, transparent);
+  transition-property: left, top, width, height;
+  transition-duration: var(--hubble-motion-lane);
+  transition-timing-function: var(--hubble-ease-out);
+}
+
+.router-tour-spot[data-hubble-own]::after {
+  position: absolute;
+  inset: -2px;
+  border-radius: 9px;
+  content: "";
+  animation: router-tour-pulse var(--hubble-motion-breathe) var(--hubble-ease-out) infinite;
+}
+
+.router-tour-lines {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.router-tour-lines path:not(marker path) {
+  fill: none;
+  stroke: var(--router-tour-accent);
+  stroke-linecap: round;
+  stroke-width: 3;
+}
+
+.router-tour-lines marker path {
+  fill: var(--router-tour-accent);
+}
+
+.router-tour-lead[data-hubble-own] {
+  animation: router-tour-nudge var(--hubble-motion-breathe) var(--hubble-ease-out) infinite;
+}
+
+.router-tour-tag[data-hubble-own] {
+  position: fixed;
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: var(--router-tour-accent);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
+  color: var(--router-tour-accent-ink);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  animation: router-tour-in var(--hubble-motion-menu) var(--hubble-ease-menu);
+}
+
+/* Example Button Matrix stage drawn from Hubble's sheet, lanes, strips and check controls. */
+.router-tour-stage {
+  position: fixed;
+  left: 50%;
+  box-sizing: border-box;
+  width: min(980px, calc(100vw - 48px));
+  overflow: hidden;
+  border: 1px solid var(--hubble-line-strong);
+  border-radius: var(--hubble-radius-surface);
+  background: var(--hubble-sheet);
+  box-shadow: var(--hubble-shadow-floating);
+  transform: translateX(-50%);
+}
+
+.router-tour-stage-grid {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.router-tour-stage-list[data-hubble-own] {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  width: 224px;
+  box-sizing: border-box;
+  flex-direction: column;
+  padding: 4px;
+  border: 1px solid var(--hubble-line-strong);
+  border-radius: var(--hubble-radius-surface);
+  background: var(--hubble-raised);
+  box-shadow: var(--hubble-shadow-floating);
+  color: var(--hubble-text);
+  font: 11.5px / 1.3 var(--hubble-font);
+}
+
+.router-tour-stage-list[data-hubble-own] > * {
+  padding: 1px 6px;
+}
+
+.router-tour-stage-list[data-hubble-own] > div > div {
+  padding: 1px 6px;
+}
+
+.router-tour-stage-list[data-hubble-own] .router-tour-stage-search {
+  margin-bottom: 2px;
+  padding: 2px 6px;
+  border: 1px solid var(--hubble-line-strong);
+  border-radius: var(--hubble-radius-control);
+  color: var(--hubble-text-secondary);
+}
+
+.router-tour-stage-list[data-hubble-own] b {
+  display: block;
+  margin-top: 2px;
+  color: var(--hubble-text-secondary);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.router-tour-stage-list[data-hubble-own] .router-tour-stage-on {
+  border-radius: var(--hubble-radius-control);
+  background: var(--hubble-selected);
+}
+
+/* Fixed bottom card: Exit tour, Back and Next stay in the same place on every stop. */
+.router-tour-panel[data-hubble-own] {
+  position: fixed;
+  left: 50%;
+  bottom: 48px;
+  box-sizing: border-box;
+  width: min(780px, calc(100vw - 32px));
+  max-height: calc(100vh - 96px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--hubble-line-strong);
+  border-radius: 10px;
+  background: var(--hubble-raised);
+  box-shadow: 0 14px 40px rgb(0 0 0 / 0.5);
+  color: var(--hubble-text);
+  pointer-events: auto;
+  transform: translateX(-50%);
+}
+
+.router-tour-progress {
+  width: 100%;
+  flex: none;
+}
+
+.router-tour-panel-body {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.router-tour-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 14px 0;
+  color: var(--hubble-text-secondary);
+  font-size: 11px;
+}
+
+.router-tour-marker {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--router-tour-accent);
+  color: var(--router-tour-accent-ink);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.router-tour-panel[data-hubble-own][data-done="true"] .router-tour-marker {
+  background: var(--hubble-healthy);
+  color: #ffffff;
+}
+
+.router-tour-count {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.router-tour-panel[data-hubble-own] h3 {
+  margin: 6px 14px 0;
+  color: var(--hubble-text-strong);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.router-tour-panel[data-hubble-own] p {
+  margin: 4px 14px 0;
+}
+
+.router-tour-defs {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 14px;
+  margin: 8px 14px 0;
+}
+
+.router-tour-defs > div {
+  display: contents;
+}
+
+.router-tour-defs dt {
+  color: var(--hubble-text-strong);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.router-tour-defs dd {
+  margin: 0;
+}
+
+.router-tour-status {
+  color: var(--hubble-text-secondary);
+  font-size: var(--hubble-text-size-small);
+}
+
+.router-tour-milestones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 10px 14px 2px;
+  padding: 0;
+  list-style: none;
+}
+
+.router-tour-milestones > li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px 3px 6px;
+  border: 1px solid var(--hubble-line);
+  border-radius: 999px;
+  color: var(--hubble-text-secondary);
+  font-size: var(--hubble-text-size-small);
+}
+
+.router-tour-milestones > li[data-done="true"] {
+  border-color: color-mix(in srgb, var(--hubble-healthy) 45%, transparent);
+  color: var(--hubble-text-strong);
+}
+
+.router-tour-milestone-dot {
+  display: grid;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  place-items: center;
+  border: 1px solid var(--hubble-line-strong);
+  border-radius: 50%;
+}
+
+.router-tour-milestones > li[data-done="true"] .router-tour-milestone-dot {
+  border-color: var(--hubble-healthy);
+  background: var(--hubble-healthy);
+  color: #ffffff;
+}
+
+.router-tour-footer {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 14px;
+  padding: 10px 14px 12px;
+}
+
+.router-tour-todo {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: var(--router-tour-accent-soft);
+  color: var(--hubble-text-strong);
+}
+
+.router-tour-todo strong {
+  color: var(--router-tour-accent);
+  font-weight: 650;
+}
+
+.router-tour-buttons {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.router-tour-next {
+  min-width: 62px;
+}
+
+@keyframes router-tour-pulse {
+  50% {
+    box-shadow: 0 0 0 9px color-mix(in srgb, var(--router-tour-accent) 8%, transparent);
+  }
+}
+
+@keyframes router-tour-nudge {
+  50% {
+    transform: translate(var(--router-tour-nx, 0px), var(--router-tour-ny, 0px));
+  }
+}
+
+@keyframes router-tour-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .router-tour-spot[data-hubble-own]::after,
+  .router-tour-lead[data-hubble-own],
+  .router-tour-tag[data-hubble-own] {
+    animation: none;
+  }
+}

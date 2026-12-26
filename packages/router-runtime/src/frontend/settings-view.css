@@ -61,6 +61,10 @@
   align-items: center;
   gap: var(--hubble-space-4);
 }
+.router-settings-connect-control {
+  display: inline-flex;
+  align-items: center;
+}
 
 /* The boxes in rows: the address two up, the sizes three up, the timing two up, each group
    under a line. A narrow side takes them one under another. */

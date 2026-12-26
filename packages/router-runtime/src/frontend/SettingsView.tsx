@@ -544,21 +544,26 @@ function ConnectionSide({
           </div>
         ) : null}
         <div className="router-settings-connect">
-          {editable ? (
-            <KitSegmented<"router" | "simulator">
-              label="Connect to"
-              value={simulated ? "simulator" : "router"}
-              options={[
-                { id: "router", label: "Router" },
-                { id: "simulator", label: "Simulator" },
-              ]}
-              onChange={(next) => edit("simulated", next === "simulator")}
-            />
-          ) : (
-            <span data-hubble-strip-text>
-              Connect to {simulated ? "the simulator" : "the router"}
-            </span>
-          )}
+          <div
+            className="router-settings-connect-control"
+            data-tour-target="connect-mode"
+          >
+            {editable ? (
+              <KitSegmented<"router" | "simulator">
+                label="Connect to"
+                value={simulated ? "simulator" : "router"}
+                options={[
+                  { id: "router", label: "Router" },
+                  { id: "simulator", label: "Simulator" },
+                ]}
+                onChange={(next) => edit("simulated", next === "simulator")}
+              />
+            ) : (
+              <span data-hubble-strip-text>
+                Connect to {simulated ? "the simulator" : "the router"}
+              </span>
+            )}
+          </div>
           {changed("simulated") ? (
             <span data-hubble-tag data-tone="not-sent">
               Not sent

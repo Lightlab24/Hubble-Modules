@@ -135,7 +135,11 @@ function KeyTextSetting({
     };
   }, [bridge, revision]);
   return (
-    <section className="button-matrix-context" aria-label="Key text">
+    <section
+      className="button-matrix-context"
+      aria-label="Key text"
+      data-tour-target="key-text"
+    >
       {/* Hubble's switch brings its own name, so the setting is the switch and its hint. */}
       <div className="button-matrix-setting">
         <SettingSwitch
@@ -223,7 +227,7 @@ function ContextSettings({
           </span>
         </div>
       )}
-      <div className="button-matrix-groups">
+      <div className="button-matrix-groups" data-tour-target="groups-list">
         <div className="button-matrix-groups-heading">
           <div>
             <strong>Button Matrix groups</strong>
