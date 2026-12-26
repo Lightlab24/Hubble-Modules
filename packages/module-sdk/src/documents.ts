@@ -1,3 +1,4 @@
+import { ModuleIdSchema } from "./identity.js";
 import { z } from "zod";
 import { ModulePeerSchema, modulePeerKey } from "./exchange-contracts.js";
 
@@ -15,7 +16,29 @@ export const ModuleDocumentValueSchema = z
     (value) => JSON.stringify(value).length <= 262_144,
     "Module document exceeds 256K characters",
   );
+const Participants = z
+  .array(ModuleIdSchema)
+  .min(2)
+  .max(16)
+  .refine(
+    (ids) => new Set(ids).size === ids.length,
+    "Duplicate shared document participant",
+  );
+export const ModuleDocumentOwnerSchema = z.union([
+  ModulePeerSchema,
+  z.strictObject({
+    kind: z.literal("shared"),
+    moduleIds: Participants.refine(
+      (ids) => ids.every((id, i) => (ids[i - 1] ?? "") < id),
+      "Shared document owners must be in canonical order",
+    ),
+  }),
+]);
+export type ModuleDocumentOwner = z.infer<typeof ModuleDocumentOwnerSchema>;
+
 export const ModuleDocumentDefinitionSchema = z.strictObject({
+  /** Exact membership, including this workspace module. Omit to keep a document private. */
+  sharedBy: Participants.optional(),
   id: Id,
   label: z.string().min(1).max(160),
   version: z.int().min(1).max(65535),
@@ -31,7 +54,7 @@ export const ModuleDocumentDefinitionSchema = z.strictObject({
 });
 export const ModuleDocumentRecordSchema = z
   .strictObject({
-    owner: ModulePeerSchema,
+    owner: ModuleDocumentOwnerSchema,
     id: Id,
     version: z.int().min(1).max(65535),
     revision: z.uuid(),
@@ -69,10 +92,14 @@ export const ModuleWorkspaceDocumentsSchema = z
   );
 
 export function moduleDocumentKey(record: {
-  owner: z.infer<typeof ModulePeerSchema>;
+  owner: ModuleDocumentOwner;
   id: string;
 }): string {
-  return JSON.stringify([modulePeerKey(record.owner), record.id]);
+  const { owner, id } = record;
+  // Preserve existing private keys. A different membership always names a different document.
+  return owner.kind === "shared"
+    ? JSON.stringify(["shared", owner.moduleIds, id])
+    : JSON.stringify([modulePeerKey(owner), id]);
 }
 export const ModuleDocumentRequestSchema = z.discriminatedUnion("method", [
   z.strictObject({ method: z.literal("list") }),
@@ -102,7 +129,7 @@ export const ModuleDocumentRequestSchema = z.discriminatedUnion("method", [
 ]);
 export const ModuleDocumentSnapshotSchema = z.strictObject({
   workspaceId: z.uuid(),
-  owner: ModulePeerSchema,
+  owner: ModuleDocumentOwnerSchema,
   id: Id,
   version: z.int().min(1).max(65535),
   revision: z.uuid().nullable(),

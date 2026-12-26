@@ -866,6 +866,13 @@ export const MODULE_HOST_FEATURE_CATALOG: readonly ModuleHostFeatureInfo[] = [
     "Portable documents: versioned saved data that travels with workspace export and import.",
   ),
   feature(
+    "module-shared-documents-v1",
+    "2.5.0-beta.10",
+    "data",
+    "documents.md",
+    "Workspace modules can share one portable document by declaring the same participants.",
+  ),
+  feature(
     "module-document-preparation-v1",
     "2.0.15",
     "data",

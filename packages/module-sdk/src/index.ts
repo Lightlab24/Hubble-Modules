@@ -42,7 +42,11 @@ import {
   type ModuleDataQuery,
 } from "./exchange-contracts.js";
 import { z } from "zod";
-import { ModuleVersionSchema, type ModuleInstanceScope } from "./identity.js";
+import {
+  ModuleIdSchema,
+  ModuleVersionSchema,
+  type ModuleInstanceScope,
+} from "./identity.js";
 import {
   compareModuleVersions,
   ModuleHostRequirementsSchema,
@@ -70,11 +74,6 @@ export const MODULE_GESTURES = [
   "long-press-3s",
 ] as const;
 
-export const ModuleIdSchema = z
-  .string()
-  .min(3)
-  .max(96)
-  .regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/u);
 export const ModuleIdentifierSchema = z
   .string()
   .min(1)
@@ -667,6 +666,37 @@ export const ModuleManifestSchema = z
         message: "Dataset access requires module-datasets-v1",
       });
     if (manifest.documents?.length) {
+      for (const [index, document] of manifest.documents.entries()) {
+        if (!document.sharedBy) continue;
+        const path = ["documents", index, "sharedBy"];
+        if (!features.includes("module-shared-documents-v1"))
+          ctx.addIssue({
+            code: "custom",
+            path,
+            message: "Shared documents require module-shared-documents-v1",
+          });
+        if (
+          manifest.instanceScope !== "workspace" ||
+          !document.sharedBy.includes(manifest.id)
+        )
+          ctx.addIssue({
+            code: "custom",
+            path,
+            message: "A workspace module must include its own ID in sharedBy",
+          });
+        // A participant cannot choose a different initial value or migrate other packages' data.
+        if (
+          document.defaultValue !== null ||
+          document.migrate ||
+          document.legacyImport
+        )
+          ctx.addIssue({
+            code: "custom",
+            path,
+            message:
+              "Shared documents start at null and cannot use package selection migrations",
+          });
+      }
       if (
         !features.includes("module-documents-v1") ||
         !manifest.capabilities.includes("host.documents")

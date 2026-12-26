@@ -157,6 +157,7 @@ The same list is in the SDK as `MODULE_HOST_FEATURE_CATALOG`.
 ## Documents, datasets and helpers
 
 - `module-documents-v1` (Hubble 2.0.15): Portable documents: versioned saved data that travels with workspace export and import. See [portable documents](documents.md).
+- `module-shared-documents-v1` (Hubble 2.5.0-beta.10): Workspace modules can share one portable document by declaring the same participants. See [portable documents](documents.md).
 - `module-document-preparation-v1` (Hubble 2.0.15): The module validates and normalizes a document before it is saved. See [portable documents](documents.md).
 - `module-document-migrations-v1` (Hubble 2.0.15): Pure migrations upgrade a document when the selected version changes, or roll the selection back. See [portable documents](documents.md).
 - `module-datasets-v1` (Hubble 2.0.15): Shared tables: discovery, reads, subscriptions and portable links to Hubble's and other modules' data. See [datasets](datasets.md).

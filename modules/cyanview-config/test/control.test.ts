@@ -2585,7 +2585,7 @@ test('cancelled recording is not replayed and controller removal invalidates nam
 });
 
 test('a command sent without a known state means the old state is not trusted until the camera reports again', async () => {
-  const observation = { address: 'unit/a', number: 1, name: 'Wide', online: true, recording: null as boolean | null, recordingLocked: false,
+  const observation = { address: 'unit/a', number: 1, name: 'Wide', online: true, lensOnline: null, recording: null as boolean | null, recordingLocked: false,
     recordingSequence: 5, variableNd: false, ndClear: null, procPriority: null, wbTemp: null, wbTint: null, baseGain: null, model: 'Sony Venice', recordMode: 'rec-stop' as const, persistentLock: false, volatileLock: false };
   const target = { address: 'unit/a', generation: 1, observation };
   const sent: string[] = [];
@@ -2604,7 +2604,7 @@ test('a command sent without a known state means the old state is not trusted un
 
 test('after an unclean stop, old state is not trusted: explicit commands still go out, and a toggle waits for a fresh report', async () => {
   const camera = (recordMode: 'rec-stop' | 'toggle') => {
-    const observation = { address: 'unit/a', number: 1, name: 'Wide', online: true, recording: false, recordingLocked: false,
+    const observation = { address: 'unit/a', number: 1, name: 'Wide', online: true, lensOnline: null, recording: false, recordingLocked: false,
       recordingSequence: 0, variableNd: false, ndClear: null, procPriority: null, wbTemp: null, wbTint: null, baseGain: null, model: 'Sony Venice', recordMode, persistentLock: false, volatileLock: false };
     const sent: string[] = [];
     return { observation, sent, target: { key: 'camera', target: { address: 'unit/a', generation: 1, observation }, session: {
