@@ -61,8 +61,19 @@ import { useMatrixLevels } from "./matrix-levels-state.js";
 import {
   levelName,
   levelNames,
+  setTourSampleLevelNames,
   useLevelNames,
 } from "./level-names-client.js";
+import {
+  TOUR_SAMPLE_NOTICE,
+  connectionHasLevels,
+  createTourSampleDestinationLocks,
+  createTourSampleLevelNames,
+  createTourSampleRouterConnection,
+  createTourSampleRouterState,
+  needsTourSampleRouterState,
+  sampleLevelCountForConnection,
+} from "./tour-mock-data.js";
 import { RouteSendQueue } from "./route-send-queue.js";
 import { focusPinnedStrip, pinnedStrip } from "./pinned-strip.js";
 import { RoutesSheet } from "./RoutesSheet.js";
@@ -115,6 +126,8 @@ export type RouterPageTab = "routes" | "salvos" | "names" | "settings";
 /** What this router's Patch view calls a level with no reported source. */
 export const NoRouteLabelContext = createContext("Unknown");
 export const UNASSIGNED_LABEL = "Unassigned";
+/** True while the in-module Setup tour overlay is open on the Router page. */
+export const RouterTourActiveContext = createContext(false);
 
 const ROUTER_PAGE_VIEWS: readonly {
   readonly id: RouterPageView;
@@ -197,6 +210,9 @@ export interface RouterPageGuideContext {
   readonly narrow: boolean;
   readonly automaticTake: boolean;
   readonly facts: RouterTourFacts;
+  /** True when the page is showing read-only sample data for unconfigured views during the tour. */
+  readonly sampleDataActive?: boolean | undefined;
+  readonly onTourOpenChange?: ((open: boolean) => void) | undefined;
   readonly openTab: (tab: RouterPageTab) => void;
   readonly openView: (view: RouterPageView) => void;
   readonly ensureLevelsOpen: () => void;
@@ -313,6 +329,7 @@ export function RouterView({
   onDestinationsLayoutChange,
 }: RouterViewProps): React.JSX.Element {
   const [pageView, setPageView] = useState<RouterPageView>(initialPageView);
+  const [tourOpen, setTourOpen] = useState(false);
   const narrow = useNarrowWindow(NARROW_PAGE_WIDTH);
   // Hubble folds Settings out of the tab row at 480px or less and wherever the row runs out of
   // room, and says so on the page's root; More lists it then.
@@ -500,6 +517,51 @@ export function RouterView({
     };
   }, [selectedConnection?.status, state, tourFacts]);
 
+  const useSampleRoutes =
+    tourOpen &&
+    selectedConnection !== undefined &&
+    needsTourSampleRouterState(router.status, state);
+
+  const sampleRouterState = useMemo(
+    () =>
+      useSampleRoutes && selectedConnection !== undefined
+        ? createTourSampleRouterState(selectedConnection)
+        : null,
+    [selectedConnection, useSampleRoutes],
+  );
+  const sampleRouterConnection = useMemo(
+    () =>
+      sampleRouterState !== null
+        ? createTourSampleRouterConnection(sampleRouterState)
+        : null,
+    [sampleRouterState],
+  );
+  const effectiveState = sampleRouterState ?? state;
+  const effectiveRouter = sampleRouterConnection ?? router;
+
+  // Populate transient read-only level names while touring an unconfigured multi-level router,
+  // and restore real level names immediately when the tour closes or unmounts.
+  useEffect(() => {
+    if (!tourOpen || selectedConnection === undefined || !connectionHasLevels(selectedConnection)) {
+      setTourSampleLevelNames(null);
+      return;
+    }
+    setTourSampleLevelNames(
+      createTourSampleLevelNames(sampleLevelCountForConnection(selectedConnection)),
+    );
+    return () => {
+      setTourSampleLevelNames(null);
+    };
+  }, [selectedConnection, tourOpen]);
+
+  const sampleDataActive =
+    tourOpen &&
+    selectedConnection !== undefined &&
+    (useSampleRoutes ||
+      liveTourFacts.groupCount === 0 ||
+      liveTourFacts.salvoCount === 0 ||
+      (connectionHasLevels(selectedConnection) && liveTourFacts.levelNamesCount === 0));
+
   return (
     <section
       id="hubble-router-panel"
@@ -578,6 +640,15 @@ export function RouterView({
         <span data-hubble-spacer />
 
         <span data-hubble-page-header-status>
+          {sampleDataActive ? (
+            <span
+              data-hubble-tag=""
+              data-tone="simulated"
+              data-hubble-tip={TOUR_SAMPLE_NOTICE}
+            >
+              Sample data
+            </span>
+          ) : null}
           {selectedConnection?.simulated === true ? (
             <span
               data-hubble-status
@@ -603,6 +674,8 @@ export function RouterView({
               narrow={narrow}
               automaticTake={automaticTake}
               facts={liveTourFacts}
+              sampleDataActive={sampleDataActive}
+              onTourOpenChange={setTourOpen}
               openTab={chooseTab}
               openView={chooseView}
               ensureLevelsOpen={ensureLevelsOpen}
@@ -688,31 +761,35 @@ export function RouterView({
         </div>
       ) : null}
 
-      <NoRouteLabelContext.Provider
-        value={
-          selectedConnection?.type === "ross-ultrix-ogp"
-            ? UNASSIGNED_LABEL
-            : "Unknown"
-        }
-      >
-        <div className="router-body" id="router-tab-panel">
-          <RouterBody
-            automaticTake={automaticTake}
-            onRouteFailure={onRouteFailure}
-            salvos={tab === "salvos" ? salvos : null}
-            names={tab === "names" ? names : null}
-            settings={tab === "settings" ? settingsBody : null}
-            view={pageView}
-            connectionCount={routerConnections.length}
-            selectedConnection={selectedConnection}
-            router={router}
-            state={state}
-            onAutomaticTakeChange={onAutomaticTakeChange}
-            destinationsLayout={destinationsLayout}
-            onDestinationsLayoutChange={onDestinationsLayoutChange}
-          />
-        </div>
-      </NoRouteLabelContext.Provider>
+      <RouterTourActiveContext.Provider value={tourOpen}>
+        <NoRouteLabelContext.Provider
+          value={
+            selectedConnection?.type === "ross-ultrix-ogp"
+              ? UNASSIGNED_LABEL
+              : "Unknown"
+          }
+        >
+          <div className="router-body" id="router-tab-panel">
+            <RouterBody
+              automaticTake={automaticTake}
+              onRouteFailure={onRouteFailure}
+              salvos={tab === "salvos" ? salvos : null}
+              names={tab === "names" ? names : null}
+              settings={tab === "settings" ? settingsBody : null}
+              view={pageView}
+              connectionCount={routerConnections.length}
+              selectedConnection={selectedConnection}
+              router={effectiveRouter}
+              state={effectiveState}
+              tourActive={tourOpen}
+              readOnlySample={useSampleRoutes}
+              onAutomaticTakeChange={onAutomaticTakeChange}
+              destinationsLayout={destinationsLayout}
+              onDestinationsLayoutChange={onDestinationsLayoutChange}
+            />
+          </div>
+        </NoRouteLabelContext.Provider>
+      </RouterTourActiveContext.Provider>
     </section>
   );
 }
@@ -756,6 +833,8 @@ function RouterBody({
   selectedConnection,
   router,
   state,
+  tourActive,
+  readOnlySample,
   view,
   destinationsLayout,
   onDestinationsLayoutChange,
@@ -771,6 +850,8 @@ function RouterBody({
   readonly selectedConnection: OperatingRouterConnectionView | undefined;
   readonly router: RouterConnection;
   readonly state: RouterState | null;
+  readonly tourActive: boolean;
+  readonly readOnlySample: boolean;
   readonly destinationsLayout: DestinationsLayout;
   readonly onDestinationsLayoutChange:
     | ((layout: DestinationsLayout) => void)
@@ -845,6 +926,8 @@ function RouterBody({
       <NamesWorkspace
         key={state.connectionId}
         names={names}
+        connection={selectedConnection}
+        tourActive={tourActive}
         onFailure={onRouteFailure}
         searchField={RouterSearchField}
       />
@@ -855,6 +938,8 @@ function RouterBody({
       <SalvosWorkspace
         key={state.connectionId}
         connection={selectedConnection}
+        connectionType={selectedConnection.type}
+        tourActive={tourActive}
         destinationsLayout={destinationsLayout}
         onDestinationsLayoutChange={onDestinationsLayoutChange}
         onFailure={onRouteFailure}
@@ -871,7 +956,7 @@ function RouterBody({
 
   return (
     <RouterWorkspace
-      key={state.connectionId}
+      key={`${state.connectionId}:${readOnlySample ? "sample" : "live"}`}
       destinationsLayout={destinationsLayout}
       onDestinationsLayoutChange={onDestinationsLayoutChange}
       automaticTake={automaticTake}
@@ -880,9 +965,12 @@ function RouterBody({
       view={view}
       destinationLocks={
         selectedConnection.type === "evertz-quartz"
-          ? selectedConnection.destinationLocks
+          ? tourActive
+            ? createTourSampleDestinationLocks(selectedConnection)
+            : selectedConnection.destinationLocks
           : undefined
       }
+      readOnlySample={readOnlySample}
       router={router}
       showsLevels={
         selectedConnection.type !== "blackmagic-videohub" &&
@@ -1015,6 +1103,7 @@ function RouterWorkspace({
   onDestinationsLayoutChange,
   onAutomaticTakeChange,
   onRouteFailure,
+  readOnlySample = false,
   router,
   showsLevels,
   state,
@@ -1031,6 +1120,7 @@ function RouterWorkspace({
   readonly destinationLocks?:
     | readonly { destination: number; owner: number }[]
     | undefined;
+  readonly readOnlySample?: boolean;
   readonly router: RouterConnection;
   readonly showsLevels: boolean;
   readonly state: RouterState;
@@ -1135,7 +1225,7 @@ function RouterWorkspace({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [showsLevels, state.levels, levelNamesView],
   );
-  const sheetEditable = state.transport === "connected" && truthReady;
+  const sheetEditable = !readOnlySample && state.transport === "connected" && truthReady;
   const unassignedRoutable =
     useContext(NoRouteLabelContext) === UNASSIGNED_LABEL;
   const [routeQueueRevision, setRouteQueueRevision] = useState(0);
@@ -1587,9 +1677,11 @@ function RouterWorkspace({
               armedSource={state.selection.source}
               editable={matrixEditable}
               lockedReason={
-                hasActiveTake
-                  ? "Routes are still being sent. Wait for them to finish."
-                  : "Not available until the routes are current"
+                readOnlySample
+                  ? TOUR_SAMPLE_NOTICE
+                  : hasActiveTake
+                    ? "Routes are still being sent. Wait for them to finish."
+                    : "Not available until the routes are current"
               }
               stale={
                 state.transport === "connected"
@@ -1677,6 +1769,7 @@ function RouterWorkspace({
       <RouterActionBar
         sheet
         matrix={!sheetActive}
+        readOnlySample={readOnlySample}
         failedPicks={failedPicks.length}
         refusal={refusal?.reason ?? null}
         automaticTake={automaticTake}
@@ -2634,6 +2727,7 @@ export function RouterLevelSelector({
 function RouterActionBar({
   sheet = false,
   matrix = false,
+  readOnlySample = false,
   failedPicks = 0,
   refusal = null,
   automaticTake,
@@ -2658,6 +2752,8 @@ function RouterActionBar({
   readonly sheet?: boolean;
   /** The Matrix's last line: Clear selection first, as the sheet's otherwise. */
   readonly matrix?: boolean;
+  /** True while showing read-only Setup tour sample routes. */
+  readonly readOnlySample?: boolean;
   /** Routes Automatic Take sent from the sheet that did not happen, each in a row above. */
   readonly failedPicks?: number;
   /** The last gesture the page did not take, and why; said here instead of in a toast. */
@@ -2774,13 +2870,15 @@ function RouterActionBar({
     state.drafts.length === 0 &&
     unavailableReason === NOTHING_STAGED;
   const summary =
-    refusal !== null
-      ? refusal
-      : failedPicks > 0 && state.drafts.length === 0
-      ? `${failedPicks === 1 ? "A route" : `${String(failedPicks)} routes`} failed. Try again or remove ${failedPicks === 1 ? "it" : "them"}`
-      : routesAtOnce
-        ? `Automatic Take is on · a ${matrix ? "press" : "pick"} routes at once`
-        : takeSummary(countLabel, unavailableReason, state.drafts.length);
+    readOnlySample
+      ? `Sample data · ${countLabel}`
+      : refusal !== null
+        ? refusal
+        : failedPicks > 0 && state.drafts.length === 0
+          ? `${failedPicks === 1 ? "A route" : `${String(failedPicks)} routes`} failed. Try again or remove ${failedPicks === 1 ? "it" : "them"}`
+          : routesAtOnce
+            ? `Automatic Take is on · a ${matrix ? "press" : "pick"} routes at once`
+            : takeSummary(countLabel, unavailableReason, state.drafts.length);
   return (
     <footer
       className="router-action-bar"
@@ -2811,13 +2909,15 @@ function RouterActionBar({
           data-hubble-button="other"
           data-hubble-key="clear-staged"
           data-hubble-tip={
-            state.drafts.length === 0
-              ? "No routes are staged"
-              : truthReady
-                ? undefined
-                : "Not available until the routes are current"
+            readOnlySample
+              ? TOUR_SAMPLE_NOTICE
+              : state.drafts.length === 0
+                ? "No routes are staged"
+                : truthReady
+                  ? undefined
+                  : "Not available until the routes are current"
           }
-          disabled={!truthReady || state.drafts.length === 0}
+          disabled={readOnlySample || !truthReady || state.drafts.length === 0}
           onClick={() => {
             onReplaceSourceCandidateChange(null);
             if (clearNeedsConfirmation) onClearStagedOpenChange(true);
@@ -2925,13 +3025,15 @@ function RouterActionBar({
           // Busy says the verb in the name too: a screen reader hears that the take is under way.
           aria-label={`${taking ? "Taking" : "Take"} ${String(counts.mappings)} ${routesWord}`}
           data-hubble-tip={
-            takeReady || taking
-              ? undefined
-              : state.drafts.length === 0
-                ? "No routes are staged"
-                : (unavailableReason ?? undefined)
+            readOnlySample
+              ? TOUR_SAMPLE_NOTICE
+              : takeReady || taking
+                ? undefined
+                : state.drafts.length === 0
+                  ? "No routes are staged"
+                  : (unavailableReason ?? undefined)
           }
-          disabled={!takeReady && !taking}
+          disabled={readOnlySample || (!takeReady && !taking)}
           onClick={() => {
             if (taking) return;
             focusAfterMutationRef.current = true;

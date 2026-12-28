@@ -57,6 +57,7 @@
   function toastWithUndo(text) { const entry = undoList.at(-1); dropUndoToast(); undoToast = hubbleToast({ title: text, undo: () => { if (undoList.at(-1) === entry) undoPlan(); } }); }
   /** Takes a changed plan. `cameras` are the ids whose settings an Auto send takes. */
   function commitPlan(next, label, changed = []) {
+    if (tourSampleActive) return false;
     if (samePlans(next, show)) return false;
     dropUndoToast(); clearSentNote();
     undoList = [...undoList, { label, before: show, after: next }].slice(-undoLimit);
@@ -78,6 +79,7 @@
   function redoPlan() { const entry = redoList.pop(); if (!entry) return false; undoList.push(entry); putBack(entry, entry.layout ? 'before' : entry.before, entry.after); return true; }
   /** One edit of the plan. `work` is one of the plan's own edits, which refuse what can't be and say why. */
   function editPlan(label, work, { undo = false, quiet = false } = {}) {
+    if (tourSampleActive) { if (!quiet) toast(TOUR_SAMPLE_NOTICE); return TOUR_SAMPLE_NOTICE; }
     keepRows();
     let next;
     try { next = work(show); }
@@ -107,7 +109,7 @@
   }
   /** What was changed on the rows, as one edit. */
   function keepRows() {
-    if (!planLoaded) return;
+    if (!planLoaded || tourSampleActive) return;
     const result = keptRows(show, cameras, row => ({ type: row.sourceType || (show.controllers.some(item => item.kind === 'RIO') ? '' : ''), master: show.master.autoAdd }));
     for (const { id, value, why } of result.refused) refuseCameraCell(id, 'number', value, why);
     const settings = savedPlanParts();
@@ -203,6 +205,7 @@
   let showLoad = null;
   const projectMoved = new Error('Another project is being opened');
   function persistPlan(uiState) {
+    if (tourSampleActive) return Promise.resolve();
     const place = splitUiState(uiState).view, placeText = JSON.stringify(place), moved = placeText !== rememberedPlace;
     rememberedPlace = placeText; savePageView(place);
     const sequence = ++saveSequence;
@@ -251,6 +254,15 @@
   }
   /** The saved plan `to`, with what this window changed since it held `from`. */
   function adoptSavedPlan(from, to) {
+    if (tourSampleActive) {
+      tourRealShow = to;
+      if (!needsTourSampleShow(tourRealShow)) {
+        tourSampleActive = false; tourRealShow = null; tourRealDeviceOnline = null;
+        show = to;
+        drawRows(); renderPlan(); syncSummary();
+      }
+      return;
+    }
     keepRows();
     const held = snapshotPlan(show.uiState), merged = from ? mergeShows(from, { ...held, uiState: from.uiState }, to).plan : to;
     const lists = ['defaults', 'cameraLogins', 'panelPresets', 'savedDevices'].some(field => !samePlans(merged[field], held[field])), looks = !!to.uiState && !samePlans(from?.uiState, to.uiState);
@@ -270,8 +282,17 @@
   });
   /** A plan read whole: as the page opens, or when another project takes its place. */
   function takePlan(plan, place, opening = false) {
-    show = plan ?? emptyShow(); showLoad = moduleBridge?.projectLoad ?? null; undoList = []; redoList = []; planLoaded = true; heardOnline.clear(); heardCameras.clear(); observedHeard = false;
-    restoreSavedLists(show); drawRows(); openControllers.clear(); if (devices[0]) openControllers.add(devices[0].id);
+    const real = plan ?? emptyShow();
+    if (tourSampleActive) {
+      tourRealShow = real;
+      if (!needsTourSampleShow(real)) {
+        tourSampleActive = false; tourRealShow = null; tourRealDeviceOnline = null;
+      }
+    }
+    show = tourSampleActive ? buildTourSampleShow(real) : real; showLoad = moduleBridge?.projectLoad ?? null; undoList = []; redoList = []; planLoaded = true; heardOnline.clear(); heardCameras.clear(); observedHeard = false;
+    restoreSavedLists(show); drawRows();
+    if (tourSampleActive) for (const d of devices) if (TOUR_SAMPLE_ONLINE_IDS.includes(d.id)) d.online = true;
+    openControllers.clear(); if (devices[0]) openControllers.add(devices[0].id);
     syncConnections(); syncFilter(); renderLans(); renderCameras();
     const saved = withPageView(show.uiState, place, opening);
     if (saved) restore(saved);
@@ -298,7 +319,13 @@
   function syncConnections() {
     if (!moduleBridge || moduleBridge.preview) return;
     let turned = false, painted = false;
-    for (const d of devices) { const was = d.online; d.online = controllerConnection(d); d.lastSeen = liveObservations[d.id]?.lastSeen || d.lastSeen; if (d.online !== was) turned = true; }
+    for (const d of devices) {
+      if (tourSampleActive && TOUR_SAMPLE_ONLINE_IDS.includes(d.id)) {
+        if (d.online !== true) { d.online = true; turned = true; }
+        continue;
+      }
+      const was = d.online; d.online = controllerConnection(d); d.lastSeen = liveObservations[d.id]?.lastSeen || d.lastSeen; if (d.online !== was) turned = true;
+    }
     const rows = new Map();
     for (const camera of cameras) { camera.online = cameraConnection(camera, device(camera.device)); rows.set(camera.id, camera); }
     root.querySelectorAll('td[data-column="control"]').forEach(cell => { const camera = rows.get(cell.dataset.camera); if (!camera) return; const markup = cameraStateCell(camera); if (paintedMarkup(cell) !== markup) { cell.innerHTML = markup; cell.paintedMarkup = markup; painted = true; } });

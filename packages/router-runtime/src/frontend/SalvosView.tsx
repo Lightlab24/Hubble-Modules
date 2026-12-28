@@ -75,6 +75,8 @@ import {
   setFromOnAirEdits,
 } from "./salvo-model.js";
 import { levelName, useLevelNames } from "./level-names-client.js";
+import type { ConnectionView } from "./connection-view.js";
+import { TOUR_SAMPLE_NOTICE, resolveTourSalvosView } from "./tour-mock-data.js";
 import { uuid } from "./uuid.js";
 import { AlsoOnRouter } from "./AlsoOnRouter.js";
 import "./salvos.css";
@@ -121,6 +123,7 @@ export interface SalvoConnection {
  */
 export function SalvosWorkspace({
   connection,
+  connectionType,
   destinationsLayout,
   onDestinationsLayoutChange,
   onFailure,
@@ -129,9 +132,12 @@ export function SalvosWorkspace({
   salvos,
   showsLevels,
   state,
+  tourActive = false,
 }: {
   /** The router's name for the last line, and its locked destinations. */
   readonly connection?: SalvoConnection | undefined;
+  /** The router brand when available, used to populate brand-accurate tour sample salvos. */
+  readonly connectionType?: ConnectionView["type"] | undefined;
   /** The Destinations view's lane fold and kept levels, shared with Routes. */
   readonly destinationsLayout?: DestinationsLayout | undefined;
   readonly onDestinationsLayoutChange?: ((layout: DestinationsLayout) => void) | undefined;
@@ -141,11 +147,30 @@ export function SalvosWorkspace({
   readonly salvos: SalvoModel;
   readonly showsLevels: boolean;
   readonly state: RouterState;
+  /** True while the in-module Setup tour is active; displays read-only sample salvos when empty. */
+  readonly tourActive?: boolean | undefined;
 }): React.JSX.Element {
-  const view = useSalvos(salvos);
+  const realView = useSalvos(salvos);
   useEffect(() => {
     void salvos.load();
   }, [salvos]);
+  const tourSalvos = useMemo(() => {
+    if (!tourActive) {
+      return {
+        view: realView,
+        usingSampleHubble: false,
+        usingSampleRouter: false,
+      };
+    }
+    const stubConnection = {
+      type: connectionType ?? (showsLevels ? "ross-ultrix-ogp" : "blackmagic-videohub"),
+      name: connection?.name ?? "",
+    } as ConnectionView;
+    return resolveTourSalvosView(stubConnection, state.levels, realView);
+  }, [connection?.name, connectionType, realView, showsLevels, state.levels, tourActive]);
+  const view = tourSalvos.view;
+  const usingSampleHubble = tourSalvos.usingSampleHubble;
+  const usingSampleRouter = tourSalvos.usingSampleRouter;
   const narrow = useMediaQuery(NARROW_QUERY);
   const tiny = useMediaQuery(TINY_QUERY);
   const list = view.document.salvos;
@@ -205,11 +230,15 @@ export function SalvosWorkspace({
   }, []);
   const apply = useCallback(
     (edits: readonly SalvoEdit[]): SalvoEditOutcome => {
+      if (usingSampleHubble) {
+        refuse(TOUR_SAMPLE_NOTICE);
+        return { applied: false, refused: TOUR_SAMPLE_NOTICE };
+      }
       const outcome = salvos.apply(edits);
       refuse(outcome.applied ? null : outcome.refused);
       return outcome;
     },
-    [refuse, salvos],
+    [refuse, salvos, usingSampleHubble],
   );
   const edit = useCallback(
     (edits: readonly SalvoEdit[]): boolean => apply(edits).applied,
@@ -328,8 +357,12 @@ export function SalvosWorkspace({
       );
   };
 
+  const selectedIsSample =
+    (salvo !== null && usingSampleHubble) ||
+    (routerSalvo !== null && usingSampleRouter);
+
   const recall = (): void => {
-    if (recalling) return;
+    if (recalling || selectedIsSample) return;
     const key = selectedKey;
     const name = routerSalvo?.name ?? salvo?.name;
     if (key === null || name === undefined) return;
@@ -369,20 +402,30 @@ export function SalvosWorkspace({
   };
 
   const recallUnavailable =
-    routerSalvo === null && salvo === null
-      ? "Select a salvo first"
-      : salvo !== null && salvoMappings(salvo).length === 0
-        ? "This salvo has no routes"
-        : state.transport !== "connected" || !truthReady
-          ? "Not available until the router is connected"
-          : null;
+    selectedIsSample
+      ? TOUR_SAMPLE_NOTICE
+      : routerSalvo === null && salvo === null
+        ? "Select a salvo first"
+        : salvo !== null && salvoMappings(salvo).length === 0
+          ? "This salvo has no routes"
+          : state.transport !== "connected" || !truthReady
+            ? "Not available until the router is connected"
+            : null;
   const routerName = connection?.name?.trim() || null;
   const lastLine =
-    routerSalvo !== null
-      ? `${routerName === null ? "" : `${routerName} · `}${routerSalvo.name} is kept on the router`
-      : salvo !== null && count !== null
-        ? recallLine({ routerName, salvoName: salvo.name, count })
-        : "No salvo selected";
+    selectedIsSample
+      ? `Sample data · ${
+          routerSalvo !== null
+            ? `${routerSalvo.name} is kept on the router`
+            : salvo !== null && count !== null
+              ? recallLine({ routerName, salvoName: salvo.name, count })
+              : "No salvo selected"
+        }`
+      : routerSalvo !== null
+        ? `${routerName === null ? "" : `${routerName} · `}${routerSalvo.name} is kept on the router`
+        : salvo !== null && count !== null
+          ? recallLine({ routerName, salvoName: salvo.name, count })
+          : "No salvo selected";
 
   // The salvo's name and how many routes it holds, or, in a narrow window, the picker.
   const title = narrow ? (
@@ -439,9 +482,13 @@ export function SalvosWorkspace({
           data-hubble-button="quiet"
           data-hubble-key="duplicate-salvo"
           data-hubble-tip={
-            list.length >= 256 ? "256 salvos is the most there can be" : `A copy of ${salvo.name}`
+            usingSampleHubble
+              ? TOUR_SAMPLE_NOTICE
+              : list.length >= 256
+                ? "256 salvos is the most there can be"
+                : `A copy of ${salvo.name}`
           }
-          disabled={list.length >= 256}
+          disabled={usingSampleHubble || list.length >= 256}
           onClick={() => duplicateSalvo(salvo)}
         >
           Duplicate
@@ -450,6 +497,8 @@ export function SalvosWorkspace({
           type="button"
           data-hubble-button="danger"
           data-hubble-key="delete-salvo"
+          data-hubble-tip={usingSampleHubble ? TOUR_SAMPLE_NOTICE : undefined}
+          disabled={usingSampleHubble}
           onClick={() => deleteSalvo(salvo)}
         >
           Delete salvo
@@ -533,7 +582,8 @@ export function SalvosWorkspace({
               failed={failureCells}
               tickedLevels={tickedLevels}
               armedSource={armedSource}
-              editable
+              editable={!usingSampleHubble}
+              lockedReason={usingSampleHubble ? TOUR_SAMPLE_NOTICE : undefined}
               levelsPanelOpen={levelsPanelOpen}
               onPress={(press) => {
                 setArmedSource(press.source);
@@ -600,12 +650,15 @@ export function SalvosWorkspace({
           own={own}
           ownLabel={view.router?.label ?? null}
           loaded={view.loaded}
+          readOnlySample={usingSampleHubble}
           renamingId={renamingId}
           selectedKey={selectedKey}
           onAdd={addSalvo}
           onDelete={deleteSalvo}
           onRename={renameSalvo}
-          onRenameStart={setRenamingId}
+          onRenameStart={(id) => {
+            if (!usingSampleHubble) setRenamingId(id);
+          }}
           onRenameCancel={cancelRename}
           onSelect={choose}
         />
@@ -635,17 +688,24 @@ export function SalvosWorkspace({
               data-hubble-button="quiet"
               data-hubble-key="salvo-set-from-on-air"
               data-hubble-tip={
-                salvo === null
-                  ? "Select a salvo first"
-                  : salvoMappings(salvo).length === 0
-                    ? "This salvo has no routes yet"
-                    : !truthReady
-                      ? "Not available until the router is connected"
-                      : `Every level ${salvo.name} holds takes what is on air there now`
+                usingSampleHubble
+                  ? TOUR_SAMPLE_NOTICE
+                  : salvo === null
+                    ? "Select a salvo first"
+                    : salvoMappings(salvo).length === 0
+                      ? "This salvo has no routes yet"
+                      : !truthReady
+                        ? "Not available until the router is connected"
+                        : `Every level ${salvo.name} holds takes what is on air there now`
               }
-              disabled={salvo === null || salvoMappings(salvo).length === 0 || !truthReady}
+              disabled={
+                usingSampleHubble ||
+                salvo === null ||
+                salvoMappings(salvo).length === 0 ||
+                !truthReady
+              }
               onClick={() => {
-                if (salvo !== null) setFromOnAir(salvo);
+                if (!usingSampleHubble && salvo !== null) setFromOnAir(salvo);
               }}
             >
               Set from on air
@@ -661,11 +721,17 @@ export function SalvosWorkspace({
               own={own}
               routerName={routerName ?? "the router"}
               salvo={salvo}
-              store={(salvoId, number) => salvos.store(salvoId, number)}
+              store={(salvoId, number) =>
+                usingSampleHubble || usingSampleRouter
+                  ? Promise.resolve(TOUR_SAMPLE_NOTICE)
+                  : salvos.store(salvoId, number)
+              }
               unavailable={
-                state.transport !== "connected" || !truthReady
-                  ? "Not available until the router is connected"
-                  : null
+                usingSampleHubble || usingSampleRouter
+                  ? TOUR_SAMPLE_NOTICE
+                  : state.transport !== "connected" || !truthReady
+                    ? "Not available until the router is connected"
+                    : null
               }
             />
           ) : null}
@@ -1122,6 +1188,7 @@ function SalvoListPane({
   onSelect,
   own,
   ownLabel,
+  readOnlySample = false,
   renamingId,
   selectedKey,
 }: {
@@ -1136,6 +1203,7 @@ function SalvoListPane({
   readonly onSelect: (choice: SalvoChoice) => void;
   readonly own: readonly RouterOwnSalvo[];
   readonly ownLabel: string | null;
+  readonly readOnlySample?: boolean;
   readonly renamingId: string | null;
   readonly selectedKey: string | null;
 }): React.JSX.Element {
@@ -1180,8 +1248,14 @@ function SalvoListPane({
           data-hubble-button="other"
           data-hubble-key="add-salvo"
           type="button"
-          data-hubble-tip={list.length >= 256 ? "256 salvos is the most there can be" : undefined}
-          disabled={!loaded || list.length >= 256}
+          data-hubble-tip={
+            readOnlySample
+              ? TOUR_SAMPLE_NOTICE
+              : list.length >= 256
+                ? "256 salvos is the most there can be"
+                : undefined
+          }
+          disabled={readOnlySample || !loaded || list.length >= 256}
           onClick={onAdd}
         >
           New salvo

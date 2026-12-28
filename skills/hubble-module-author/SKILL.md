@@ -114,6 +114,11 @@ Add only what the operator needs, in this order. Each step down is more code to 
   `getCell`, say the same on the page's status line, and stop there. The failure toast is
   only for something the operator asked for that did not happen and cannot otherwise be
   seen. Read [when a failure toast is right](references/page-kit-toast.md#when-a-failure-toast-is-right).
+- **Setup tours show mock data when unconfigured.** Every in-module **Setup tour** must
+  display realistic, read-only sample data across its views whenever live data is empty
+  or disconnected, clearly labeled as sample data, without mutating workspace or device
+  state, restoring real state on exit while keeping setup completion checkmarks tied to
+  real user state. Read [a setup walkthrough](references/page-layout.md#a-setup-walkthrough).
 - **Name what you need from Hubble.** Choose a supported API, the minimum full Hubble
   version and the required host features. [Host features](references/host-features.md)
   lists every name. A declared feature proves the descriptor is accepted, not that the

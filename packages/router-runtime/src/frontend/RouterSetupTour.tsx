@@ -807,7 +807,20 @@ export function createRouterSetupTour(
         rootView.style.removeProperty("--router-tour-room");
       }
       setOpen(false);
+      context.onTourOpenChange?.(false);
       queueMicrotask(() => toggleRef.current?.focus());
+    }, [context]);
+
+    // Notify host page when tour opens/closes and ensure cleanup on unmount.
+    const onTourOpenChangeRef = useRef(context.onTourOpenChange);
+    onTourOpenChangeRef.current = context.onTourOpenChange;
+    useEffect(() => {
+      onTourOpenChangeRef.current?.(open);
+    }, [open]);
+    useEffect(() => {
+      return () => {
+        onTourOpenChangeRef.current?.(false);
+      };
     }, []);
 
     const goTo = useCallback((nextIndex: number) => {
@@ -1114,6 +1127,15 @@ export function createRouterSetupTour(
                         )}
                       </b>
                       <span>{step?.title ?? ""}</span>
+                      {context.sampleDataActive ? (
+                        <span
+                          data-hubble-tag=""
+                          data-tone="simulated"
+                          data-hubble-tip="Read-only sample data shown while touring an unconfigured view. Nothing is saved or sent to any router."
+                        >
+                          Sample data
+                        </span>
+                      ) : null}
                       <span className="router-tour-count">
                         {index + 1} of {guide.stops.length}
                       </span>

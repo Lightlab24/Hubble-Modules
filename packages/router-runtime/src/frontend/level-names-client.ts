@@ -187,17 +187,65 @@ export class LevelNamesStore {
 /** The page's level names: one router per page. */
 export const levelNames = new LevelNamesStore();
 
+let tourSampleLevelNames: ReadonlyMap<
+  number,
+  Pick<LevelNameEntry, "name" | "short">
+> | null = null;
+let tourSampleVersion = 0;
+const tourSampleListeners = new Set<() => void>();
+
+/**
+ * Transient read-only level names shown during the Setup tour when the workspace has no custom
+ * level names saved yet. Never persisted and never reported as saved level names.
+ */
+export function setTourSampleLevelNames(
+  names: ReadonlyMap<number, Pick<LevelNameEntry, "name" | "short">> | null,
+): void {
+  if (tourSampleLevelNames === names) return;
+  tourSampleLevelNames = names;
+  tourSampleVersion += 1;
+  for (const listener of tourSampleListeners) listener();
+}
+
+/** Active tour sample level names map, or null when the tour is not supplying sample level names. */
+export function getTourSampleLevelNames(): ReadonlyMap<
+  number,
+  Pick<LevelNameEntry, "name" | "short">
+> | null {
+  return tourSampleLevelNames;
+}
+
+function subscribeTourSampleLevels(listener: () => void): () => void {
+  tourSampleListeners.add(listener);
+  return () => tourSampleListeners.delete(listener);
+}
+
+function tourSampleSnapshot(): number {
+  return tourSampleVersion;
+}
+
 /**
  * How a level reads on this page, for column headings, the Levels panel and salvos: its name, or
  * `form: "short"` for where room is short. Until a level is named it reads `Level 3` and `L3`.
  * Draw with `useLevelNames()` so the heading follows a rename.
  */
 export function levelName(level: number, form: LevelNameForm = "name"): string {
+  const real = levelNames.view().names.get(level);
+  if (real !== undefined) return levelLabel(real, level, form);
+  if (levelNames.view().names.size === 0 && tourSampleLevelNames !== null) {
+    const sample = tourSampleLevelNames.get(level);
+    if (sample !== undefined) return levelLabel(sample, level, form);
+  }
   return levelNames.label(level, form);
 }
 
-/** Re-renders when any level is named. */
+/** Re-renders when any level is named or when tour sample level names toggle. */
 export function useLevelNames(store: LevelNamesStore = levelNames): LevelNamesView {
+  useSyncExternalStore(
+    subscribeTourSampleLevels,
+    tourSampleSnapshot,
+    tourSampleSnapshot,
+  );
   return useSyncExternalStore(store.subscribe, store.view, store.view);
 }
 

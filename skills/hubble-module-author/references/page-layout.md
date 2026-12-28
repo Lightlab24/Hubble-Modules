@@ -182,6 +182,36 @@ bottom, in the same place on every stop. Each stop rings one part of the page an
 what it is for and what to do there. Next works without doing it, and the page stays
 usable under the tour. Keep to a few stops, in the order a person sets the module up.
 
+### Standing rule: show mock data during the Setup tour
+
+Every in-module **Setup tour** MUST display realistic, read-only mock/sample data across
+every view and panel it visits whenever the user's live data is empty, disconnected, or
+unconfigured. A person taking the Setup tour has typically not connected hardware or
+configured groups, salvos, cameras, or controllers yet; showing empty placeholders
+(`No salvo yet`, `No controllers yet`, `No cameras yet`, blank `-` tables, or offline
+empty screens) breaks the walkthrough and leaves the spotlight with nothing concrete to
+show.
+
+Follow these requirements whenever tour sample data is active:
+
+- **Populate every visited surface when empty.** Supply realistic, domain-authentic sample
+  entries (for example broadcast router sources/destinations, live-looking routes plus a
+  staged pick, sample routing groups, populated salvos, sample names/levels, or sample
+  controllers and cameras) on any tab, list, or sheet where live state is missing or
+  empty. Keep the user's real data wherever it is already populated.
+- **Strictly read-only and non-destructive.** Tour sample data belongs to transient UI
+  view state only. It must never write to workspace documents, settings, or undo history,
+  and must never send commands to any physical or simulated device.
+- **Label it clearly as sample data.** Show a clear, quiet indicator (such as Hubble's
+  `data-hubble-tag` with `data-tone="simulated"` reading `Sample data` in the header
+  and/or tour card) so operators never mistake tour previews for live on-air state.
+- **Restore real state cleanly on exit.** Closing the tour (`Exit tour`, `Done`, `Escape`,
+  or toggling the header button) must immediately discard all tour sample state and
+  restore the real underlying workspace and device view with zero side effects.
+- **Keep live checkmarks truthful.** Setup step completion checkmarks, milestone badges,
+  and live status counts must always read **real** workspace and connection facts. Tour
+  mock data must never fake-complete a setup step.
+
 ## Check it
 
 - Narrow the window to 700 px. Nothing is cut off, and the toolbar wraps by group.

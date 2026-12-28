@@ -5,6 +5,7 @@ import { cyanviewCameraModels } from './camera-models.js';
 import { PresentationLedger } from './presentation-ledger.js';
 import { lensConnectionShown, lensConnectionTarget, lensConnectionValue, portLabel } from './lens-connection.js';
 import { nextSetupGuideProgress, parseSetupGuideProgress, setupGuideStartsItself, setupGuideSteps } from './setup-guide-model.js';
+import { buildTourSampleShow, needsTourSampleShow, TOUR_SAMPLE_NOTICE, TOUR_SAMPLE_ONLINE_IDS } from './tour-sample-plan.js';
 import { addressPatternProblem, deviceKinds, deviceNumber, fillAddress, fillName, firstNumberIn, highestNumber, initialDefaults, numberFromName, validateDefaults } from './defaults-model.js';
 import { mergeShows, samePlans } from './plan/merge.js';
 import { emptyShow } from './plan/types.js';
@@ -28,6 +29,7 @@ prepareSpreadsheetRuntime();
   const moduleBridge=globalThis.cyanviewModuleBridge;
   if(moduleBridge)root.hidden=true;
   let persistence='saved',saveSequence=0,capturingUiState=false;
+  let tourSampleActive=false,tourRealShow=null,tourRealDeviceOnline=null;
   const $=role=>root.querySelector('[data-role="'+role+'"]');
   const action=name=>root.querySelector('[data-action="'+name+'"]');
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -139,14 +141,15 @@ prepareSpreadsheetRuntime();
     const nl=pendingLans().length,nc=pendingCameras().length,inFlight=[...lans,...cameras].filter(i=>i.jobs>0).length;
     setTabCount(root.querySelector('#hc-tab-devices'),devices.length);
     // What the header's status says: how many of the controllers answer. The dot is green only when every one does;
-    // none at all is off, not healthy.
-    const online=devices.filter(d=>d.online).length,live=$('live-summary');
-    setText(live,devices.length?online+' of '+devices.length+' online':'No controllers');
-    setAttr(live,'data-tone',!devices.length?'off':online===devices.length?'healthy':'attention');
+    // none at all is off, not healthy. During tour sample mode, keep the header status truthful to real controllers.
+    const realControllers=tourSampleActive&&tourRealShow?planDeviceRows(tourRealShow):devices;
+    const online=tourSampleActive&&tourRealShow?realControllers.filter(d=>tourRealDeviceOnline?.get(d.id)).length:devices.filter(d=>d.online).length,live=$('live-summary');
+    setText(live,realControllers.length?online+' of '+realControllers.length+' online':'No controllers');
+    setAttr(live,'data-tone',!realControllers.length?'off':online===realControllers.length?'healthy':'attention');
     // The installed module's look (owner decision 15): grey words, and a still dot in the tone's colour. Hubble's status
     // colours attention's words amber; its dot is still when healthy, breathing only while busy (decision 31).
     setAttr(live,'data-hubble-own',"The controllers' count keeps the installed module's look (owner decision 15): grey words, and a still dot in the state's colour");
-    setText($('saved-label'),(moduleBridge?.preview||!moduleBridge?'Sample data · ':persistence==='saving'?'Saving… · ':persistence==='failed'?'Changes not saved · ':persistence==='draft'?'Unsaved edits · ':moduleBridge.simulated?'Simulated · ':'Workspace saved · ')+ui.sendMode);
+    setText($('saved-label'),(tourSampleActive||moduleBridge?.preview||!moduleBridge?'Sample data · ':persistence==='saving'?'Saving… · ':persistence==='failed'?'Changes not saved · ':persistence==='draft'?'Unsaved edits · ':moduleBridge.simulated?'Simulated · ':'Workspace saved · ')+ui.sendMode);
     setAttr($('saved-label'),'data-tone',persistence==='failed'?'failure':null);
     action('add-lan').disabled=!devices.length;
     sendModeControl?.refresh();
@@ -522,6 +525,7 @@ prepareSpreadsheetRuntime();
   function toastWithUndo(text) { const entry = undoList.at(-1); dropUndoToast(); undoToast = hubbleToast({ title: text, undo: () => { if (undoList.at(-1) === entry) undoPlan(); } }); }
   /** Takes a changed plan. `cameras` are the ids whose settings an Auto send takes. */
   function commitPlan(next, label, changed = []) {
+    if (tourSampleActive) return false;
     if (samePlans(next, show)) return false;
     dropUndoToast(); clearSentNote();
     undoList = [...undoList, { label, before: show, after: next }].slice(-undoLimit);
@@ -543,6 +547,7 @@ prepareSpreadsheetRuntime();
   function redoPlan() { const entry = redoList.pop(); if (!entry) return false; undoList.push(entry); putBack(entry, entry.layout ? 'before' : entry.before, entry.after); return true; }
   /** One edit of the plan. `work` is one of the plan's own edits, which refuse what can't be and say why. */
   function editPlan(label, work, { undo = false, quiet = false } = {}) {
+    if (tourSampleActive) { if (!quiet) toast(TOUR_SAMPLE_NOTICE); return TOUR_SAMPLE_NOTICE; }
     keepRows();
     let next;
     try { next = work(show); }
@@ -572,7 +577,7 @@ prepareSpreadsheetRuntime();
   }
   /** What was changed on the rows, as one edit. */
   function keepRows() {
-    if (!planLoaded) return;
+    if (!planLoaded || tourSampleActive) return;
     const result = keptRows(show, cameras, row => ({ type: row.sourceType || (show.controllers.some(item => item.kind === 'RIO') ? '' : ''), master: show.master.autoAdd }));
     for (const { id, value, why } of result.refused) refuseCameraCell(id, 'number', value, why);
     const settings = savedPlanParts();
@@ -668,6 +673,7 @@ prepareSpreadsheetRuntime();
   let showLoad = null;
   const projectMoved = new Error('Another project is being opened');
   function persistPlan(uiState) {
+    if (tourSampleActive) return Promise.resolve();
     const place = splitUiState(uiState).view, placeText = JSON.stringify(place), moved = placeText !== rememberedPlace;
     rememberedPlace = placeText; savePageView(place);
     const sequence = ++saveSequence;
@@ -716,6 +722,15 @@ prepareSpreadsheetRuntime();
   }
   /** The saved plan `to`, with what this window changed since it held `from`. */
   function adoptSavedPlan(from, to) {
+    if (tourSampleActive) {
+      tourRealShow = to;
+      if (!needsTourSampleShow(tourRealShow)) {
+        tourSampleActive = false; tourRealShow = null; tourRealDeviceOnline = null;
+        show = to;
+        drawRows(); renderPlan(); syncSummary();
+      }
+      return;
+    }
     keepRows();
     const held = snapshotPlan(show.uiState), merged = from ? mergeShows(from, { ...held, uiState: from.uiState }, to).plan : to;
     const lists = ['defaults', 'cameraLogins', 'panelPresets', 'savedDevices'].some(field => !samePlans(merged[field], held[field])), looks = !!to.uiState && !samePlans(from?.uiState, to.uiState);
@@ -735,8 +750,17 @@ prepareSpreadsheetRuntime();
   });
   /** A plan read whole: as the page opens, or when another project takes its place. */
   function takePlan(plan, place, opening = false) {
-    show = plan ?? emptyShow(); showLoad = moduleBridge?.projectLoad ?? null; undoList = []; redoList = []; planLoaded = true; heardOnline.clear(); heardCameras.clear(); observedHeard = false;
-    restoreSavedLists(show); drawRows(); openControllers.clear(); if (devices[0]) openControllers.add(devices[0].id);
+    const real = plan ?? emptyShow();
+    if (tourSampleActive) {
+      tourRealShow = real;
+      if (!needsTourSampleShow(real)) {
+        tourSampleActive = false; tourRealShow = null; tourRealDeviceOnline = null;
+      }
+    }
+    show = tourSampleActive ? buildTourSampleShow(real) : real; showLoad = moduleBridge?.projectLoad ?? null; undoList = []; redoList = []; planLoaded = true; heardOnline.clear(); heardCameras.clear(); observedHeard = false;
+    restoreSavedLists(show); drawRows();
+    if (tourSampleActive) for (const d of devices) if (TOUR_SAMPLE_ONLINE_IDS.includes(d.id)) d.online = true;
+    openControllers.clear(); if (devices[0]) openControllers.add(devices[0].id);
     syncConnections(); syncFilter(); renderLans(); renderCameras();
     const saved = withPageView(show.uiState, place, opening);
     if (saved) restore(saved);
@@ -763,7 +787,13 @@ prepareSpreadsheetRuntime();
   function syncConnections() {
     if (!moduleBridge || moduleBridge.preview) return;
     let turned = false, painted = false;
-    for (const d of devices) { const was = d.online; d.online = controllerConnection(d); d.lastSeen = liveObservations[d.id]?.lastSeen || d.lastSeen; if (d.online !== was) turned = true; }
+    for (const d of devices) {
+      if (tourSampleActive && TOUR_SAMPLE_ONLINE_IDS.includes(d.id)) {
+        if (d.online !== true) { d.online = true; turned = true; }
+        continue;
+      }
+      const was = d.online; d.online = controllerConnection(d); d.lastSeen = liveObservations[d.id]?.lastSeen || d.lastSeen; if (d.online !== was) turned = true;
+    }
     const rows = new Map();
     for (const camera of cameras) { camera.online = cameraConnection(camera, device(camera.device)); rows.set(camera.id, camera); }
     root.querySelectorAll('td[data-column="control"]').forEach(cell => { const camera = rows.get(cell.dataset.camera); if (!camera) return; const markup = cameraStateCell(camera); if (paintedMarkup(cell) !== markup) { cell.innerHTML = markup; cell.paintedMarkup = markup; painted = true; } });
@@ -3264,6 +3294,7 @@ prepareSpreadsheetRuntime();
   /** Which of the cameras a send would interrupt are recording. */
   const recordingCameras = ids => ids.filter(id => cameraControlState.cameras?.[id]?.recording === 'recording').map(planCamera).filter(Boolean);
   async function startSend(what) {
+    if (tourSampleActive) { toast(TOUR_SAMPLE_NOTICE); return; }
     keepRows();
     if (what === 'all') { for (const kind of extraPendingKinds) void kind.sendAll(); if (!pendingGroups.length) return; }
     const scope = what === 'all' ? undefined : scopeOf(show, what.cameras, what.settings, what.controllers), touched = interrupts(show, scope), recording = recordingCameras(touched);
@@ -3279,7 +3310,7 @@ prepareSpreadsheetRuntime();
   // Auto send takes a camera's settings as they are typed. Type, controller, Master and clear changes wait for Send all.
   const autoSending = new Set(); let autoSendTimer = null;
   function autoSend(ids) {
-    if (ui.sendMode !== 'Auto send' || !moduleBridge || moduleBridge.preview) return;
+    if (tourSampleActive || ui.sendMode !== 'Auto send' || !moduleBridge || moduleBridge.preview) return;
     for (const id of ids) { const camera = planCamera(id); if (camera?.confirmed && !cameraRowInvalid(cameras.find(row => row.id === id))) autoSending.add(id); }
     if (!autoSending.size) return;
     clearTimeout(autoSendTimer);
@@ -5700,8 +5731,64 @@ prepareSpreadsheetRuntime();
   simulatedPill.hidden = true;
   $('live-summary').parentElement.before(simulatedPill);
 
+  // Sample data shown during the Setup tour on an unconfigured workspace says so clearly in the header.
+  const tourSamplePill = document.createElement('span');
+  tourSamplePill.className = 'cv-tour-sample-pill';
+  tourSamplePill.setAttribute('data-hubble-tag', '');
+  tourSamplePill.setAttribute('data-tone', 'simulated');
+  tourSamplePill.setAttribute('data-hubble-tip', TOUR_SAMPLE_NOTICE);
+  tourSamplePill.textContent = 'Sample data';
+  tourSamplePill.hidden = true;
+  $('live-summary').parentElement.before(tourSamplePill);
+
+  function enterTourSampleIfNeeded() {
+    if (tourSampleActive || !planLoaded || !needsTourSampleShow(show)) return;
+    tourRealShow = show;
+    tourRealDeviceOnline = new Map(devices.map(d => [d.id, d.online]));
+    tourSampleActive = true;
+    show = buildTourSampleShow(tourRealShow);
+    drawRows();
+    for (const d of devices) if (TOUR_SAMPLE_ONLINE_IDS.includes(d.id)) d.online = true;
+    tourSamplePill.hidden = false;
+    renderPlan();
+    paintPendingSends();
+    syncSummary();
+  }
+  function leaveTourSample() {
+    if (!tourSampleActive) return;
+    const restoredOnline = tourRealDeviceOnline;
+    show = tourRealShow ?? emptyShow();
+    tourSampleActive = false;
+    tourRealShow = null;
+    tourRealDeviceOnline = null;
+    tourSamplePill.hidden = true;
+    drawRows();
+    if (restoredOnline) for (const d of devices) if (restoredOnline.has(d.id)) d.online = restoredOnline.get(d.id);
+    renderPlan();
+    paintPendingSends();
+    syncSummary();
+  }
+
   const setupGuideNamed = d => { const name = String(d.name ?? '').trim(); return !!name && name.toLowerCase() !== String(d.serial ?? '').trim().toLowerCase(); };
   function setupGuideFacts() {
+    if (tourSampleActive && tourRealShow) {
+      const realDevices = planDeviceRows(tourRealShow);
+      const realCameras = cameraRows(tourRealShow);
+      const realPending = changeGroups(tourRealShow, planLive).reduce((sum, group) => sum + group.lines.length, 0);
+      return {
+        loaded: setupGuideLoaded,
+        controllers: realDevices.length,
+        online: realDevices.filter(d => tourRealDeviceOnline?.get(d.id)).length,
+        unnamed: realDevices.filter(d => !setupGuideNamed(d)).length,
+        cameras: realCameras.length,
+        pending: realPending,
+        ready: realPending,
+        remiCopies: 0,
+        keys: setupGuideKeys,
+        pressed: setupGuidePressed,
+        simulated: !!moduleBridge?.simulated,
+      };
+    }
     const counts = pendingSendCounts();
     return {
       loaded: setupGuideLoaded,
@@ -5846,7 +5933,7 @@ prepareSpreadsheetRuntime();
     '<g class="cv-tour-lead" data-hubble-own="The tour’s arrow from its card to the part a stop is about"><path marker-end="url(#cv-tour-tip)"/></g></svg><div class="cv-tour-tag" aria-hidden="true" data-hubble-own="The tour’s label beside the ringed part, in the ring’s colour"></div>' +
     '<section class="cv-tour-panel" data-hubble-own="The setup tour’s card, which points at the page and leaves it usable: the kit has no tour card" aria-labelledby="cv-tour-title" aria-describedby="cv-tour-what">' +
     '<progress class="cv-tour-progress" data-hubble-progress aria-label="Setup tour progress" max="1" value="0"></progress>' +
-    '<div class="cv-tour-step"><b class="cv-tour-marker"></b><span class="cv-tour-step-title"></span><span class="cv-tour-count"></span></div>' +
+    '<div class="cv-tour-step"><b class="cv-tour-marker"></b><span class="cv-tour-step-title"></span><span class="cv-tour-sample-badge" data-hubble-tag data-tone="simulated" hidden>Sample data</span><span class="cv-tour-count"></span></div>' +
     '<h3 id="cv-tour-title"></h3><p id="cv-tour-what" class="cv-tour-what"></p><dl class="cv-tour-defs"></dl><p class="cv-tour-status"></p>' +
     '<footer><p class="cv-tour-todo"><strong>What to do:</strong> <span></span></p><span class="cv-tour-buttons"><button data-hubble-button="quiet" data-hubble-key="exit" type="button" class="cv-tour-exit" data-tour="exit">Exit tour</button>' +
     '<button data-hubble-button="quiet" data-hubble-key="back" type="button" class="cv-tour-back" data-tour="back">Back</button><button data-hubble-button="main" data-hubble-key="next" type="button" class="cv-tour-next" data-tour="next">Next</button></span></footer>' +
@@ -5956,6 +6043,7 @@ prepareSpreadsheetRuntime();
     tourPart('.cv-tour-marker').innerHTML = done ? setupTourSvg.check : String(index + 1);
     tourPart('.cv-tour-marker').setAttribute('aria-label', done ? 'Done' : 'Step ' + (index + 1));
     tourPart('.cv-tour-step-title').textContent = steps[index]?.title ?? '';
+    tourPart('.cv-tour-sample-badge').hidden = !tourSampleActive;
     tourPart('.cv-tour-count').textContent = (setupTourAt + 1) + ' of ' + setupTourStops.length;
     tourPart('#cv-tour-title').textContent = stop.title;
     tourPart('.cv-tour-what').textContent = typeof stop.what === 'function' ? stop.what(facts) : stop.what;
@@ -6012,6 +6100,7 @@ prepareSpreadsheetRuntime();
     tourLead.style.cssText = place.nudge;
   }
   function showTourStop(at) {
+    enterTourSampleIfNeeded();
     setupTourAt = Math.max(0, Math.min(setupTourStops.length - 1, at));
     const stop = setupTourStops[setupTourAt];
     // The tour opens a stop's tab itself, as a click on the tab would. REMI Matrix shown by controller is the same tab.
@@ -6042,6 +6131,7 @@ prepareSpreadsheetRuntime();
     setupTourPlaced = '';
     for (const [scroller, at] of setupTourScrolled) { scroller.scrollLeft = at.left; scroller.scrollTop = at.top; }
     setupTourScrolled.clear();
+    leaveTourSample();
     if (hadFocus) setupTourToggle.focus();
   }
   tourPanel.addEventListener('click', event => {
@@ -6066,6 +6156,7 @@ prepareSpreadsheetRuntime();
     const startsItself = setupGuideStartsItself(setupGuideProgress, facts);
     if (next !== setupGuideProgress) { setupGuideProgress = next; saveSetupGuide(next); }
     simulatedPill.hidden = !facts.simulated;
+    tourSamplePill.hidden = !tourSampleActive;
     if (!setupTour.hidden) paintTourPanel(facts);
     if (startsItself && setupTour.hidden) showTourStop(0);
   }

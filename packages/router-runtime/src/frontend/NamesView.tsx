@@ -31,11 +31,20 @@ import {
   type NamesView,
 } from "./names-client.js";
 import {
+  getTourSampleLevelNames,
   levelKey,
   useLevelNames,
   type LevelNamesStore,
   type LevelNamesView,
 } from "./level-names-client.js";
+import type { ConnectionView } from "./connection-view.js";
+import {
+  connectionHasLevels,
+  createTourSampleLevelNames,
+  createTourSampleNamesView,
+  needsTourSampleNames,
+  sampleLevelCountForConnection,
+} from "./tour-mock-data.js";
 
 const OVERSCAN_ROWS = 8;
 
@@ -97,10 +106,13 @@ const LEVEL_COLUMNS: readonly NameColumn[] = [
  * own: it is saved in the workspace as it is typed.
  */
 export function NamesWorkspace({
+  connection,
   names,
   onFailure,
   searchField,
+  tourActive = false,
 }: {
+  readonly connection?: ConnectionView | undefined;
   readonly names: NamesModel;
   readonly onFailure: ((message: string) => void) | undefined;
   /** The Router page's own search box, so both tabs search alike. */
@@ -111,9 +123,11 @@ export function NamesWorkspace({
     readonly value: string;
     readonly onChange: (value: string) => void;
   }) => React.JSX.Element;
+  /** True while the in-module Setup tour is active; displays read-only sample names when empty. */
+  readonly tourActive?: boolean | undefined;
 }): React.JSX.Element {
-  const view = useNames(names);
-  const levels = useLevelNames(names.levels);
+  const realView = useNames(names);
+  const realLevels = useLevelNames(names.levels);
   useEffect(() => {
     void names.load();
     void names.levels.load();
@@ -121,6 +135,45 @@ export function NamesWorkspace({
   // A gesture Hubble's sheet did not take (a paste, a fill, a selection). Nothing failed, so it
   // is said on the last line until the next edit, never in a toast.
   const [sheetRefusal, setSheetRefusal] = useState<string | null>(null);
+
+  const usingSampleNames = tourActive && needsTourSampleNames(realView);
+  const view = useMemo(
+    () =>
+      usingSampleNames
+        ? createTourSampleNamesView(
+            connection ??
+              ({
+                type: "ross-ultrix-ogp",
+                name: realView.router || "Ross Ultrix",
+              } as ConnectionView),
+          )
+        : realView,
+    [connection, realView, usingSampleNames],
+  );
+
+  const sampleLevelsActive =
+    tourActive &&
+    realLevels.names.size === 0 &&
+    (realLevels.count > 1 ||
+      (connection !== undefined && connectionHasLevels(connection)));
+  const levels = useMemo<LevelNamesView>(() => {
+    if (!sampleLevelsActive) return realLevels;
+    const count =
+      realLevels.count > 1
+        ? realLevels.count
+        : connection !== undefined
+          ? sampleLevelCountForConnection(connection)
+          : 16;
+    const sampleMap =
+      getTourSampleLevelNames() ?? createTourSampleLevelNames(count);
+    return {
+      loaded: true,
+      count,
+      names: sampleMap,
+      saving: new Set(),
+      refused: new Map(),
+    };
+  }, [connection, realLevels, sampleLevelsActive]);
 
   if (!view.loaded)
     return view.failure === null ? (
@@ -151,11 +204,12 @@ export function NamesWorkspace({
       </div>
     );
 
-  const editable = view.blocked === null && !view.sending;
+  const editable = !usingSampleNames && view.blocked === null && !view.sending;
   const columns = routerColumns(view.layout, editable);
   const count = view.changedCount;
   const showLevels = levels.count > 1;
   const stage = (edits: readonly NameEdit[]) => {
+    if (usingSampleNames) return;
     setSheetRefusal(null);
     names.stage(edits);
   };
@@ -180,6 +234,7 @@ export function NamesWorkspace({
       {showLevels ? (
         <LevelsPane
           levels={levels}
+          readOnlySample={sampleLevelsActive}
           store={names.levels}
           onFailure={onFailure}
           onRefusal={setSheetRefusal}
@@ -437,14 +492,23 @@ function LevelsPane({
   levels,
   onFailure,
   onRefusal,
+  readOnlySample = false,
   store,
 }: {
   readonly levels: LevelNamesView;
-  readonly store: LevelNamesStore;
   readonly onFailure: ((message: string) => void) | undefined;
   readonly onRefusal: (reason: string | null) => void;
+  readonly readOnlySample?: boolean;
+  readonly store: LevelNamesStore;
 }): React.JSX.Element {
   const refusedCount = levels.refused.size;
+  const levelColumns = useMemo(
+    () =>
+      readOnlySample
+        ? LEVEL_COLUMNS.map((column) => ({ ...column, editable: false }))
+        : LEVEL_COLUMNS,
+    [readOnlySample],
+  );
   const rows = useMemo(
     () =>
       Array.from({ length: levels.count }, (_, index): SheetRow => {
@@ -457,17 +521,19 @@ function LevelsPane({
           if (refused !== undefined)
             return {
               value: refused.value,
-              readOnly: false,
+              readOnly: readOnlySample,
               invalid: refused.reason,
               phase: "refused",
               tip: `${refused.reason}. Saved: ${value === "" ? "no name" : value}`,
             };
           return {
             value,
-            readOnly: false,
+            readOnly: readOnlySample,
             ...(value === ""
               ? { tip: `Reads ${levelLabel(entry, level, form)} until it is named` }
-              : {}),
+              : readOnlySample
+                ? { tip: "Sample data shown during Setup tour" }
+                : {}),
           };
         };
         return {
@@ -476,7 +542,7 @@ function LevelsPane({
           cells: { name: cell("name"), short: cell("short") },
         };
       }),
-    [levels],
+    [levels, readOnlySample],
   );
   return (
     <NamesPaneFrame
@@ -493,9 +559,11 @@ function LevelsPane({
             data-tone={refusedCount > 0 ? "attention" : undefined}
             role={refusedCount > 0 ? "status" : undefined}
           >
-            {refusedCount > 0
-              ? `${String(refusedCount)} ${refusedCount === 1 ? "name" : "names"} can't be saved · the rest are saved in this workspace`
-              : "Saved in this workspace"}
+            {readOnlySample
+              ? "Sample data · saved in this workspace"
+              : refusedCount > 0
+                ? `${String(refusedCount)} ${refusedCount === 1 ? "name" : "names"} can't be saved · the rest are saved in this workspace`
+                : "Saved in this workspace"}
           </span>
         </footer>
       }
@@ -503,11 +571,12 @@ function LevelsPane({
         <NamesSheet
           name="names-levels"
           title="Level names"
-          columns={LEVEL_COLUMNS}
+          columns={levelColumns}
           rows={rows}
           search=""
           busy={false}
           onEdit={(edits) => {
+            if (readOnlySample) return;
             onRefusal(null);
             store.edit(
               edits.map(({ rowId, columnId, value }) => ({
