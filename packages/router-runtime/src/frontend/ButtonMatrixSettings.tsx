@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { createModuleFrontendClient } from "@hubble/module-sdk/frontend";
 import type { PageBridge } from "./page-client.js";
 import {
@@ -10,6 +10,8 @@ import {
 } from "./button-matrix-settings.js";
 import { SettingSwitch } from "./SettingSwitch.js";
 import { failureReason, sentence, showUndo } from "./failure-toast.js";
+import { RouterTourActiveContext } from "./RouterView.js";
+import { TOUR_SAMPLE_NOTICE, createTourSampleGroups } from "./tour-mock-data.js";
 import { uuid } from "./uuid.js";
 
 type ModuleFrontendClient = ReturnType<typeof createModuleFrontendClient>;
@@ -30,6 +32,7 @@ export function ButtonMatrixSettings({
   /** Changes when the Router page learns that routing contexts changed. */
   readonly revision?: string;
 }) {
+  const tourActive = useContext(RouterTourActiveContext);
   const [rows, setRows] = useState<readonly ButtonMatrixSettingsRow[] | null>(
     null,
   );
@@ -74,17 +77,38 @@ export function ButtonMatrixSettings({
     reload.current();
   }, [revision]);
 
-  if (rows === null)
-    return (
-      <p className="button-matrix-note">Loading Button Matrix settings…</p>
-    );
-  if (rows.length === 0)
+  if (rows === null || rows.length === 0) {
+    if (tourActive) {
+      const sampleRow: ButtonMatrixSettingsRow = {
+        contextId: "tour-sample-context",
+        name: "Router",
+        automaticTake: true,
+        groups: [],
+      };
+      return (
+        <div className="button-matrix-settings">
+          <KeyTextSetting bridge={bridge} failed={failed} revision={revision} />
+          <ContextSettings
+            row={sampleRow}
+            named={false}
+            model={model}
+            tourActive
+            sampleContext
+          />
+        </div>
+      );
+    }
+    if (rows === null)
+      return (
+        <p className="button-matrix-note">Loading Button Matrix settings…</p>
+      );
     return (
       <p className="button-matrix-note">
         Add a routing module connection to set its Button Matrix Automatic Take
         and groups.
       </p>
     );
+  }
   return (
     <div className="button-matrix-settings">
       <KeyTextSetting bridge={bridge} failed={failed} revision={revision} />
@@ -94,6 +118,7 @@ export function ButtonMatrixSettings({
           row={row}
           named={rows.length > 1}
           model={model}
+          tourActive={tourActive}
         />
       ))}
     </div>
@@ -179,11 +204,19 @@ function ContextSettings({
   row,
   named,
   model,
+  tourActive = false,
+  sampleContext = false,
 }: {
   readonly row: ButtonMatrixSettingsRow;
   readonly named: boolean;
   readonly model: React.RefObject<ButtonMatrixSettingsModel | null>;
+  readonly tourActive?: boolean;
+  readonly sampleContext?: boolean;
 }) {
+  const showingSampleGroups = tourActive && row.groups.length === 0;
+  const displayedGroups = showingSampleGroups
+    ? createTourSampleGroups()
+    : row.groups;
   const prefix = named ? `${row.name}: ` : "";
   // Deleting a group removes the button that was pressed. Focus goes to the group that took
   // its place, or the last one, or Add group: never nowhere.
@@ -212,7 +245,7 @@ function ContextSettings({
       {named && <h3>{row.name}</h3>}
       {/* The keys' own Automatic Take, saved with the groups: not the Router page's. Each group
           has its own, in its row; with no groups the keys have this one. */}
-      {row.groups.length === 0 && (
+      {row.groups.length === 0 && !showingSampleGroups && (
         <div className="button-matrix-setting">
           <SettingSwitch
             label={`${prefix}Automatic Take on keys`}
@@ -237,16 +270,26 @@ function ContextSettings({
               they wait for its Take key. Saves immediately.
             </span>
           </div>
-          <span data-hubble-tag>
-            {String(row.groups.length)} of {String(MAX_ROUTING_GROUPS)}
-          </span>
+          {showingSampleGroups ? (
+            <span
+              data-hubble-tag=""
+              data-tone="simulated"
+              data-hubble-tip={TOUR_SAMPLE_NOTICE}
+            >
+              Sample data
+            </span>
+          ) : (
+            <span data-hubble-tag>
+              {String(row.groups.length)} of {String(MAX_ROUTING_GROUPS)}
+            </span>
+          )}
         </div>
-        {row.groups.length === 0 && (
+        {displayedGroups.length === 0 && (
           <p className="button-matrix-note">No Button Matrix groups yet</p>
         )}
-        {row.groups.length > 0 && (
+        {displayedGroups.length > 0 && (
           <ol aria-label={`${prefix}Routing groups`}>
-            {row.groups.map((group, position) => (
+            {displayedGroups.map((group, position) => (
               <GroupName
                 key={group.id}
                 id={`${row.contextId}:${group.id}`}
@@ -254,13 +297,15 @@ function ContextSettings({
                 label={`${prefix}Name of group ${String(position + 1)}`}
                 name={group.name}
                 automaticTake={group.automaticTake}
+                readOnlySample={showingSampleGroups}
                 problem={(typed) =>
                   groupNameProblem(
                     typed,
-                    row.groups.filter(({ id }) => id !== group.id),
+                    displayedGroups.filter(({ id }) => id !== group.id),
                   )
                 }
                 setAutomaticTake={(enabled) => {
+                  if (showingSampleGroups) return;
                   model.current?.setGroupAutomaticTake(
                     row.contextId,
                     group.id,
@@ -268,10 +313,13 @@ function ContextSettings({
                   );
                 }}
                 rename={(name) =>
-                  model.current?.renameGroup(row.contextId, group.id, name) ??
-                  Promise.reject(new Error("Routing settings unavailable"))
+                  showingSampleGroups
+                    ? Promise.resolve()
+                    : (model.current?.renameGroup(row.contextId, group.id, name) ??
+                      Promise.reject(new Error("Routing settings unavailable")))
                 }
                 remove={() => {
+                  if (showingSampleGroups) return;
                   // Gone at once, with Undo: the group comes back with the same identity, in
                   // the same place, so keys that select into it work again.
                   const index = row.groups.findIndex(
@@ -293,13 +341,15 @@ function ContextSettings({
           data-hubble-button="other"
           data-hubble-key={`add-group:${row.contextId}`}
           data-hubble-tip={
-            row.groups.length >= MAX_ROUTING_GROUPS
-              ? `${String(MAX_ROUTING_GROUPS)} groups is the most there can be`
-              : undefined
+            sampleContext
+              ? TOUR_SAMPLE_NOTICE
+              : row.groups.length >= MAX_ROUTING_GROUPS
+                ? `${String(MAX_ROUTING_GROUPS)} groups is the most there can be`
+                : undefined
           }
-          disabled={row.groups.length >= MAX_ROUTING_GROUPS}
+          disabled={sampleContext || row.groups.length >= MAX_ROUTING_GROUPS}
           onClick={() => {
-            model.current?.addGroup(row.contextId);
+            if (!sampleContext) model.current?.addGroup(row.contextId);
           }}
         >
           Add group
@@ -314,6 +364,7 @@ function GroupName({
   label,
   name,
   automaticTake,
+  readOnlySample = false,
   problem,
   setAutomaticTake,
   rename,
@@ -326,6 +377,8 @@ function GroupName({
   readonly name: string;
   /** The group's own Automatic Take, shown at once and saved behind. */
   readonly automaticTake: boolean;
+  /** True when rendering a read-only Setup tour sample group. */
+  readonly readOnlySample?: boolean;
   /** What is wrong with a typed name, or null. */
   readonly problem: (name: string) => string | null;
   readonly setAutomaticTake: (enabled: boolean) => void;
@@ -356,6 +409,8 @@ function GroupName({
             aria-label={label}
             aria-invalid={refusal === null ? undefined : "true"}
             aria-describedby={refusal === null ? undefined : errorId}
+            readOnly={readOnlySample}
+            data-hubble-tip={readOnlySample ? TOUR_SAMPLE_NOTICE : undefined}
             value={draft}
             onFocus={() => {
               active.current = true;
@@ -407,6 +462,8 @@ function GroupName({
         <SettingSwitch
           label="Automatic Take"
           checked={automaticTake}
+          disabled={readOnlySample}
+          disabledReason={TOUR_SAMPLE_NOTICE}
           onChange={setAutomaticTake}
         />
         <button
@@ -414,6 +471,8 @@ function GroupName({
           data-hubble-button="danger"
           data-hubble-key={`group-delete:${id}`}
           aria-label={`Delete group ${name}`}
+          disabled={readOnlySample}
+          data-hubble-tip={readOnlySample ? TOUR_SAMPLE_NOTICE : undefined}
           onClick={remove}
         >
           Delete group

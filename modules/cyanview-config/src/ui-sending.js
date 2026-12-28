@@ -47,6 +47,7 @@
   /** Which of the cameras a send would interrupt are recording. */
   const recordingCameras = ids => ids.filter(id => cameraControlState.cameras?.[id]?.recording === 'recording').map(planCamera).filter(Boolean);
   async function startSend(what) {
+    if (tourSampleActive) { toast(TOUR_SAMPLE_NOTICE); return; }
     keepRows();
     if (what === 'all') { for (const kind of extraPendingKinds) void kind.sendAll(); if (!pendingGroups.length) return; }
     const scope = what === 'all' ? undefined : scopeOf(show, what.cameras, what.settings, what.controllers), touched = interrupts(show, scope), recording = recordingCameras(touched);
@@ -62,7 +63,7 @@
   // Auto send takes a camera's settings as they are typed. Type, controller, Master and clear changes wait for Send all.
   const autoSending = new Set(); let autoSendTimer = null;
   function autoSend(ids) {
-    if (ui.sendMode !== 'Auto send' || !moduleBridge || moduleBridge.preview) return;
+    if (tourSampleActive || ui.sendMode !== 'Auto send' || !moduleBridge || moduleBridge.preview) return;
     for (const id of ids) { const camera = planCamera(id); if (camera?.confirmed && !cameraRowInvalid(cameras.find(row => row.id === id))) autoSending.add(id); }
     if (!autoSending.size) return;
     clearTimeout(autoSendTimer);

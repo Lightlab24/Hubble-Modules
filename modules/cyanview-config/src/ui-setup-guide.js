@@ -34,8 +34,64 @@
   simulatedPill.hidden = true;
   $('live-summary').parentElement.before(simulatedPill);
 
+  // Sample data shown during the Setup tour on an unconfigured workspace says so clearly in the header.
+  const tourSamplePill = document.createElement('span');
+  tourSamplePill.className = 'cv-tour-sample-pill';
+  tourSamplePill.setAttribute('data-hubble-tag', '');
+  tourSamplePill.setAttribute('data-tone', 'simulated');
+  tourSamplePill.setAttribute('data-hubble-tip', TOUR_SAMPLE_NOTICE);
+  tourSamplePill.textContent = 'Sample data';
+  tourSamplePill.hidden = true;
+  $('live-summary').parentElement.before(tourSamplePill);
+
+  function enterTourSampleIfNeeded() {
+    if (tourSampleActive || !planLoaded || !needsTourSampleShow(show)) return;
+    tourRealShow = show;
+    tourRealDeviceOnline = new Map(devices.map(d => [d.id, d.online]));
+    tourSampleActive = true;
+    show = buildTourSampleShow(tourRealShow);
+    drawRows();
+    for (const d of devices) if (TOUR_SAMPLE_ONLINE_IDS.includes(d.id)) d.online = true;
+    tourSamplePill.hidden = false;
+    renderPlan();
+    paintPendingSends();
+    syncSummary();
+  }
+  function leaveTourSample() {
+    if (!tourSampleActive) return;
+    const restoredOnline = tourRealDeviceOnline;
+    show = tourRealShow ?? emptyShow();
+    tourSampleActive = false;
+    tourRealShow = null;
+    tourRealDeviceOnline = null;
+    tourSamplePill.hidden = true;
+    drawRows();
+    if (restoredOnline) for (const d of devices) if (restoredOnline.has(d.id)) d.online = restoredOnline.get(d.id);
+    renderPlan();
+    paintPendingSends();
+    syncSummary();
+  }
+
   const setupGuideNamed = d => { const name = String(d.name ?? '').trim(); return !!name && name.toLowerCase() !== String(d.serial ?? '').trim().toLowerCase(); };
   function setupGuideFacts() {
+    if (tourSampleActive && tourRealShow) {
+      const realDevices = planDeviceRows(tourRealShow);
+      const realCameras = cameraRows(tourRealShow);
+      const realPending = changeGroups(tourRealShow, planLive).reduce((sum, group) => sum + group.lines.length, 0);
+      return {
+        loaded: setupGuideLoaded,
+        controllers: realDevices.length,
+        online: realDevices.filter(d => tourRealDeviceOnline?.get(d.id)).length,
+        unnamed: realDevices.filter(d => !setupGuideNamed(d)).length,
+        cameras: realCameras.length,
+        pending: realPending,
+        ready: realPending,
+        remiCopies: 0,
+        keys: setupGuideKeys,
+        pressed: setupGuidePressed,
+        simulated: !!moduleBridge?.simulated,
+      };
+    }
     const counts = pendingSendCounts();
     return {
       loaded: setupGuideLoaded,
@@ -180,7 +236,7 @@
     '<g class="cv-tour-lead" data-hubble-own="The tour’s arrow from its card to the part a stop is about"><path marker-end="url(#cv-tour-tip)"/></g></svg><div class="cv-tour-tag" aria-hidden="true" data-hubble-own="The tour’s label beside the ringed part, in the ring’s colour"></div>' +
     '<section class="cv-tour-panel" data-hubble-own="The setup tour’s card, which points at the page and leaves it usable: the kit has no tour card" aria-labelledby="cv-tour-title" aria-describedby="cv-tour-what">' +
     '<progress class="cv-tour-progress" data-hubble-progress aria-label="Setup tour progress" max="1" value="0"></progress>' +
-    '<div class="cv-tour-step"><b class="cv-tour-marker"></b><span class="cv-tour-step-title"></span><span class="cv-tour-count"></span></div>' +
+    '<div class="cv-tour-step"><b class="cv-tour-marker"></b><span class="cv-tour-step-title"></span><span class="cv-tour-sample-badge" data-hubble-tag data-tone="simulated" hidden>Sample data</span><span class="cv-tour-count"></span></div>' +
     '<h3 id="cv-tour-title"></h3><p id="cv-tour-what" class="cv-tour-what"></p><dl class="cv-tour-defs"></dl><p class="cv-tour-status"></p>' +
     '<footer><p class="cv-tour-todo"><strong>What to do:</strong> <span></span></p><span class="cv-tour-buttons"><button data-hubble-button="quiet" data-hubble-key="exit" type="button" class="cv-tour-exit" data-tour="exit">Exit tour</button>' +
     '<button data-hubble-button="quiet" data-hubble-key="back" type="button" class="cv-tour-back" data-tour="back">Back</button><button data-hubble-button="main" data-hubble-key="next" type="button" class="cv-tour-next" data-tour="next">Next</button></span></footer>' +
@@ -290,6 +346,7 @@
     tourPart('.cv-tour-marker').innerHTML = done ? setupTourSvg.check : String(index + 1);
     tourPart('.cv-tour-marker').setAttribute('aria-label', done ? 'Done' : 'Step ' + (index + 1));
     tourPart('.cv-tour-step-title').textContent = steps[index]?.title ?? '';
+    tourPart('.cv-tour-sample-badge').hidden = !tourSampleActive;
     tourPart('.cv-tour-count').textContent = (setupTourAt + 1) + ' of ' + setupTourStops.length;
     tourPart('#cv-tour-title').textContent = stop.title;
     tourPart('.cv-tour-what').textContent = typeof stop.what === 'function' ? stop.what(facts) : stop.what;
@@ -346,6 +403,7 @@
     tourLead.style.cssText = place.nudge;
   }
   function showTourStop(at) {
+    enterTourSampleIfNeeded();
     setupTourAt = Math.max(0, Math.min(setupTourStops.length - 1, at));
     const stop = setupTourStops[setupTourAt];
     // The tour opens a stop's tab itself, as a click on the tab would. REMI Matrix shown by controller is the same tab.
@@ -376,6 +434,7 @@
     setupTourPlaced = '';
     for (const [scroller, at] of setupTourScrolled) { scroller.scrollLeft = at.left; scroller.scrollTop = at.top; }
     setupTourScrolled.clear();
+    leaveTourSample();
     if (hadFocus) setupTourToggle.focus();
   }
   tourPanel.addEventListener('click', event => {
@@ -400,6 +459,7 @@
     const startsItself = setupGuideStartsItself(setupGuideProgress, facts);
     if (next !== setupGuideProgress) { setupGuideProgress = next; saveSetupGuide(next); }
     simulatedPill.hidden = !facts.simulated;
+    tourSamplePill.hidden = !tourSampleActive;
     if (!setupTour.hidden) paintTourPanel(facts);
     if (startsItself && setupTour.hidden) showTourStop(0);
   }

@@ -7,6 +7,9 @@ import {
   INITIAL_SETUP_GUIDE_PROGRESS, nextSetupGuideProgress, parseSetupGuideProgress, setupGuideFinished, setupGuideStartsItself, setupGuideSteps, type SetupGuideFacts,
 } from '../src/setup-guide-model.js';
 import { setupGuideStore } from '../src/setup-guide-store.js';
+import { buildTourSampleShow, needsTourSampleShow, TOUR_SAMPLE_ONLINE_IDS } from '../src/tour-sample-plan.js';
+import { emptyShow } from '../src/plan/types.js';
+import { cameraRows, deviceRows } from '../src/page/rows.js';
 
 const empty: SetupGuideFacts = { loaded: true, controllers: 0, online: 0, unnamed: 0, cameras: 0, pending: 0, ready: 0, remiCopies: 0, keys: 0, pressed: false, simulated: false };
 const statuses = (facts: Partial<SetupGuideFacts>, progress = INITIAL_SETUP_GUIDE_PROGRESS) =>
@@ -94,4 +97,18 @@ test('before Hubble grants the folder, progress lasts for this run only', () => 
   store.write('real', { offered: true, confirmed: [] });
   assert.deepEqual(store.read('real'), { offered: true, confirmed: [] });
   assert.equal(setupGuideStore(() => undefined).read('real'), INITIAL_SETUP_GUIDE_PROGRESS);
+});
+
+test('tour sample plan populates realistic controllers and cameras when empty without mutating the real plan', () => {
+  const real = emptyShow();
+  assert.equal(needsTourSampleShow(real), true);
+  const sample = buildTourSampleShow(real);
+  assert.equal(real.controllers.length, 0);
+  assert.equal(real.cameras.length, 0);
+  assert.equal(needsTourSampleShow(sample), false);
+  assert.equal(sample.controllers.length, 4);
+  assert.equal(sample.cameras.length, 4);
+  assert.equal(sample.master.id, 'tour-rcp-1');
+  assert.deepEqual(deviceRows(sample).map(d => d.id), [...TOUR_SAMPLE_ONLINE_IDS]);
+  assert.deepEqual(cameraRows(sample).map(c => c.name), ['CAM 1', 'CAM 2', 'Jib', 'Steadicam']);
 });

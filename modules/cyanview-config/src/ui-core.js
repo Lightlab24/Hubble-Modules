@@ -5,6 +5,7 @@ import { cyanviewCameraModels } from './camera-models.js';
 import { PresentationLedger } from './presentation-ledger.js';
 import { lensConnectionShown, lensConnectionTarget, lensConnectionValue, portLabel } from './lens-connection.js';
 import { nextSetupGuideProgress, parseSetupGuideProgress, setupGuideStartsItself, setupGuideSteps } from './setup-guide-model.js';
+import { buildTourSampleShow, needsTourSampleShow, TOUR_SAMPLE_NOTICE, TOUR_SAMPLE_ONLINE_IDS } from './tour-sample-plan.js';
 import { addressPatternProblem, deviceKinds, deviceNumber, fillAddress, fillName, firstNumberIn, highestNumber, initialDefaults, numberFromName, validateDefaults } from './defaults-model.js';
 import { mergeShows, samePlans } from './plan/merge.js';
 import { emptyShow } from './plan/types.js';
@@ -28,6 +29,7 @@ prepareSpreadsheetRuntime();
   const moduleBridge=globalThis.cyanviewModuleBridge;
   if(moduleBridge)root.hidden=true;
   let persistence='saved',saveSequence=0,capturingUiState=false;
+  let tourSampleActive=false,tourRealShow=null,tourRealDeviceOnline=null;
   const $=role=>root.querySelector('[data-role="'+role+'"]');
   const action=name=>root.querySelector('[data-action="'+name+'"]');
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -139,14 +141,15 @@ prepareSpreadsheetRuntime();
     const nl=pendingLans().length,nc=pendingCameras().length,inFlight=[...lans,...cameras].filter(i=>i.jobs>0).length;
     setTabCount(root.querySelector('#hc-tab-devices'),devices.length);
     // What the header's status says: how many of the controllers answer. The dot is green only when every one does;
-    // none at all is off, not healthy.
-    const online=devices.filter(d=>d.online).length,live=$('live-summary');
-    setText(live,devices.length?online+' of '+devices.length+' online':'No controllers');
-    setAttr(live,'data-tone',!devices.length?'off':online===devices.length?'healthy':'attention');
+    // none at all is off, not healthy. During tour sample mode, keep the header status truthful to real controllers.
+    const realControllers=tourSampleActive&&tourRealShow?planDeviceRows(tourRealShow):devices;
+    const online=tourSampleActive&&tourRealShow?realControllers.filter(d=>tourRealDeviceOnline?.get(d.id)).length:devices.filter(d=>d.online).length,live=$('live-summary');
+    setText(live,realControllers.length?online+' of '+realControllers.length+' online':'No controllers');
+    setAttr(live,'data-tone',!realControllers.length?'off':online===realControllers.length?'healthy':'attention');
     // The installed module's look (owner decision 15): grey words, and a still dot in the tone's colour. Hubble's status
     // colours attention's words amber; its dot is still when healthy, breathing only while busy (decision 31).
     setAttr(live,'data-hubble-own',"The controllers' count keeps the installed module's look (owner decision 15): grey words, and a still dot in the state's colour");
-    setText($('saved-label'),(moduleBridge?.preview||!moduleBridge?'Sample data · ':persistence==='saving'?'Saving… · ':persistence==='failed'?'Changes not saved · ':persistence==='draft'?'Unsaved edits · ':moduleBridge.simulated?'Simulated · ':'Workspace saved · ')+ui.sendMode);
+    setText($('saved-label'),(tourSampleActive||moduleBridge?.preview||!moduleBridge?'Sample data · ':persistence==='saving'?'Saving… · ':persistence==='failed'?'Changes not saved · ':persistence==='draft'?'Unsaved edits · ':moduleBridge.simulated?'Simulated · ':'Workspace saved · ')+ui.sendMode);
     setAttr($('saved-label'),'data-tone',persistence==='failed'?'failure':null);
     action('add-lan').disabled=!devices.length;
     sendModeControl?.refresh();

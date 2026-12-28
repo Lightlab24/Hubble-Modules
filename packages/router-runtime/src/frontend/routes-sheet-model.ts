@@ -4,7 +4,7 @@ import {
 } from "../page-contract.js";
 import type { RouterDraftMapping, StagedRouteChange } from "./router-state.js";
 import type { DestinationsLayout } from "../destinations-layout.js";
-import { levelNames } from "./level-names-client.js";
+import { getTourSampleLevelNames, levelNames } from "./level-names-client.js";
 
 /**
  * What the sheet shows for a cell whose route has been requested but not observed. "failed" is
@@ -61,7 +61,14 @@ export const ALL_LEVELS_COLUMN_ID = "all";
  * rename.
  */
 export function levelName(level: number): string {
-  return levelNames.view().names.get(level)?.name || `L${String(level)}`;
+  const realNames = levelNames.view().names;
+  const real = realNames.get(level)?.name;
+  if (real) return real;
+  if (realNames.size === 0) {
+    const sample = getTourSampleLevelNames()?.get(level)?.name;
+    if (sample) return sample;
+  }
+  return `L${String(level)}`;
 }
 
 export function routeCellKey(destination: number, level: number): string {
