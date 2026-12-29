@@ -7,6 +7,14 @@ import { UltrixOgpClient, type UltrixOgpClientEvent } from '../src/client.js'
 import { decodeOgpFrame, type OgpMessage, type OgpValuePayload } from '../src/messages.js'
 import { OgpNetstringDecoder, encodeOgpNetstring } from '../src/netstring-codec.js'
 
+interface RouteChange {
+  readonly destination: number
+  readonly level: number
+  readonly source: number
+  /** The OGP slot of the message: the client reads 0 as an answer and any other as news. */
+  readonly slot: number
+}
+
 interface FakeUltrix {
   readonly port: number
   readonly messages: OgpMessage[]
@@ -22,6 +30,11 @@ interface FakeUltrix {
    * piece, the older answer first. Resolves with that piece.
    */
   readonly joinNextRouteReadToEcho: () => Promise<Buffer>
+  /**
+   * Another controller changes a route right after the router answered the next route read, and
+   * the two go out in one piece, the answer first. Resolves with that piece.
+   */
+  readonly joinRouteChangeToNextRead: (change: RouteChange) => Promise<Buffer>
   /** Changes how many sources and destinations the router has, as a new router database does. */
   readonly resize: (sources: number, destinations: number) => void
   /** The link goes away without closing: nothing more is read or answered, the socket stays open. */
@@ -151,6 +164,7 @@ async function startFakeUltrix(options: {
   const routeReadbackTimers = new Set<NodeJS.Timeout>()
   let resolveJoinedPiece: ((piece: Buffer) => void) | null = null
   let heldRouteRead: Buffer | null = null
+  let changeAfterRead: ((answer: Buffer) => Buffer) | null = null
 
   let muted = false
   const sendTo = (socket: Socket, bytes: Buffer, fragmented = false): void => {
@@ -315,6 +329,11 @@ async function startFakeUltrix(options: {
     })
     if (oid === 'params.statusByDestination' && resolveJoinedPiece !== null) {
       heldRouteRead = response
+      return
+    }
+    if (oid === 'params.statusByDestination' && changeAfterRead !== null) {
+      sendTo(socket, changeAfterRead(response))
+      changeAfterRead = null
       return
     }
     const sendResponse = (): void => {
@@ -511,6 +530,17 @@ async function startFakeUltrix(options: {
     joinNextRouteReadToEcho: () =>
       new Promise<Buffer>((resolve) => {
         resolveJoinedPiece = resolve
+      }),
+    joinRouteChangeToNextRead: ({ destination, level, source, slot }) =>
+      new Promise<Buffer>((resolve) => {
+        changeAfterRead = (answer) => {
+          const oid = `params.statusByDestination.${String(destination - 1)}.inputstatus`
+          const payload = { oid, element: true as const, index: level - 1, value: source - 1 }
+          routeRows[destination - 1]!.inputstatus[level - 1] = source - 1
+          const piece = Buffer.concat([answer, encodeMessage({ type: 'value', slot, payload })])
+          resolve(piece)
+          return piece
+        }
       }),
     resize: (sources, destinations) => {
       sourceCount = sources
@@ -1365,6 +1395,47 @@ describe('UltrixOgpClient', () => {
 
     client.disconnect()
     await fake.close()
+  })
+
+  it('keeps a newer route over the early readback that came in one piece with it', async () => {
+    // Level 2 is never echoed, so only the early readback can confirm the first take.
+    const fake = await startFakeUltrix({
+      echoRouteWrites: true,
+      routeEchoDelayMsByLevel: [0, 60_000],
+    })
+    const received: Buffer[] = []
+    const client = new UltrixOgpClient({
+      host: '127.0.0.1',
+      port: fake.port,
+      levels: 2,
+      sourceLimit: 3,
+      destinationLimit: 2,
+      requestTimeoutMs: 1_000,
+      socketFactory: () => new net.Socket().on('data', (piece: Buffer) => received.push(piece)),
+    })
+    const shownSources = () =>
+      client
+        .snapshot()
+        .routes.filter(({ destination }) => destination === 2)
+        .map(({ source }) => source)
+    await client.connect()
+
+    const change = { destination: 2, level: 1, source: 1, slot: 1 }
+    const joined = fake.joinRouteChangeToNextRead(change)
+    await client.setCrosspoint({ source: 3, destination: 2, levels: [1, 2] })
+    // In two pieces the readback is applied before the change is there, which proves nothing.
+    expect(received).toContainEqual(await joined)
+    const shownAfterTake = shownSources()
+
+    // The router has source 1 on level 1 now, so source 3 has to be sent to it again.
+    await client.setCrosspoint({ source: 3, destination: 2, levels: [1] })
+    expect(
+      fake.routeWrites().map(({ payload }) => (payload as readonly OgpValuePayload[]).length),
+      'the second take reaches the router',
+    ).toEqual([2, 1])
+    expect(shownAfterTake).toEqual([1, 3])
+    expect(shownSources()).toEqual([3, 3])
+    client.disconnect()
   })
 
   it('returns on full subscription confirmation while an early readback is still pending', async () => {
