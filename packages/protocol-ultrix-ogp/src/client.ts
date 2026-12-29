@@ -209,6 +209,7 @@ export class UltrixOgpClient {
     this.emit({ type: 'names', names: this.nameSnapshot() })
   }
 
+  /** Reads every destination's routes, one by one. Each answer is applied as it arrives. */
   public async refreshRoutes(): Promise<void> {
     this.requireActiveConnection()
     const generation = this.connectionGeneration
@@ -222,9 +223,9 @@ export class UltrixOgpClient {
     const values = await this.requests.requestValues(references)
     this.assertGeneration(generation)
     for (const reference of references) {
-      const payload = values.get(referenceKey(reference))
-      if (payload === undefined) throw new Error('Missing OGP destination status response')
-      this.applyCrosspoints(parseDestinationStatus(reference.index, payload.value, this.limits))
+      if (!values.has(referenceKey(reference))) {
+        throw new Error('Missing OGP destination status response')
+      }
     }
   }
 

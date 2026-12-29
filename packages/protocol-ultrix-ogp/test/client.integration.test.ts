@@ -1174,6 +1174,27 @@ describe('UltrixOgpClient', () => {
     await fake.close()
   })
 
+  it('keeps a route that changed between two of the initial row responses', async () => {
+    const fake = await startFakeUltrix({ echoRouteWrites: true })
+    const client = new UltrixOgpClient({
+      host: '127.0.0.1',
+      port: fake.port,
+      levels: 2,
+      sourceLimit: 3,
+      destinationLimit: 2,
+      requestTimeoutMs: 1_000,
+    })
+    const change = { destination: 1, level: 1, source: 3, slot: 0 }
+    const joined = fake.joinRouteChangeToNextRead(change)
+    await client.connect()
+    await joined
+
+    // The router has source 3 there now, so its old source 1 has to be sent to it.
+    await client.setCrosspoint({ source: 1, destination: 1, levels: [1] })
+    expect(fake.routeWrites(), 'the take reaches the router').toHaveLength(1)
+    client.disconnect()
+  })
+
   it('replays a subscribed route delta after an older initial row response', async () => {
     const fake = await startFakeUltrix({
       echoRouteWrites: true,
