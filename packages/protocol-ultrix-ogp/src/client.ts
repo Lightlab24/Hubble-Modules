@@ -329,9 +329,9 @@ export class UltrixOgpClient {
     const selectedLevels = this.validateLevels(levels)
     this.requireActiveConnection()
     const generation = this.connectionGeneration
+    // The answer is applied as it arrives. Applied again here, it would undo a newer route.
     const crosspoints = await this.requestDestination(destination)
     this.assertGeneration(generation)
-    this.applyCrosspoints(crosspoints)
     const selected = new Set(selectedLevels)
     return Object.freeze(crosspoints.filter((entry) => selected.has(entry.level)))
   }
