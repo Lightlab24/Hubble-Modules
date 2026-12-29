@@ -19,7 +19,7 @@ import {
   sortedRoutes,
   takeErrorValue,
 } from './client-values.js'
-import { UltrixOgpRequests } from './requests.js'
+import { UltrixOgpRequests, type RouteConfirmation } from './requests.js'
 import { performSetCrosspoint } from './route-write.js'
 export type * from './client-types.js'
 
@@ -245,7 +245,7 @@ export class UltrixOgpClient {
 
   private async requestDestination(
     destination: number,
-    suppressRouteApplication = false,
+    confirms: RouteConfirmation | null = null,
   ): Promise<readonly OgpCrosspoint[]> {
     const generation = this.connectionGeneration
     const reference = Object.freeze({
@@ -253,7 +253,7 @@ export class UltrixOgpClient {
       element: true as const,
       index: destination - 1,
     })
-    const values = await this.requests.requestValues([reference], suppressRouteApplication)
+    const values = await this.requests.requestValues([reference], confirms)
     this.assertGeneration(generation)
     const payload = values.get(referenceKey(reference))
     if (payload === undefined) throw new Error('Missing OGP destination readback')
@@ -282,10 +282,9 @@ export class UltrixOgpClient {
           requireConnected: () => this.requireConnected(),
           write: (bytes) => this.write(bytes),
           assertGeneration: (value) => this.assertGeneration(value),
-          requestDestination: (destination, suppress) =>
-            this.requestDestination(destination, suppress),
+          requestDestination: (destination, confirms) =>
+            this.requestDestination(destination, confirms),
           readDestination: (destination, levels) => this.readDestination(destination, levels),
-          applyCrosspoints: (crosspoints) => this.applyCrosspoints(crosspoints),
         },
         { source: input.source, destination: input.destination, levels },
         generation,
@@ -542,12 +541,15 @@ export class UltrixOgpClient {
   ): readonly OgpCrosspoint[] | null {
     const payload = objectValue(value, 'OGP value payload') as unknown as OgpValuePayload
     if (typeof payload.oid !== 'string') throw new Error('OGP value payload is missing its OID')
-    const suppressRouteApplication = !subscription && this.requests.observePendingValue(payload)
+    const confirms = subscription ? null : this.requests.observePendingValue(payload)
 
     const crosspoints = parseRouteValue(payload, this.limits)
     if (crosspoints !== null) {
-      if (!deferRoutes && !suppressRouteApplication) {
-        this.applyOrBufferCrosspoints(crosspoints, subscription)
+      if (!deferRoutes) {
+        this.applyOrBufferCrosspoints(
+          confirms === null ? crosspoints : this.requests.confirmingRoutes(confirms, crosspoints),
+          subscription,
+        )
       }
       return crosspoints
     }

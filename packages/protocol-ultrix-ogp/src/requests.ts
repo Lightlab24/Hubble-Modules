@@ -4,13 +4,14 @@ import type { OgpCrosspoint } from './ultrix-parameters.js'
 interface PendingValueBatch {
   readonly references: ReadonlyMap<string, OgpValueReference>
   readonly values: Map<string, OgpValuePayload>
-  readonly suppressRouteApplication: boolean
+  /** The write this read was made for. Its answer is applied only when it confirms that write. */
+  readonly confirms: RouteConfirmation | null
   readonly resolve: (values: ReadonlyMap<string, OgpValuePayload>) => void
   readonly reject: (error: Error) => void
   readonly timer: NodeJS.Timeout
 }
 
-interface RouteConfirmation {
+export interface RouteConfirmation {
   readonly expected: ReadonlyMap<string, number>
   readonly observed: Map<string, number | null>
   firstExpectedObservationSeen: boolean
@@ -42,12 +43,12 @@ export class UltrixOgpRequests {
     private readonly timeoutMs: number,
     private readonly port: OgpRequestTransport,
   ) {}
-  public observePendingValue(payload: OgpValuePayload): boolean {
+  public observePendingValue(payload: OgpValuePayload): RouteConfirmation | null {
     const key = referenceKey(payload)
-    let suppressRouteApplication = false
+    let confirms: RouteConfirmation | null = null
     for (const pending of [...this.pendingValueBatches]) {
       if (!pending.references.has(key) || pending.values.has(key)) continue
-      suppressRouteApplication ||= pending.suppressRouteApplication
+      confirms ??= pending.confirms
       pending.values.set(key, Object.freeze({ ...payload }))
       if (pending.values.size === pending.references.size) {
         clearTimeout(pending.timer)
@@ -55,17 +56,17 @@ export class UltrixOgpRequests {
         pending.resolve(new Map(pending.values))
       }
     }
-    return suppressRouteApplication
+    return confirms
   }
 
   public requestValues(
     references: readonly OgpValueReference[],
-    suppressRouteApplication = false,
+    confirms: RouteConfirmation | null = null,
   ): Promise<ReadonlyMap<string, OgpValuePayload>> {
     const generation = this.port.generation()
     const execute = (): Promise<ReadonlyMap<string, OgpValuePayload>> => {
       this.port.assertGeneration(generation)
-      return this.performValueRequests(references, suppressRouteApplication)
+      return this.performValueRequests(references, confirms)
     }
     const task = this.valueRequestTail.then(execute)
     this.valueRequestTail = task.then(
@@ -77,7 +78,7 @@ export class UltrixOgpRequests {
 
   public performValueRequests(
     references: readonly OgpValueReference[],
-    suppressRouteApplication: boolean,
+    confirms: RouteConfirmation | null,
   ): Promise<ReadonlyMap<string, OgpValuePayload>> {
     this.port.requireActiveConnection()
     const unique = new Map<string, OgpValueReference>()
@@ -90,7 +91,7 @@ export class UltrixOgpRequests {
       const pending: PendingValueBatch = {
         references: unique,
         values: new Map(),
-        suppressRouteApplication,
+        confirms,
         resolve,
         reject,
         timer: setTimeout(() => {
@@ -169,6 +170,19 @@ export class UltrixOgpRequests {
         pending.resolve()
       }
     }
+  }
+
+  /** The routes of an answer that has every level of a write still waiting, or none of them. */
+  public confirmingRoutes(
+    pending: RouteConfirmation,
+    answer: readonly OgpCrosspoint[],
+  ): readonly OgpCrosspoint[] {
+    if (!this.routeConfirmations.has(pending)) return []
+    const confirming = answer.filter(
+      ({ destination, level, source }) =>
+        pending.expected.get(routeKey(destination, level)) === source,
+    )
+    return confirming.length === pending.expected.size ? confirming : []
   }
 
   public hasConfirmation(pending: RouteConfirmation): boolean {

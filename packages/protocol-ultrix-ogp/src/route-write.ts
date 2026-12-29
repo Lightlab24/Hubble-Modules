@@ -1,6 +1,6 @@
 import { routeKey } from './client-values.js'
 import { encodeMultiValueUpdate, encodeValueUpdate } from './messages.js'
-import type { UltrixOgpRequests } from './requests.js'
+import type { RouteConfirmation, UltrixOgpRequests } from './requests.js'
 import {
   assertSafeRouteControllerIdentityWrite,
   assertSafeRouteWrite,
@@ -19,13 +19,12 @@ interface UltrixRoutePort {
   assertGeneration(generation: number): void
   requestDestination(
     destination: number,
-    suppressRouteApplication: boolean,
+    confirms: RouteConfirmation,
   ): Promise<readonly OgpCrosspoint[]>
   readDestination(
     destination: number,
     levels: readonly number[],
   ): Promise<readonly OgpCrosspoint[]>
-  applyCrosspoints(crosspoints: readonly OgpCrosspoint[]): void
 }
 
 /** One identity-prefixed route write, with fresh observations or bounded readback for evidence. */
@@ -76,35 +75,13 @@ export async function performSetCrosspoint(
     port.assertGeneration(generation)
     if (result === 'complete' || !port.requests.hasConfirmation(confirmation.pending)) return
 
-    const selectedLevels = new Set(outstandingLevels)
-    const earlyProbe = port.requestDestination(input.destination, true).then(
-      (crosspoints) =>
-        Object.freeze({
-          kind: 'readback' as const,
-          crosspoints: Object.freeze(
-            crosspoints.filter((entry) => selectedLevels.has(entry.level)),
-          ),
-        }),
-      () => Object.freeze({ kind: 'readback-error' as const }),
-    )
-    const earlyResult = await Promise.race([
-      confirmation.completion.then(() => Object.freeze({ kind: 'complete' as const })),
-      earlyProbe,
-    ])
-    port.assertGeneration(generation)
-    if (earlyResult.kind === 'complete') return
-    if (earlyResult.kind === 'readback') {
-      const earlyMismatch = earlyResult.crosspoints.some(
-        (entry) => entry.source !== input.source,
-      )
-      if (!earlyMismatch && earlyResult.crosspoints.length === outstandingLevels.length) {
-        port.applyCrosspoints(earlyResult.crosspoints)
-        port.requests.cancelRouteConfirmation(confirmation.pending)
-        return
-      }
-    }
-
+    // The answer is applied as it arrives, when it confirms this write on every level. Applied
+    // after a wait, it would undo a newer route that came with it.
+    void port
+      .requestDestination(input.destination, confirmation.pending)
+      .catch(() => undefined)
     await confirmation.completion
+    port.assertGeneration(generation)
     return
   } catch (error) {
     if (!(error instanceof Error) || !/confirmation timed out/iu.test(error.message)) {
