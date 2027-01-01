@@ -12,7 +12,7 @@
     "build:modules": "node scripts/modules.mjs build",
     "test:modules": "node scripts/modules.mjs test",
     "package:modules": "node scripts/modules.mjs package",
-    "test": "node --test test/*.test.mjs packages/module-tools/test/*.test.mjs",
+    "test": "node --test --test-concurrency=4 test/*.test.mjs packages/module-tools/test/*.test.mjs",
     "typecheck": "pnpm --filter @hubble/module-sdk typecheck && tsc --noEmit",
     "kit": "node scripts/build-developer-kit.mjs",
     "test:protocols": "vitest run --config vitest.config.ts",

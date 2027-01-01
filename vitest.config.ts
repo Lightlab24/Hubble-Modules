@@ -18,5 +18,7 @@ export default defineConfig({
       "**/dist/**",
     ],
     testTimeout: 15000,
+    // Several agents share one Mac. The default is nearly one worker per core.
+    maxWorkers: 4,
   },
 });

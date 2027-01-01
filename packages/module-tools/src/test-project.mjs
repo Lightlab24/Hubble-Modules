@@ -1,11 +1,16 @@
 import { spawnSync } from "node:child_process";
 import { readdir, mkdtemp, rm, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import path from "node:path";
 import { build } from "esbuild-wasm";
 import { bundleOptions } from "./build-project.mjs";
 import { exists, readModuleProject } from "./projects.mjs";
 
+// Node runs nearly one test file per core, and a file can start a browser of its own, so a
+// large module took the whole machine. Never more than Node's own default on a small one.
+const testConcurrency = Math.max(1, Math.min(4, availableParallelism() - 1));
+// Longer than an uncapped run needs, because fewer files run at a time.
+const testSeconds = 300;
 async function testFiles(directory) {
   if (!(await exists(directory))) return [];
   const files = [];
@@ -108,10 +113,15 @@ export async function testProject(directory) {
     );
     const result = spawnSync(
       process.execPath,
-      ["--enable-source-maps", "--test", ...files],
+      [
+        "--enable-source-maps",
+        "--test",
+        `--test-concurrency=${testConcurrency}`,
+        ...files,
+      ],
       {
         cwd: root,
-        timeout: 60_000,
+        timeout: testSeconds * 1000,
         encoding: "utf8",
         maxBuffer: 2 * 1024 * 1024,
         env: {
@@ -120,7 +130,7 @@ export async function testProject(directory) {
         },
       },
     );
-    if (result.error || result.status !== 0) throw failure(result, 60);
+    if (result.error || result.status !== 0) throw failure(result, testSeconds);
     const total = /^(?:#|ℹ) tests (\d+)$/mu.exec(result.stdout)?.[1];
     // Node counts a file that holds no test as one passing test named after the file.
     const emptyFiles = (
